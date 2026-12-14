@@ -60,7 +60,12 @@ class LauncherForm : Form
 
     readonly string root;
     TextBox txtKotor, txtDmc5, log;
-    Label lblKotor, lblDmc5, lblPy, lblAssets;
+    Label lblKotor, lblDmc5, lblPy, lblAssets, lblProgress;
+    ProgressBar progress;
+    readonly string baseTitle = "KOTOR x DMC (unofficial fan mod)";
+    DateTime buildStart;
+    // setup.ps1 / tools\paths.ps1 Write-ModProgress: "[ 37.4%] label" on stderr
+    static readonly Regex ProgressLine = new Regex(@"^\[\s*([0-9]+(?:\.[0-9]+)?)%\]\s*(.*)$");
     CheckBox chkVoice;
     Button btnBuild, btnPlay, btnPython;
     Check kotor, dmc5;
@@ -72,7 +77,7 @@ class LauncherForm : Form
     public LauncherForm(string root)
     {
         this.root = root;
-        Text = "KOTOR x DMC (unofficial fan mod)";
+        Text = baseTitle;
         ClientSize = new Size(760, 600);
         MinimumSize = new Size(640, 480);
         Font = new Font("Segoe UI", 9f);
@@ -108,8 +113,14 @@ class LauncherForm : Form
         btnPlay.Click += delegate { Play(); };
         Controls.Add(btnPlay);
 
+        progress = new ProgressBar { Left = 12, Top = 282, Width = 300, Height = 20, Maximum = 1000,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left, Visible = false };
+        Controls.Add(progress);
+        lblProgress = new Label { Left = 320, Top = 284, Width = 428, Height = 20, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+        Controls.Add(lblProgress);
+
         log = new TextBox {
-            Left = 12, Top = 282, Width = 736, Height = 306, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+            Left = 12, Top = 310, Width = 736, Height = 278, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
             Font = new Font("Consolas", 8.5f), BackColor = Color.FromArgb(20, 20, 24), ForeColor = Color.Gainsboro,
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
         Controls.Add(log);
@@ -360,14 +371,18 @@ class LauncherForm : Form
         var psi = new ProcessStartInfo("powershell.exe", args) {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = root };
         build = new Process { StartInfo = psi, EnableRaisingEvents = true };
-        build.OutputDataReceived += (s, e) => { if (e.Data != null) Log(e.Data); };
-        build.ErrorDataReceived += (s, e) => { if (e.Data != null) Log(e.Data); };
+        build.OutputDataReceived += (s, e) => { if (e.Data != null) Line(e.Data); };
+        build.ErrorDataReceived += (s, e) => { if (e.Data != null) Line(e.Data); };
+        buildStart = DateTime.Now;
+        progress.Value = 0; progress.Visible = true;
+        lblProgress.Text = "0.0%  starting";
         build.Exited += (s, e) => {
             var p = (Process)s;
             p.WaitForExit(); // flush the output readers
             int code = p.ExitCode;
             BeginInvoke(new Action(() => {
                 build = null;
+                Text = baseTitle;
                 Recheck();
                 if (code == 0 && AssetsReady()) { Log("Build finished. Starting the game..."); Play(); }
                 else Log("Build stopped (exit code " + code + "). See the messages above.");
@@ -377,6 +392,22 @@ class LauncherForm : Form
         build.BeginOutputReadLine();
         build.BeginErrorReadLine();
         Recheck();
+    }
+
+    // build output: progress lines drive the bar (one decimal), everything else goes to the log
+    void Line(string s)
+    {
+        if (InvokeRequired) { BeginInvoke(new Action<string>(Line), s); return; }
+        var m = ProgressLine.Match(s.Trim());
+        if (!m.Success) { Log(s); return; }
+        double pct;
+        if (!double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pct)) return;
+        pct = Math.Max(0, Math.Min(100, pct));
+        progress.Value = Math.Max(progress.Value, (int)Math.Round(pct * 10)); // never moves backwards
+        string shown = (progress.Value / 10.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+        TimeSpan t = DateTime.Now - buildStart;
+        lblProgress.Text = shown + "  " + m.Groups[2].Value + "   (" + (int)t.TotalMinutes + ":" + t.Seconds.ToString("00") + " elapsed)";
+        Text = shown + " building - " + baseTitle;
     }
 
     void Log(string s)

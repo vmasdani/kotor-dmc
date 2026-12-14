@@ -21,7 +21,12 @@ function Run-Tool($script, [string[]]$a) { & powershell -NoProfile -ExecutionPol
 if ($Models.Count) {
   $md = Join-Path $ext 'models'
   Run-Tool 'kotor_extract.ps1' @('extract', $game, $md, ('^(' + ($Models -join '|') + ')\.(mdl|mdx)$')) | Select-Object -Last 1
-  foreach ($m in $Models) { Run-Tool 'kotor_mdl.ps1' @((Join-Path $md "$m.mdl"), (Join-Path $assets "$m.json")) | Select-Object -Last 1 }
+  $i = 0
+  foreach ($m in $Models) {
+    Write-ModProgress (0.6 * $i / $Models.Count) "model $m"; $i++
+    Run-Tool 'kotor_mdl.ps1' @((Join-Path $md "$m.mdl"), (Join-Path $assets "$m.json")) | Select-Object -Last 1
+  }
+  Write-ModProgress 0.6 'model textures'
   # textures the models use, if not converted yet
   $need = & $py -c @"
 import json, os, sys
@@ -52,7 +57,9 @@ if ($Textures.Count) {
   if ($files.Count) { Run-Tool 'kotor_tpc.ps1' (@((Join-Path $assets 'tex')) + $files) | Select-Object -Last 3 }
 }
 
+$i = 0
 foreach ($m in $Maps) {
+  Write-ModProgress ($i / $Maps.Count) "area $m ($($i + 1) of $($Maps.Count))"; $i++
   "== map $m"
   $src = Join-Path $ext $m
   Run-Tool 'kotor_extract.ps1' @('extract', $game, $src, "^$m.*\.(lyt|mdl|mdx|wok|vis)$") | Select-Object -Last 1
