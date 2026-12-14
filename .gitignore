@@ -22,6 +22,8 @@ Desktop.ini
 # release output and local notes (the launcher exe is built, never committed)
 /dist/
 /KotorDMC.exe
+# bundled Python for player releases (tools\build_runtime.ps1), built, never committed
+/runtime/
 /scratch_*
 
 # local install paths written by setup.ps1

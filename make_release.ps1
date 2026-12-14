@@ -2,7 +2,8 @@
 # it so nothing derived from the games or from this machine slips in. Nothing outside the
 # allowlist is ever copied, whatever lies around the project folder.
 # Usage: powershell -ExecutionPolicy Bypass -File make_release.ps1 [-Version 0.1.0] [-Zip] [-Exe]
-# -Exe compiles launcher\Launcher.cs into the release as KotorDMC.exe (the only binary allowed).
+# -Exe compiles launcher\Launcher.cs into the release as KotorDMC.exe and adds the bundled Python in
+# runtime\ (tools\build_runtime.ps1): the only binaries allowed. Players then need nothing else.
 param([string]$Version = 'dev', [switch]$Zip, [switch]$Exe)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -34,6 +35,9 @@ foreach ($a in $allow) {
 if ($Exe) {
   & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\build_launcher.ps1') -Out (Join-Path $dist 'KotorDMC.exe')
   if ($LASTEXITCODE) { throw 'launcher build failed' }
+  # private Python (python.org embeddable + numpy / mmh3 / zstandard wheels): players install nothing
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\build_runtime.ps1') -Out (Join-Path $dist 'runtime\python')
+  if ($LASTEXITCODE) { throw 'runtime build failed' }
 }
 foreach ($must in 'README.md', 'LICENSE', 'setup.ps1') {
   if ($copied -notcontains $must) { Write-Warning "missing $must (release would be incomplete)" }
@@ -46,6 +50,7 @@ $badExt = '.json', '.png', '.tga', '.tpc', '.dds', '.mp3', '.wav', '.ogg', '.wem
   '.arc', '.lmt', '.mod', '.pak', '.bif', '.rim', '.erf', '.2da', '.utc', '.uti', '.mesh', '.motlist', '.exe', '.dll'
 foreach ($f in Get-ChildItem $dist -Recurse -File) {
   $rel = $f.FullName.Substring($dist.Length + 1)
+  if ($Exe -and $rel.StartsWith('runtime\')) { continue } # third-party Python, fetched from python.org / PyPI by build_runtime.ps1
   if ($badExt -contains $f.Extension.ToLower() -and -not ($Exe -and $rel -eq 'KotorDMC.exe')) { $problems += "game-data file type: $rel" }
   if ($f.Extension -ne '.exe' -and $f.Length -gt 300KB -and $rel -ne 'game\vendor\three.module.js') { $problems += "unexpectedly large ($([int]($f.Length / 1KB)) KB): $rel" }
 }
@@ -62,6 +67,7 @@ if (Test-Path $cfgPath) {
 }
 foreach ($f in Get-ChildItem $dist -Recurse -File) {
   $rel = $f.FullName.Substring($dist.Length + 1)
+  if ($Exe -and $rel.StartsWith('runtime\')) { continue } # third-party Python, fetched from python.org / PyPI by build_runtime.ps1
   if ($rel -eq 'make_release.ps1' -or $f.Extension -eq '.exe') { continue } # its own patterns; the launcher is scanned as its source
   $text = [IO.File]::ReadAllText($f.FullName)
   foreach ($p in $personal) {

@@ -158,7 +158,8 @@ class LauncherForm : Form
         }
         else
         {
-            lblPy.Text = "Python: " + python + (pkgs ? "  (numpy, mmh3, zstandard OK)" : "  (packages numpy, mmh3, zstandard get installed by the build)");
+            bool bundled = python.StartsWith(Path.Combine(root, "runtime"), StringComparison.OrdinalIgnoreCase);
+            lblPy.Text = bundled ? "Python: built in (nothing to install)" : "Python: " + python + (pkgs ? "  (numpy, mmh3, zstandard OK)" : "  (packages numpy, mmh3, zstandard get installed by the build)");
             lblPy.ForeColor = Color.DarkGreen;
         }
         btnPython.Visible = python == null;
@@ -312,6 +313,9 @@ class LauncherForm : Form
     string FindPython()
     {
         var cands = new List<string[]>();
+        // the release's bundled Python (tools\build_runtime.ps1): players install nothing
+        string rt = Path.Combine(root, @"runtime\python\python.exe");
+        if (File.Exists(rt)) cands.Add(new[] { rt, "" });
         string cfg = ConfigValue("python");
         if (cfg != null) cands.Add(new[] { cfg, "" });
         cands.Add(new[] { "python", "" });

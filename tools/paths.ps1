@@ -17,6 +17,9 @@ function Get-ModPath([string]$key) {
 }
 
 function Get-ModPython {
+  # the private Python a player release ships (tools\build_runtime.ps1) wins over any installed one
+  $rt = Join-Path $script:ModRoot 'runtime\python\python.exe'
+  if (Test-Path $rt) { return $rt }
   $v = (Get-ModConfig).python
   if ($v -and (Test-Path $v)) { return $v }
   foreach ($c in 'python', 'py') {
