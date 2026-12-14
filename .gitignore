@@ -1,0 +1,28 @@
+# Everything derived from the games stays out of the repo and every release.
+# Players build these locally from their own installs with setup.ps1.
+
+# raw extractions (KOTOR, DMC4 SE, DMC5)
+/extracted/
+
+# converted game data the game loads (models, maps, textures, animations, audio)
+/game/assets/
+
+# third-party binaries: players download them (see README)
+/tools/vgmstream/
+
+# Python / editor / OS clutter
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# release output and local notes (the launcher exe is built, never committed)
+/dist/
+/KotorDMC.exe
+/scratch_*
+
+# local install paths written by setup.ps1
+/setup.config.json

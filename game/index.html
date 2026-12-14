@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KOTOR × DMC: Nero mechanics prototype</title>
+<link rel="stylesheet" href="css/style.css">
+<script>
+// Runs before any module, so import/parse failures in js/*.js still get reported on screen.
+function bootError(msg) {
+  var el = document.getElementById('loading');
+  if (el) { el.style.display = 'flex'; el.style.whiteSpace = 'pre-wrap'; el.textContent = 'Error: ' + msg; }
+  document.body && (document.body.dataset.error = msg);
+}
+window.addEventListener('error', function (e) {
+  if (e.target && e.target !== window && (e.target.src || e.target.href)) bootError('failed to load ' + (e.target.src || e.target.href));
+  else bootError((e.message || e.error) + (e.filename ? '\n' + e.filename + ':' + e.lineno : ''));
+}, true);
+window.addEventListener('unhandledrejection', function (e) { bootError(String(e.reason && e.reason.stack || e.reason)); });
+setTimeout(function () {
+  if (!document.body.dataset.ready && !document.body.dataset.error)
+    bootError('game did not start after 20 s. Open DevTools (F12) > Console and send me the red messages.');
+}, 20000);
+</script>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="loading">Loading…</div>
+<div id="menu" style="display:none">
+  <h1>KNIGHTS OF THE OLD REPUBLIC <span>× DEVIL MAY CRY</span></h1>
+  <div id="menuMain" class="col"></div>
+  <div id="menuStages" class="col" style="display:none"></div>
+  <div id="menuCampaign" class="col" style="display:none"></div>
+  <div id="menuLoadout" class="col" style="display:none"></div>
+  <div id="menuForms" class="col" style="display:none"></div>
+  <p class="hint">Mouse, or gamepad: D-pad / stick to move, A to choose, B back</p>
+</div>
+
+<div id="hud">
+  <div id="topleft">
+    <div class="label" id="hudName">REVAN (Nero moveset)</div>
+    <div class="bar"><div id="hp"></div></div>
+    <div id="kills"></div>
+    <div id="stageInfo"></div>
+    <div id="form" title="D-pad / 1-4"></div>
+    <div id="dbgMove"></div>
+    <div id="fire"></div>
+  </div>
+  <div id="rank"><div id="rankLetter">D</div><div id="rankTitle">Dope</div><div class="rbar"><div id="rankBar"></div></div></div>
+  <div id="move"></div>
+  <div id="exceed"></div>
+  <div id="bossBar"><div class="name">DARTH MALAK</div><div class="track"><i></i></div></div>
+  <div id="charge"><div class="ring"></div><span></span></div>
+  <div id="popup"></div>
+  <div id="lock"></div>
+  <div id="hurt"></div>
+  <div id="pad"></div>
+</div>
+
+<div id="hintToast">Press <b>H</b> or <b>Start</b> to show the controls</div>
+<div id="help" class="hidden">
+  <h3>Controls <small>(H / Start to hide · layout A / B in Options)</small></h3>
+  <div id="padDiagram"></div>
+  <table>
+    <tr><th></th><th>Gamepad</th><th>Keyboard / mouse</th></tr>
+    <tr><td>Move / camera</td><td>L stick / R stick</td><td>WASD / mouse (click to capture), arrows</td></tr>
+    <tr><td>Jump (enemy step in air)</td><td>A</td><td>Space</td></tr>
+    <tr><td>Red Queen (melee)</td><td>Y</td><td>J / left click</td></tr>
+    <tr><td>Blue Rose (hold = charge)</td><td id="hGun">X</td><td>K / right click</td></tr>
+    <tr><td>B: Nero Force Lightning · Dante Trickster · Yamato Trick · Force Edge Force Push</td><td>B</td><td>L</td></tr>
+    <tr><td>Lock-on (hold) + hand shield</td><td>RB</td><td>Shift</td></tr>
+    <tr><td>Enemy fire on/off (free play)</td><td id="hFire">LB</td><td>F</td></tr>
+    <tr><td id="hCharge">Force Charge (Nero only)</td><td>LT</td><td>E</td></tr>
+    <tr><td>Options (pause) · Debug inside</td><td>Back</td><td>Tab</td></tr>
+  </table>
+  <p><b>Lock-on +</b> forward+melee = Streak · back+melee = High Roller (hold melee to follow) ·
+  left/right+jump = side roll · back+jump = back hop. <b>Air:</b> melee = Aerial Rave · lock+forward+melee = Payline · lock+back+melee = Split. Hold gun = charge (3 levels, ring at the centre).
+  B = Nero: Force Lightning (up to 3 enemies within 10 m) · Dante: Trickster dash · Vergil Yamato: Trick (locked on far = Air Trick) · Vergil Force Edge: Force Push (cone, blasts enemies off their feet). Force powers only from Dantooine on. <b>LT / E</b> = Force Charge (rev; press right as a slash lands = full charge): next melee move becomes its Force version (Nero: Force Streak / High Roller / Split). <b>Lock-on + B</b> = Snatch, every style (pull the enemy to you: grappling hook as a soldier, Force pull as a Jedi; bosses pull you to them). Dante / Yamato: lock-on + forward + B on a far target = Air Trick.
+  <b>Styles (D-pad, keys 1-4, live):</b> left Nero · Soresu = balanced (-25% damage taken, guard blocks bolts from all sides) · left twice Nero · Djem So = brute, the Tomboy moveset (x2.4 damage, orange-hot blade, heavy hit pause, guard in front only) · right Dante · Ataru = max offense (+25% damage, faster, +15% taken) · right twice Dante · Shii-Cho = crowds (-10% damage, wider and longer swings, cuts disarm troopers 3 s; Y Y Y ends in Prop, pause = Shredder, lock-on + forward + Y = saber throw: flies to the target, grinds, comes back) · up Vergil Yamato · Makashi = precision (+15% damage, faster swings; blade lights on the draw; first two swings are hilt strikes from the off hand, blade off) · up twice V · Niman = unseen Force, cast while moving (Y unseen saber cuts paced like Shadow, lock-on + forward + Y Piercer, lock-on back-forward + Y Hedgehog, X Force lightning, lock-on + forward + X Griffon Strike, hold Y / X = charged, hold B Force Storm, lock-on + B = Final Attack cane stab that kills enemies at 35% health or less; force field always up while locked on) · down Vergil Force Edge · Juyo = max power (+40% damage, +25% taken; two sabers, red + blue). Vergil guns: Yamato = blaster rifle, Force Edge = repeating blaster (hold to fire). <b>Pause combos:</b> Y Y (pause) Y Y Y Y Y = Combo C · Y Y Y (pause) Y = Combo B.</p>
+</div>
+
+<div id="browser" class="hidden">
+  <h3>Debug <small>clip browser, bindings, grips (keyboard + mouse; Tab / Back to close)</small></h3>
+  <div class="row">
+    <select id="bBank"></select>
+    <button id="bPrev">◀</button><input id="bIdx" type="number" min="0"><button id="bNext">▶</button>
+  </div>
+  <div id="bInfo"></div>
+  <div class="row"><button id="bPlay">Pause</button>
+    <input id="bSpeed" type="range" min="0.1" max="2" step="0.05" value="1"><span id="bSpeedV">1.00x</span></div>
+  <div class="row"><input id="bFrame" type="range" min="0" max="100" step="1"><span id="bFrameV"></span></div>
+  <label class="row"><input id="bRoot" type="checkbox"> apply root motion</label>
+  <div class="row"><select id="bAction"></select><button id="bBind">Bind clip to action</button></div>
+  <ul id="bList"></ul>
+  <div class="row"><button id="bExport">Export bindings JSON</button><button id="bReset">Reset</button></div>
+  <div class="row"><label><input type="checkbox" id="bDummies"> Training dummies: enemies stand still (free play only)</label></div>
+  <div class="row"><label><input type="checkbox" id="bMoveNames"> Show move names (Rebellion, Combo B, ...)</label></div>
+  <div class="row"><label><input type="checkbox" id="bMirror"> Mirror moveset: blaster in LEFT hand, sword in RIGHT (reloads)</label></div>
+  <div class="row"><button id="bMenu">Main menu</button></div>
+  <div class="row"><label>Stage <select id="stageSel"></select></label> (reloads; stages set outfit, weapon and powers: no Force powers before Dantooine)</div>
+  <div class="row"><label>Map <select id="mapSel"></select></label> (free play; reloads)</div>
+  <div class="row"><label>Moveset <select id="movesetSel"></select></label> (or switch live on the D-pad)</div>
+  <div class="row"><label>Outfit <select id="outfitSel"></select></label>
+    <label>Weapon <select id="weaponSel"></select></label>
+    <label>Saber <select id="saberSel"></select></label> (reloads)</div>
+  <div class="row"><label>Troopers per wave <select id="waveSel"></select></label> (from next wave)</div>
+  <div class="row"><label>Music <select id="bgmSel"></select></label>
+    <label>vol <input type="range" id="musicVol" min="0" max="1" step="0.05" style="width:70px"></label>
+    <label>SFX <input type="range" id="sfxVol" min="0" max="1" step="0.05" style="width:70px"></label></div>
+  <details>
+    <summary>Weapon grips (hand-local, degrees / cm)</summary>
+    <div class="grip"><b>Sword</b>
+      <label>rx <input id="g_sword_rx" type="range" min="-180" max="180"></label>
+      <label>ry <input id="g_sword_ry" type="range" min="-180" max="180"></label>
+      <label>rz <input id="g_sword_rz" type="range" min="-180" max="180"></label>
+      <label>x <input id="g_sword_x" type="range" min="-20" max="20"></label>
+      <label>y <input id="g_sword_y" type="range" min="-20" max="20"></label>
+      <label>z <input id="g_sword_z" type="range" min="-20" max="20"></label></div>
+    <div class="grip"><b>Gun</b>
+      <label>rx <input id="g_gun_rx" type="range" min="-180" max="180"></label>
+      <label>ry <input id="g_gun_ry" type="range" min="-180" max="180"></label>
+      <label>rz <input id="g_gun_rz" type="range" min="-180" max="180"></label>
+      <label>x <input id="g_gun_x" type="range" min="-20" max="20"></label>
+      <label>y <input id="g_gun_y" type="range" min="-20" max="20"></label>
+      <label>z <input id="g_gun_z" type="range" min="-20" max="20"></label></div>
+  </details>
+  <p class="note">[ ] or D-pad ◀▶: prev/next clip · - = or D-pad ▲▼: bank. Bindings save automatically in this browser.</p>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

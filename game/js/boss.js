@@ -1,0 +1,590 @@
+// Melee fighters (FIGHTERS presets): stage bosses Brejik / Juhani / Malak and melee grunts
+// (Black Vulkar, Mandalorian). anim_male / anim_female = s_male02 (+ s_male01) and
+// s_female03 -> s_female02 -> s_female01 -> s_male02 clips, merged (tools/kotor_anim.ps1).
+// Originally: Darth Malak (KOTOR n_darthmalak + his own animations, tools/kotor_anim.ps1 -> anim_malak.json).
+// Walks slowly at the player (KOTOR 'walk' clip; KOTOR walks are in place, the game moves him),
+// swings his saber with his KOTOR attack clips when close, staggers (light / heavy), kneels and
+// dies, then gets back up after a while.
+// Same interface as Trooper (targetable, hittable, takeHit, pullTo, grab, ...) so the player's
+// moves treat him like any enemy. Launchers throw him up and air hits juggle him; he is too heavy
+// to pull (Snatch) or carry (Buster).
+import * as THREE from 'three';
+import { KModel, KAnimator, makeProp, addSaberBlade, addTrailAnchor, stepPropTrails, removePropTrails } from './kotor.js';
+import { TUNING } from './moves.js';
+import { voiceFor } from './audio.js';
+
+const _v = new THREE.Vector3();
+const LIGHT = ['c2d2', 'f2d1'];     // recoil and recover
+const HEAVY = 'g1z1';               // knocked down, gets up
+const RESPAWN = 8;                  // seconds after death until he stands again
+const WALK_SPEED = 1.2;             // m/s, slow menacing walk
+const REACH = 2.3;                  // starts a swing inside this distance
+// attacks: hit time (s, from the right-hand speed peak, measured offline), damage, playback speed
+const ATTACKS = [
+  // damage halved after playtest ("too high"); all below the player's 15-damage knockdown
+  { clip: 'c2a1', hit: 0.70, dmg: 8, speed: 1 },
+  { clip: 'c2a2', hit: 0.30, dmg: 6, speed: 0.8 },
+  { clip: 'c2a3', hit: 0.30, dmg: 6, speed: 0.8 },
+  { clip: 'c2a4', hit: 0.33, dmg: 6, speed: 0.8 },
+  { clip: 'c2a5', hit: 0.30, dmg: 6, speed: 0.8 },
+  { clip: 'f2a1', hit: 1.00, dmg: 9, speed: 1 },
+  { clip: 'f2a2', hit: 0.30, dmg: 6, speed: 0.8 },
+  { clip: 'f2a3', hit: 0.90, dmg: 9, speed: 1 },
+];
+
+// Fighter presets. body/head/anim/weapon = model names in the loaded KOTOR set (game.kotor).
+// boss: shows the boss bar. respawn: stands up again RESPAWN s after dying (free play Malak);
+// stage fighters stay down. armor: super armour while swinging. dmgMul scales ATTACKS damage.
+export const FIGHTERS = {
+  malak: { name: 'DARTH MALAK', body: 'n_darthmalak', anim: 'anim_malak', weapon: 'w_lghtsbr_001', saber: 'red',
+    hp: 800, walk: WALK_SPEED, boss: true, respawn: true, armor: true, dmgMul: 1 }, // hp was 2000 ("our damage too low")
+  brejik: { name: 'BREJIK', body: 'n_commm', head: 'n_brejikh', anim: 'anim_male', weapon: 'w_vbroswrd_001',
+    hp: 450, walk: 1.6, boss: true, armor: true, dmgMul: 0.8 },
+  juhani: { name: 'JUHANI', body: 'p_juhanibb', head: 'p_juhanih', anim: 'anim_female', weapon: 'w_lghtsbr_001', saber: 'blue',
+    hp: 600, walk: 2.2, boss: true, armor: true, dmgMul: 0.9, cool: 0.6 },
+  vulkar: { name: 'Black Vulkar', body: 'n_swoopgang', anim: 'anim_male', weapon: 'w_vbroswrd_001',
+    hp: 70, walk: 2.2, dmgMul: 0.6 },
+  mandoBlade: { name: 'Mandalorian', body: 'n_mandalorian', anim: 'anim_male', weapon: 'w_vbrdblswd_001',
+    hp: 110, walk: 2.0, armor: true, dmgMul: 0.8 },
+  sithBlade: { name: 'Sith Trooper', body: 'n_sithsoldier', anim: 'anim_male', weapon: 'w_vbroswrd_001',
+    hp: 90, walk: 2.1, dmgMul: 0.6 },
+  // later stages (models from each module's .utc / appearance.2da)
+  darkJedi: { name: 'Dark Jedi', body: 'n_darkjedim', anim: 'anim_male', weapon: 'w_lghtsbr_001', saber: 'red',
+    hp: 160, walk: 2.4, armor: true, dmgMul: 0.8, cool: 0.7 },
+  darkJediF: { name: 'Dark Jedi', body: 'n_darkjedif', anim: 'anim_female', weapon: 'w_lghtsbr_001', saber: 'red',
+    hp: 140, walk: 2.5, armor: true, dmgMul: 0.75, cool: 0.6 },
+  darkJediDbl: { name: 'Dark Jedi', body: 'n_darkjedim', anim: 'anim_male', weapon: 'w_dblsbr_001', saber: 'red',
+    hp: 180, walk: 2.3, armor: true, dmgMul: 0.85, cool: 0.7 },
+  calo: { name: 'CALO NORD', body: 'n_calonord', anim: 'anim_male', weapon: 'w_hvyblstr_001',
+    hp: 520, walk: 2.4, boss: true, armor: true, dmgMul: 0.9, cool: 0.5,
+    ranged: { range: 16, shots: 2, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.1 }, { clip: 'b5a2', hit: 0.45, speed: 1.1 }] } },
+  chuundar: { name: 'CHUUNDAR', body: 'n_wookiem', anim: 'anim_male', weapon: 'w_warblade_001',
+    hp: 750, walk: 1.9, boss: true, armor: true, dmgMul: 1.15 },
+  wookie: { name: 'Wookiee Warrior', body: 'n_wookiem', anim: 'anim_male', weapon: 'w_warblade_001',
+    hp: 150, walk: 2.3, armor: true, dmgMul: 0.8 },
+  saul: { name: 'ADMIRAL SAUL KARATH', body: 'n_admrlsaulkar', head: 'ad_saul', anim: 'anim_male', weapon: 'w_blstrpstl_001',
+    hp: 550, walk: 1.8, boss: true, armor: true, dmgMul: 1, cool: 0.6,
+    ranged: { range: 14, shots: 1, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.2 }, { clip: 'b5a2', hit: 0.45, speed: 1.2 }] } },
+  rakata: { name: 'Rakatan Warrior', body: 'n_rakata', anim: 'anim_male', weapon: 'w_qtrstaff_001',
+    hp: 110, walk: 2.4, dmgMul: 0.75 },
+  // Taris lower sewers: the rancor. Its own skeleton + clips (anim_rancor = c_rancor's animations,
+  // renamed to the clip names above: walk/run/pause1, c2d2 recoil, g1y1 air, g1z1 stagger, die)
+  rancor: { name: 'RANCOR', body: 'c_rancor', anim: 'anim_rancor', hp: 900, walk: 2.2, boss: true, armor: true,
+    reach: 4.2, chest: 3.6, radius: 1.6, dmgMul: 1, cool: 0.9,
+    attacks: [{ clip: 'g0a1', hit: 0.62, dmg: 14, speed: 1 }, { clip: 'g0a2', hit: 0.62, dmg: 14, speed: 1 }] },
+  // Lehon beach: the young rancors hunting the Rakata = the big rancor model + clips, scaled down
+  // (c_rancors is the same skeleton at ~1/3 size)
+  rancorS: { name: 'Rancor', body: 'c_rancor', anim: 'anim_rancor', scale: 0.36, hp: 260, walk: 2.6, armor: true,
+    reach: 2.9, chest: 1.6, radius: 0.9, dmgMul: 0.7, cool: 1,
+    attacks: [{ clip: 'g0a1', hit: 0.62, dmg: 14, speed: 1.1 }, { clip: 'g0a2', hit: 0.62, dmg: 14, speed: 1.1 }] },
+  // Dantooine kath hounds (c_khounda rig + its c-prefixed clips -> anim_khound, like the droids).
+  // c_khoundb is a different rig, so the bigger hounds are c_khounda scaled up
+  kathHound: { name: 'Kath Hound', body: 'c_khounda', anim: 'anim_khound', hp: 70, walk: 3.2, dmgMul: 0.55, cool: 0.8,
+    reach: 1.8, chest: 0.7, radius: 0.6,
+    attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 7, speed: 1.1 }, { clip: 'g0a2', hit: 0.45, dmg: 7, speed: 1.1 }] },
+  kathHoundB: { name: 'Kath Hound Alpha', body: 'c_khounda', anim: 'anim_khound', scale: 1.3, hp: 130, walk: 3.0, dmgMul: 0.75, cool: 0.9,
+    reach: 2.2, chest: 0.9, radius: 0.8, armor: true,
+    attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 10, speed: 1 }, { clip: 'g0a2', hit: 0.45, dmg: 10, speed: 1 }] },
+  // Manaan Sith base Mark IV assault droids (own rig, anim_drdmkfour; blaster clips only, no melee)
+  mkFour: { name: 'Mark IV Droid', body: 'c_drdmkfour', anim: 'anim_drdmkfour', hp: 160, walk: 1.8, armor: true, dmgMul: 0.75, cool: 0.8,
+    ranged: { range: 16, shots: 2, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1 }, { clip: 'b0a2', hit: 0.5, speed: 1 }] } },
+  // Hrakert Station: the crew driven mad (man28_inssel: Alien_Selkath_Insane, claws, no weapon)
+  // Selkath have their own rig and clips (no human supermodel: anim_male left them slumped, user:
+  // "like sleeping"): anim_selkath = n_selkath's c-prefixed clips renamed, g0a* claws, b0a* blaster
+  selkathCrazed: { name: 'Crazed Selkath', body: 'n_selkath', anim: 'anim_selkath', hp: 90, walk: 2.7, dmgMul: 0.6, cool: 0.7,
+    attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 8, speed: 1.1 }, { clip: 'g0a2', hit: 0.45, dmg: 8, speed: 1.1 }] },
+  // Manaan Sith base trainees: blaster pistol / heavy blaster, claws up close
+  selkath: { name: 'Selkath', body: 'n_selkath', anim: 'anim_selkath', weapon: 'w_blstrpstl_001', hp: 100, walk: 2.2, dmgMul: 0.6, cool: 0.8,
+    attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 7, speed: 1 }],
+    ranged: { range: 15, shots: 1, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1 }, { clip: 'b0a2', hit: 0.5, speed: 1 }] } },
+  selkathH: { name: 'Selkath', body: 'n_selkath', anim: 'anim_selkath', weapon: 'w_hvyblstr_001', hp: 120, walk: 2.1, dmgMul: 0.65, cool: 0.8,
+    attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 7, speed: 1 }],
+    ranged: { range: 15, shots: 2, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1 }, { clip: 'b0a2', hit: 0.5, speed: 1 }] } },
+  // Tatooine Sand People (n_tusken, gaffi stick w_gaffi_001; tat20_09warr / tat18_tusken .utc)
+  tusken: { name: 'Sand Person', body: 'n_tusken', anim: 'anim_male', weapon: 'w_gaffi_001', hp: 85, walk: 2.5, dmgMul: 0.65, cool: 0.75 },
+  // Kashyyyk Shadowlands creatures (own rigs, c-prefixed clips renamed: anim_kataarn / anim_kinrath)
+  kataarn: { name: 'Kataarn', body: 'c_kataarn', anim: 'anim_kataarn', hp: 120, walk: 2.6, armor: true, dmgMul: 0.7, cool: 0.9,
+    reach: 2.3, chest: 1.1, radius: 0.9,
+    attacks: [{ clip: 'g0a1', hit: 0.5, dmg: 10, speed: 1 }, { clip: 'g0a2', hit: 0.5, dmg: 10, speed: 1 }] },
+  kinrath: { name: 'Kinrath', body: 'c_kinrath', anim: 'anim_kinrath', hp: 75, walk: 3.2, dmgMul: 0.55, cool: 0.75,
+    reach: 1.9, chest: 0.8, radius: 0.7,
+    attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 7, speed: 1.1 }, { clip: 'g0a2', hit: 0.45, dmg: 7, speed: 1.1 }] },
+  // Black Vulkar base garage: Kandon Ark (Twi'lek, appearance 48 + head twilek_m)
+  kandon: { name: 'KANDON ARK', body: 'n_twilekm', head: 'twilek_m', anim: 'anim_male', weapon: 'w_blstrpstl_001',
+    hp: 450, walk: 2.2, boss: true, armor: true, dmgMul: 0.9, cool: 0.5,
+    ranged: { range: 14, shots: 1, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.3 }, { clip: 'b5a2', hit: 0.45, speed: 1.3 }] } },
+  // Taris Sith base (tar_m09aa/ab .utc): war droids (own rig + clips, anim_drdwar = c_drdwar's
+  // c-prefixed clips renamed like the rancor's), Sith apprentices, the governor
+  warDroid: { name: 'War Droid', body: 'c_drdwar', anim: 'anim_drdwar', hp: 140, walk: 2.0, armor: true, dmgMul: 0.7, cool: 1,
+    attacks: [{ clip: 'g0a1', hit: 0.6, dmg: 8, speed: 1 }],
+    ranged: { range: 14, shots: 1, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1 }, { clip: 'b0a2', hit: 0.5, speed: 1 }] } },
+  // Black Vulkar base bouncers / patrols (tar_m10aa .utc): assassin droid rig, same clip scheme
+  assassinDroid: { name: 'Assassin Droid', body: 'c_drdassassin', anim: 'anim_drdassassin', hp: 110, walk: 2.4, dmgMul: 0.7, cool: 0.9,
+    attacks: [{ clip: 'g0a1', hit: 0.6, dmg: 8, speed: 1.1 }],
+    ranged: { range: 15, shots: 1, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1.1 }, { clip: 'b0a2', hit: 0.5, speed: 1.1 }] } },
+  sithAppren: { name: 'Sith Apprentice', body: 'n_sithappren', head: 'sith_app', anim: 'anim_male', weapon: 'w_vbrdblswd_001',
+    hp: 150, walk: 2.4, armor: true, dmgMul: 0.8, cool: 0.7 },
+  governor: { name: 'SITH GOVERNOR', body: 'n_sithcomm', head: 'n_sithoffmh', anim: 'anim_male', weapon: 'w_hvyblstr_001',
+    hp: 480, walk: 2.0, boss: true, armor: true, dmgMul: 0.9, cool: 0.55,
+    ranged: { range: 15, shots: 1, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.25 }, { clip: 'b5a2', hit: 0.45, speed: 1.25 }] } },
+  // teammates (ally: fights enemies, follows the player). allyDmg: damage per hit to enemies
+  trask: { name: 'Trask Ulgo', body: 'n_repsold', head: 'n_traskh', anim: 'anim_male', weapon: 'w_blstrpstl_001',
+    ally: true, walk: 2.4, allyDmg: 9, cool: 0.5,
+    ranged: { range: 12, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.2 }, { clip: 'b5a2', hit: 0.45, speed: 1.2 }] } },
+  bastila: { name: 'Bastila Shan', body: 'p_bastilabb', head: 'p_bastilah', anim: 'anim_female', weapon: 'w_dblsbr_001', saber: 'yellow',
+    ally: true, walk: 2.4, allyDmg: 14, cool: 0.6 },
+  carth: { name: 'Carth Onasi', body: 'p_carthbb', head: 'p_carthh', anim: 'anim_male', weapon: 'w_blstrpstl_001',
+    ally: true, walk: 2.5, allyDmg: 9, cool: 0.35,
+    ranged: { range: 13, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.3 }, { clip: 'b5a2', hit: 0.45, speed: 1.3 }] } },
+  canderous: { name: 'Canderous Ordo', body: 'p_candbb', head: 'p_candh', anim: 'anim_male', weapon: 'w_rptnblstr_001',
+    ally: true, walk: 2.2, allyDmg: 12, cool: 0.5,
+    ranged: { range: 15, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1 }] } },
+  zaalbar: { name: 'Zaalbar', body: 'p_zaalbar', anim: 'anim_male', weapon: 'w_bowcstr_001',
+    ally: true, walk: 2.3, allyDmg: 16, cool: 0.8,
+    ranged: { range: 14, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 0.9 }] } },
+  mission: { name: 'Mission Vao', body: 'p_missionbb', head: 'p_missionh', anim: 'anim_female', weapon: 'w_vbroshort_001',
+    ally: true, walk: 2.6, allyDmg: 10, cool: 0.45 },
+  jolee: { name: 'Jolee Bindo', body: 'p_joleebb', head: 'p_joleeh', anim: 'anim_male', weapon: 'w_lghtsbr_001', saber: 'green',
+    ally: true, walk: 2.2, allyDmg: 14, cool: 0.6 },
+  rakataAlly: { name: 'Rakatan', body: 'n_rakata', anim: 'anim_male', weapon: 'w_qtrstaff_001',
+    ally: true, walk: 2.4, allyDmg: 8, cool: 0.7 },
+  juhaniAlly: { name: 'Juhani', body: 'p_juhanibb', head: 'p_juhanih', anim: 'anim_female', weapon: 'w_lghtsbr_001', saber: 'blue',
+    ally: true, walk: 2.4, allyDmg: 14, cool: 0.6 },
+};
+
+export class Fighter {
+  constructor(game, K, x, y, z, yaw, cfg = FIGHTERS.malak) {
+    this.game = game;
+    this.cfg = cfg;
+    this.group = new THREE.Group();
+    this.group.position.set(x, y, z);
+    this.pos = this.group.position;
+    this.fig = { group: this.group }; // same shape as Trooper (clip browser hides enemies via fig.group)
+    this.home = this.pos.clone();
+    this.yaw = this.homeYaw = yaw;
+    this.model = new KModel(K[cfg.body], cfg.head ? K[cfg.head] : undefined);
+    this.group.add(this.model.root);
+    if (cfg.scale) this.model.root.scale.setScalar(cfg.scale);
+    this.anim = new KAnimator(this.model, K[cfg.anim]);
+    // only the attacks / recoils this animation set has
+    this.attacks = (cfg.attacks || ATTACKS).filter((a) => this.anim.has(a.clip));
+    this.reach = cfg.reach || REACH;        // creatures (rancor) swing from further out
+    this.light = LIGHT.filter((c) => this.anim.has(c));
+    if (!this.light.length) this.light = ['g1y1'];
+    // weapon in the right hand (KOTOR hook axes: cancel makeProp's conversion); lightsabers get a blade
+    const W = cfg.weapon && K[cfg.weapon];
+    if (W) {
+      const prop = makeProp(W);
+      prop.quaternion.copy(this.model.root.quaternion).invert();
+      if (cfg.saber) addSaberBlade(prop, W, cfg.saber);
+      else if (!cfg.ranged) addTrailAnchor(prop);   // vibroblades, staffs: pale white swing trail
+      this.prop = prop;
+      const hook = this.model.node('rhand');
+      if (hook) hook.add(prop);
+    }
+    this.mats = this.model.materials.filter((m) => m.emissive);
+    this.maxHp = cfg.hp;
+    this.hp = this.maxHp;
+    // KOTOR combat voice set (party barks, enemy shouts)
+    this.voice = cfg.voice || voiceFor(cfg.body);
+    if (this.voice) this.game.audio.preloadBarks?.([this.voice]);
+    this.dead = false;
+    this.deadT = 0;
+    this.removed = false;
+    this.air = false;            // launched (High Roller etc.) and juggled until he lands
+    this.vel = new THREE.Vector3();
+    this.state = 'idle';         // idle | light | heavy | kneel | dead | rise
+    this.stateT = 0;
+    this.idleClip = 'pause1';
+    this.flash = 0;
+    this.poise = 0;              // light hits build it; full = heavy stagger
+    this.cool = 2;               // seconds until he may swing
+    this.atk = null;             // current attack entry
+    this.atkHit = false;
+    this.anim.play('pause1', { blend: 0 });
+
+    this.bar = cfg.boss ? document.getElementById('bossBar') : null;
+    if (this.bar) { this.bar.style.display = 'block'; this.bar.querySelector('.name').textContent = cfg.name; }
+    if (!cfg.boss && !cfg.ally) this._makeSpriteBar();
+  }
+
+  // grunts: small floating health bar like the troopers'
+  _makeSpriteBar() {
+    const mk = (c, o) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: c, opacity: o, transparent: true, depthTest: false })); s.center.set(0, 0.5); s.renderOrder = 10; this.game.scene.add(s); return s; };
+    this.sBg = mk(0x000000, 0.55); this.sFg = mk(0xe03030, 1);
+  }
+
+  get targetable() { return !this.dead && !this.removed; }
+  get hittable() { return !this.removed && (!this.dead || this.air); }
+  get stunned() { return this.state === 'light' || this.state === 'heavy'; }
+
+  chestPos(out) {
+    const low = this.state === 'air' ? 0.4 : this.state === 'heavy' && this.stateT < 1.1 ? 0.8 : this.state === 'kneel' || this.state === 'dead' ? 0.9 : 0;
+    return out.set(this.pos.x, this.pos.y + (this.cfg.chest || 1.45) - low, this.pos.z);
+  }
+
+  takeHit(h) {
+    if (!this.hittable) return;
+    this.hp -= h.dmg;
+    // training dummies (free play, DMC5 Void style): never die, health refills
+    if (this.game.dummies && this.hp <= 0) this.hp = this.maxHp;
+    if (this.hp > 0 && h.dmg > 0) this._say('hit', 0.2);
+    this.flash = 1;
+    this.poise += h.dmg;
+    if (h.dir) this.yaw = Math.atan2(-h.dir.x, -h.dir.z); // turn into the blow
+    // launchers (High Roller, Buster slam...) throw him up; air hits keep him juggled
+    const launched = h.launch > 0;
+    if (launched || this.air) {
+      if (launched) this.vel.y = h.launch;
+      else this.vel.y = h.juggle !== undefined ? (h.juggle >= 0 ? Math.max(this.vel.y, h.juggle) : h.juggle) : Math.max(this.vel.y, 2.2);
+      if (h.dir) { this.vel.x = h.dir.x * (h.push || 0) * 0.3; this.vel.z = h.dir.z * (h.push || 0) * 0.3; }
+      if (!this.air) { this.air = true; this.poise = 0; }
+      if (this.hp <= 0 && !this.dead) { this.hp = 0; this.dead = true; this._say('dead', 1); this.game.onKill(this); }
+      // flailing in the air: replay the knocked-back clip on each hit
+      this._set('air', 'g1y1', { loop: false, speed: 1.2, blend: 0.05, restart: true });
+      return;
+    }
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.dead = true;
+      if (this.anim.has('kd')) this._set('kneel', 'kd', { loop: false, speed: 1.6, blend: 0.1 });
+      else this._set('dead', 'die', { loop: false, speed: 1, blend: 0.15 });
+      this._say('dead', 1); this.game.onKill(this);
+      return;
+    }
+    const heavy = h.launch || h.dmg >= 30 || (h.stun ?? 0) >= 1.2 || this.poise >= 120;
+    if (heavy) {
+      this.poise = 0;
+      this._set('heavy', HEAVY, { loop: false, speed: 1.15, blend: 0.06, restart: true });
+    } else if (this.state === 'attack' && this.cfg.armor) {
+      // super armour mid-swing: light hits only flash and build poise
+    } else if (this.state !== 'heavy' || this.stateT > 1.0) {
+      // light: replay a recoil from its start; gun chip damage only flinches if idle
+      if (h.gun && this.state !== 'idle') return;
+      this._set('light', this.light[(Math.random() * this.light.length) | 0], { loop: false, speed: 1.7, blend: 0.05, restart: true });
+    }
+  }
+
+  _say(cat, chance) { this.game.audio.bark?.(this.voice, cat, chance, this, this.cfg.ally ? 0.75 : 0.85); }
+  _set(state, clip, opts) {
+    if (this.hasToken && state !== 'attack') { this.game.releaseToken(this); this.hasToken = false; }
+    if (state === 'attack' && this.state !== 'attack') this._say('atk', this.cfg.ally ? 0.22 : this.cfg.boss ? 0.45 : 0.18);
+    this.state = state; this.stateT = 0; this.anim.play(clip, opts);
+  }
+
+  // Snatch: grunts are yanked to the player like troopers; bosses and big enemies (rancors) don't
+  // budge: returns false, and the player is pulled to them instead (DMC: heavy enemies)
+  pullTo(p) {
+    if (this.dead) return true;
+    if (this.cfg.boss || (this.cfg.radius || 0) > 1.2 || this.cfg.ally) { this.takeHit({ dmg: 0, stun: 0.3 }); return false; }
+    this.air = false; this.vel.set(0, 0, 0); // mid-juggle: the pull takes over, he falls again after
+    this.takeHit({ dmg: 0, stun: 0.5 });
+    this.pull = { from: this.pos.clone(), to: p.clone(), t: 0, dur: 0.22 };
+    return true;
+  }
+  grab() { this.grabbedByPlayer = true; }                   // Buster: the slam does the damage
+  release() { this.grabbedByPlayer = false; }
+  dropAim() {}
+
+  // ---------- teammates (cfg.ally) ----------
+  // Fight the nearest enemy near the player (melee swings, or pistol shots with cfg.ranged),
+  // otherwise stay close to the player. Enemies don't target allies and allies can't be hurt.
+  _allyAI(dt, player) {
+    const g = this.game, rng = this.cfg.ranged;
+    if (this.tgt && !this.tgt.targetable) this.tgt = null;
+    if (!this.tgt || (this.retarget -= dt) <= 0) {
+      this.retarget = 1;
+      let best = 22;
+      for (const e of g.enemies) {
+        if (!e.targetable || Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) > 25) continue;
+        const d = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
+        if (d < best) { best = d; this.tgt = e; }
+      }
+    }
+    const t = this.tgt;
+    if (this.state === 'attack') {
+      const a = this.atk;
+      if (!this.atkHit && this.stateT * a.speed >= a.hit) {
+        this.atkHit = true;
+        if (t && t.hittable) {
+          _v.subVectors(t.pos, this.pos); _v.y = 0;
+          const d = _v.length();
+          if (d < (rng ? rng.range : REACH + 0.8)) {
+            const dir = d > 0.01 ? _v.divideScalar(d).clone() : new THREE.Vector3(0, 0, 1);
+            if (rng) {
+              const from = new THREE.Vector3(this.pos.x + dir.x * 0.5, this.pos.y + 1.35, this.pos.z + dir.z * 0.5);
+              g.fx.tracer(from, t.chestPos(new THREE.Vector3()));
+              g.audio.sfx('blast', 0.5);
+            } else g.audio.sfx(this.cfg.saber ? 'sabHitHeavy' : 'hitBlastFlesh', 0.6);
+            t.takeHit({ dmg: this.cfg.allyDmg, dir, push: rng ? 0.3 : 2, stun: 0.5, gun: !!rng });
+          }
+        }
+      }
+      if (this.anim.finished) { this._idle(); this.cool = (this.cfg.cool ?? 0.8) + Math.random() * 0.8; }
+      return;
+    }
+    this.cool -= dt;
+    // goal: the target (melee reach / shooting distance), or the player when idle or strayed far
+    const far = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > 18;
+    const goal = t && !far ? t.pos : player.pos;
+    const stop = t && !far ? (rng ? rng.range * 0.6 : REACH * 0.8) : 2.5;
+    // walls in the way: walk the walkmesh path (nav.js); no swings or shots until in the clear
+    const wp = g.world.steer(this.pos, goal, this.navSt ||= {}, g.time);
+    const detour = wp !== goal;
+    _v.subVectors(detour ? wp : goal, this.pos); _v.y = 0;
+    const dist = _v.length(); // to the waypoint when detouring
+    const gdist = Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z);
+    if (dist > 0.3) {
+      const want = Math.atan2(_v.x, _v.z);
+      const turn = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+      this.yaw += turn * Math.min(1, dt * 4);
+      const reach = rng ? rng.range : REACH;
+      if (!detour && t && !far && dist < reach && this.cool <= 0 && Math.abs(turn) < 0.5) {
+        const set = rng ? rng.attacks : this.attacks;
+        this.atk = set[(Math.random() * set.length) | 0];
+        this.atkHit = false;
+        this._set('attack', this.atk.clip, { loop: false, speed: this.atk.speed, blend: 0.12, restart: true });
+        return;
+      }
+    }
+    if (detour || dist > stop) {
+      const ws = this.cfg.walk, run = (gdist > 6 || ws > 1.9) && this.anim.has('run');
+      const sp = gdist > 6 ? Math.max(ws, 4.5) : ws; // catch up with the player
+      if (this.state !== 'walk' || this.running !== run) { this.running = run; this._set('walk', run ? 'run' : 'walk', { loop: true, blend: 0.25, speed: run ? sp / 4 : sp / 1.5 }); }
+      const step = detour ? Math.min(dist, sp * dt) : Math.min(dist - stop * 0.9, sp * dt);
+      this.prev = this.prev || new THREE.Vector3();
+      this.prev.copy(this.pos);
+      if (dist > 1e-4) {
+        this.pos.x += (_v.x / dist) * step;
+        this.pos.z += (_v.z / dist) * step;
+      }
+      this.game.world.constrain(this.pos, this.prev);
+    } else if (this.state === 'walk') this._idle();
+  }
+
+  update(dt, player) {
+    if (this.cfg.ally) {
+      this.stateT += dt;
+      const gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
+      if (gy !== null) this.pos.y = gy;
+      // left behind (other floor, stuck): catch up next to the player
+      if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > 30 || Math.abs(player.pos.y - this.pos.y) > 4) {
+        this.pos.set(player.pos.x - Math.sin(player.yaw) * 2, player.pos.y, player.pos.z - Math.cos(player.yaw) * 2);
+      }
+      this._allyAI(dt, player);
+      this.group.rotation.y = this.yaw;
+      this.anim.update(dt);
+      this._trails();
+      return;
+    }
+    this.stateT += dt;
+    if (!this._batDone && !this.dead && Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < 14) { this._batDone = true; this._say('bat', this.cfg.boss ? 1 : 0.35); }
+    this.flash = Math.max(0, this.flash - dt * 6);
+    this.poise = Math.max(0, this.poise - dt * 25);
+    let gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
+    // lost (off the walkmesh for a while, fell below the floor, or far away): back near the player
+    if (!this.dead) {
+      this.lostT = (gy === null && !this.air) || this.pos.y < player.pos.y - 8 ||
+        Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > 45 ? (this.lostT || 0) + dt : 0;
+      if (this.lostT > 1.5) {
+        const p = this.game.world.randomPoint(player.pos.x, player.pos.z, 6, 9);
+        this.pos.set(p.x, p.y, p.z);
+        this.air = false; this.vel.set(0, 0, 0); this.lostT = 0;
+        gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
+      }
+    }
+    if (this.pull) {
+      // being snatched: slide to the player (eased), then drop to the floor there
+      const p = this.pull;
+      p.t += dt;
+      const k = Math.min(1, p.t / p.dur);
+      this.prev = this.prev || new THREE.Vector3();
+      this.prev.copy(this.pos);
+      this.pos.lerpVectors(p.from, p.to, 1 - (1 - k) * (1 - k));
+      this.game.world.constrain(this.pos, this.prev);
+      gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y + 1);
+      if (k >= 1) {
+        this.pull = null;
+        if (gy !== null && this.pos.y > gy + 0.3) { this.air = true; this.vel.set(0, 1.5, 0); }
+      }
+    }
+    if (this.air) {
+      // airborne: gravity (a bit floaty, like the troopers) until he lands
+      this.prev = this.prev || new THREE.Vector3();
+      this.prev.copy(this.pos);
+      this.vel.y -= TUNING.gravity * 0.8 * dt;
+      this.pos.addScaledVector(this.vel, dt);
+      this.game.world.constrain(this.pos, this.prev);
+      const floor = gy ?? this.pos.y;
+      if (this.pos.y <= floor && this.vel.y <= 0) {
+        this.pos.y = floor;
+        this.air = false;
+        this.vel.set(0, 0, 0);
+        this.game.shake(0.15);
+        // lands flat: dies there, or gets up (second half of the knockdown clip)
+        if (this.dead) this._set('dead', 'die', { loop: false, speed: 1.4, blend: 0.15, start: 0.4 });
+        else this._set('heavy', HEAVY, { loop: false, speed: 1.0, blend: 0.15, start: 0.45 });
+      }
+    } else if (gy !== null && !this.pull) this.pos.y = gy;
+
+    switch (this.state) {
+      case 'air': break;
+      case 'light': if (this.stateT > 0.55) this._idle(); break;
+      case 'heavy': if (this.anim.finished) this._idle(); break;
+      case 'kneel': if (this.anim.finished) this._set('dead', 'die', { loop: false, speed: 1, blend: 0.2 }); break;
+      case 'dead':
+        if (!this.cfg.respawn) {
+          // stage fighters stay down, then vanish
+          if (this.stateT > 4 && !this.removed) this.remove();
+        } else if (this.stateT > RESPAWN) {
+          this.dead = false; this.hp = this.maxHp; this.poise = 0;
+          this._set('rise', HEAVY, { loop: false, speed: 0.9, blend: 0.3, start: 0.5 }); // the get-up half
+        }
+        break;
+      case 'rise': if (this.anim.finished) { this._idle(); this.cool = 1.5; } break;
+      case 'attack': {
+        const a = this.atk, t = this.stateT * a.speed;
+        if (!this.atkHit && t >= a.hit && this.atkRanged) {
+          // gunslinger (Calo Nord, Saul Karath): blaster bolts at the player
+          this.atkHit = true;
+          if (!player.dead && this.game.enemyFire) {
+            const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+            const to = player.fig.bonePos(2, new THREE.Vector3());
+            for (let i = 0; i < (this.cfg.ranged.shots || 1); i++) {
+              const side = (i - ((this.cfg.ranged.shots || 1) - 1) / 2) * 0.35; // dual pistols
+              const from = new THREE.Vector3(this.pos.x + fx * 0.5 + fz * side, this.pos.y + 1.35, this.pos.z + fz * 0.5 - fx * side);
+              this.game.fireBolt(from, to);
+            }
+            this.game.audio.sfx('blast', 0.6);
+          }
+        }
+        if (!this.atkHit && t >= a.hit) {
+          this.atkHit = true;
+          // saber connects if the player is in reach and in front of him
+          _v.subVectors(player.pos, this.pos);
+          const dy = Math.abs(_v.y); _v.y = 0;
+          const d = _v.length();
+          const front = d < 0.01 || (_v.x * Math.sin(this.yaw) + _v.z * Math.cos(this.yaw)) / d > 0.3;
+          if (!player.dead && d < this.reach + 0.6 && dy < (this.cfg.chest ? 3 : 1.6) && front && player.iframes <= 0) {
+            if (player.hurt(Math.round(a.dmg * (this.cfg.dmgMul ?? 1)), _v.normalize().clone())) {
+              this.game.audio.sfx('sabHitHeavy', 0.9);
+              this.game.shake(0.2);
+            }
+          } else this.game.audio.sfx('sabSwingBig', 0.7);
+        }
+        if (this.anim.finished) { this._idle(); this.cool = (this.cfg.cool ?? 0.9) + Math.random() * 1.3; }
+        break;
+      }
+      default: {
+        // idle / walk: close in on the player slowly, swing when in reach
+        this.cool -= dt;
+        _v.subVectors(player.pos, this.pos); _v.y = 0;
+        const dist = _v.length();
+        // walls in the way: follow the walkmesh path (nav.js) instead of walking into them
+        const wp = this.game.world.steer(this.pos, player.pos, this.navSt ||= {}, this.game.time);
+        const detour = wp !== player.pos;
+        if (detour) { _v.set(wp.x - this.pos.x, 0, wp.z - this.pos.z); }
+        const wdist = detour ? _v.length() : dist;
+        const want = Math.atan2(_v.x, _v.z);
+        const turn = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+        // training dummies (free play option): stand still, no attacks
+        if (player.dead || this.game.dummies) {
+          if (this.state !== 'idle') this._idle();
+        } else {
+          this.yaw += turn * Math.min(1, dt * 3);
+          const rng = this.cfg.ranged;
+          if (rng && !detour && dist < rng.range && dist > this.reach && this.cool <= 0 && Math.abs(turn) < 0.4 && this.game.enemyFire) {
+            this.atk = rng.attacks[(Math.random() * rng.attacks.length) | 0];
+            this.atkHit = false;
+            this.atkRanged = true;
+            this._set('attack', this.atk.clip, { loop: false, speed: this.atk.speed, blend: 0.12, restart: true });
+            break;
+          }
+          this.atkRanged = false;
+          // grunts take turns (attack token, like the troopers' fire token); bosses always may
+          if (!detour && dist < this.reach && this.cool <= 0 && Math.abs(turn) < 0.6 && this.attacks.length &&
+              (this.cfg.boss || (this.hasToken = this.game.requestToken(this)))) {
+            this.atk = this.attacks[(Math.random() * this.attacks.length) | 0];
+            this.atkHit = false;
+            this._set('attack', this.atk.clip, { loop: false, speed: this.atk.speed, blend: 0.12, restart: true });
+            break;
+          }
+          // gunslingers hold shooting distance; melee fighters close in
+          const keep = rng ? rng.range * 0.6 : this.reach * 0.8;
+          if (detour || dist > keep) {
+            // 'walk' (feet swing 0.8 m per 1.07 s cycle = ~1.5 m/s) slowed to match WALK_SPEED;
+            // g2w1 looked like a walk by name but is a saber twirl (hand travels 1.4 m, feet stay)
+            // faster fighters run ('run' clip: ~4 m/s stride), slow ones walk
+            const ws = this.cfg.walk, run = ws > 1.9 && this.anim.has('run');
+            if (this.state !== 'walk') this._set('walk', run ? 'run' : 'walk', { loop: true, blend: 0.3, speed: run ? ws / 4 : ws / 1.5 });
+            const step = detour ? ws * dt : Math.min(dist - keep * 0.9, ws * dt);
+            this.prev = this.prev || new THREE.Vector3();
+            this.prev.copy(this.pos);
+            if (wdist > 1e-4) {
+              this.pos.x += (_v.x / wdist) * step;
+              this.pos.z += (_v.z / wdist) * step;
+            }
+            this.game.world.constrain(this.pos, this.prev);
+          } else if (this.state === 'walk') this._idle();
+        }
+        if (this.state === 'idle' && (this.anim.finished || (this.idleClip === 'pause1' && this.stateT > 12 && Math.random() < dt * 0.2))) this._idle(true);
+      }
+    }
+
+    // solid: keep the player out of his body (except Rapid Slash, which dashes through)
+    if (!this.dead && !(player.def && player.def.through)) {
+      _v.subVectors(player.pos, this.pos).setY(0);
+      const d = _v.length();
+      const rad = this.cfg.radius || 0.75;
+      if (d < rad && d > 1e-4 && Math.abs(player.pos.y - this.pos.y) < 1.8) player.pos.addScaledVector(_v, (rad - d) / d);
+    }
+
+    this.group.rotation.y = this.yaw;
+    this.anim.update(dt);
+    this._trails();
+    for (const m of this.mats) m.emissive.setRGB(this.flash * 0.9, this.flash * 0.25, this.flash * 0.2);
+    this._bar();
+  }
+
+  _idle(swap = false) {
+    if (swap) this.idleClip = this.idleClip === 'pause1' && this.anim.has('pause2') ? 'pause2' : 'pause1';
+    else this.idleClip = 'pause1';
+    this._set('idle', this.idleClip, { loop: this.idleClip === 'pause1', blend: 0.35, restart: true });
+  }
+
+  _bar() {
+    if (this.sFg) {
+      const show = !this.dead && this.hp < this.maxHp;
+      this.sBg.visible = this.sFg.visible = show;
+      if (show) {
+        const f = this.hp / this.maxHp, y = this.pos.y + 2.25;
+        this.sBg.position.set(this.pos.x - 0.4, y, this.pos.z); this.sBg.scale.set(0.8, 0.07, 1);
+        this.sFg.position.set(this.pos.x - 0.4, y, this.pos.z); this.sFg.scale.set(0.8 * f, 0.07, 1);
+      }
+    }
+    if (!this.bar) return;
+    this.bar.querySelector('i').style.width = (100 * this.hp / this.maxHp).toFixed(1) + '%';
+    this.bar.classList.toggle('dead', this.dead);
+  }
+
+  // saber / blade swing trails while attacking (allies and enemies)
+  _trails() {
+    if (!this.prop) return;
+    this.group.updateMatrixWorld(true);
+    stepPropTrails(this.prop, this.game.scene, this.state === 'attack' && !this.atkRanged && !this.dead);
+  }
+
+  remove() {
+    this.removed = true;
+    if (this.hasToken) { this.game.releaseToken(this); this.hasToken = false; }
+    this.game.scene.remove(this.group);
+    if (this.prop) removePropTrails(this.prop);
+    if (this.sFg) { this.game.scene.remove(this.sBg, this.sFg); this.sFg.material.dispose(); }
+    if (this.bar) this.bar.style.display = 'none';
+  }
+}
+
+// free-play Star Forge boss (old name)
+export class Malak extends Fighter {
+  constructor(game, K, x, y, z, yaw) { super(game, K, x, y, z, yaw, FIGHTERS.malak); }
+}

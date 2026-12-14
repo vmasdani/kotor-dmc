@@ -1,0 +1,255 @@
+// Play space: either the empty test arena, or a KOTOR area (room models + walkmesh).
+// Both answer groundAt() (floor height or null = not walkable) and constrain() (keep a moving
+// position on walkable ground, sliding along walls).
+import * as THREE from 'three';
+import { KModel, K2G, textureHasAlpha } from './kotor.js';
+import { NavGrid } from './nav.js';
+
+// Extra lightmap brightness for areas whose baked lighting is very dark (mean lightmap
+// brightness measured from the staged PNGs, about 30 for Kashyyyk, 21 for Hrakert, 32-54 for
+// the Star Forge, 30 for the Lehon temple main floor, against 90-120 for most areas)
+const LM_GAIN = { m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m45ad: 1.4, m44aa: 2.1 };
+
+const STEP = 0.7; // highest step a character walks up, meters
+const _wr = new THREE.Raycaster(), _wd = new THREE.Vector3();
+
+export class ArenaWorld {
+  constructor(scene, radius) {
+    this.radius = radius;
+    this.colliders = [];
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(radius, 64).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x1a1d27, roughness: 0.95 }));
+    floor.receiveShadow = true;
+    const grid = new THREE.GridHelper(radius * 2, 60, 0x3a4060, 0x262a3a);
+    grid.position.y = 0.002;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.06, 6, 96).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x4b7bff }));
+    this.group = new THREE.Group();
+    this.group.add(floor, grid, ring);
+    scene.add(this.group);
+  }
+  groundAt(x, z) { return Math.hypot(x, z) <= this.radius - 0.5 ? 0 : null; }
+  wallDist() { return Infinity; } // open arena: no walls
+  clearLine() { return true; }
+  steer(from, to) { return to; }  // open arena: straight at it
+  constrain(p) {
+    const r = Math.hypot(p.x, p.z), R = this.radius - 0.5;
+    if (r > R) { p.x *= R / r; p.z *= R / r; }
+  }
+  randomPoint(cx, cz, rmin, rmax) {
+    const a = Math.random() * Math.PI * 2, d = rmin + Math.random() * (rmax - rmin);
+    const p = new THREE.Vector3(cx + Math.sin(a) * d, 0, cz + Math.cos(a) * d);
+    this.constrain(p);
+    return p;
+  }
+}
+
+export class KotorWorld {
+  // KOTOR area coordinates (e.g. a creature from the module's .git) -> game coordinates
+  toGame(kx, ky, kz, out = new THREE.Vector3()) {
+    const [sx, sy, sz] = this.shift;
+    return out.set(-kx - sx, kz - sy, ky - sz);
+  }
+
+  // map: kotor_map.ps1 output; rooms: { name: room model json }; spawn: [x, y] in KOTOR coords
+  constructor(scene, map, rooms, spawn) {
+    this.group = new THREE.Group();
+    this.group.quaternion.copy(K2G);
+    this.colliders = [];
+    this.blockers = [];
+    // walkmesh -> game coords; move the area so the spawn point is the origin at floor level
+    const wv = map.walk.v, wt = map.walk.t;
+    const V = new Float32Array(wv.length);
+    for (let i = 0; i < wv.length; i += 3) { V[i] = -wv[i]; V[i + 1] = wv[i + 2]; V[i + 2] = wv[i + 1]; }
+    this.V = V; this.T = wt;
+    this._buildGrid();
+    const sx = -spawn[0], sz = spawn[1];
+    const sy = this._groundRaw(sx, sz, 100) ?? 0;
+    for (let i = 0; i < V.length; i += 3) { V[i] -= sx; V[i + 1] -= sy; V[i + 2] -= sz; }
+    this.shift = [sx, sy, sz];
+    this._buildGrid();
+    this.group.position.set(-sx, -sy, -sz);
+    this.nav = new NavGrid(this); // pathfinding grid (nav.js)
+
+    const lmGain = LM_GAIN[map.module] ?? 1;
+    for (const r of map.rooms) {
+      const data = rooms[r.name];
+      if (!data) continue;
+      const m = new KModel(data, null, { room: true });
+      m.root.quaternion.identity();
+      m.root.position.fromArray(r.pos);
+      this.group.add(m.root);
+      m.root.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = false;
+        o.geometry.computeBoundingSphere();
+        // sky dome: by texture name (sky / stars / space / nebula) or a huge far backdrop. Size
+        // alone misjudged big real floors (Dune Sea sand 275 m, Star Forge walls ~200 m) as sky:
+        // drawn first without depth, everything painted over them and the dunes "vanished"
+        const tn = o.material.map?.name || '';
+        if (/sky|star|space|nebula/i.test(tn) || o.geometry.boundingSphere.radius > 600) {
+          // unlit, no fog, never blocks the camera
+          o.material = new THREE.MeshBasicMaterial({ map: o.material.map, fog: false, depthWrite: false });
+          o.renderOrder = -1;
+          return;
+        }
+        // light shafts (Kashyyyk's lka_lightbeams): drawn as glow, not solid pale slabs, and
+        // they never block the camera
+        if (/lightbeam/i.test(tn)) {
+          o.material = new THREE.MeshBasicMaterial({ map: o.material.map, transparent: true, opacity: 0.45,
+            blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+          o.renderOrder = 2;
+          return;
+        }
+        if (o.material.lightMap) o.material.lightMapIntensity *= lmGain;
+        // unlit foliage cards (no lightmap) whose texture has see-through texels: alpha cut-out
+        else if (o.material.map) {
+          const mat = o.material;
+          textureHasAlpha(mat.map).then((a) => {
+            if (!a) return;
+            mat.alphaTest = 0.5; mat.side = THREE.DoubleSide; mat.needsUpdate = true;
+          });
+        }
+        o.receiveShadow = true;
+        this.colliders.push(o);
+      });
+    }
+    scene.add(this.group);
+    this.group.updateMatrixWorld(true);
+  }
+
+  _buildGrid() {
+    const V = this.V, T = this.T, C = 2;
+    this.cell = C;
+    this.grid = new Map();
+    for (let t = 0; t < T.length; t += 3) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let k = 0; k < 3; k++) {
+        const i = T[t + k] * 3;
+        x0 = Math.min(x0, V[i]); x1 = Math.max(x1, V[i]); z0 = Math.min(z0, V[i + 2]); z1 = Math.max(z1, V[i + 2]);
+      }
+      for (let cx = Math.floor(x0 / C); cx <= Math.floor(x1 / C); cx++)
+        for (let cz = Math.floor(z0 / C); cz <= Math.floor(z1 / C); cz++) {
+          const key = cx * 100003 + cz;
+          let l = this.grid.get(key);
+          if (!l) this.grid.set(key, (l = []));
+          l.push(t);
+        }
+    }
+  }
+
+  // highest floor under (x, z) that is at most STEP above y; null if none
+  _groundRaw(x, z, y) {
+    const l = this.grid.get(Math.floor(x / this.cell) * 100003 + Math.floor(z / this.cell));
+    if (!l) return null;
+    const V = this.V, T = this.T;
+    let best = null;
+    for (const t of l) {
+      const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3;
+      const ax = V[a], az = V[a + 2], bx = V[b], bz = V[b + 2], cx = V[c], cz = V[c + 2];
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(d) < 1e-9) continue;
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
+      const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+      const w = 1 - u - v;
+      if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
+      const h = u * V[a + 1] + v * V[b + 1] + w * V[c + 1];
+      if (h <= y + STEP && (best === null || h > best)) best = h;
+    }
+    return best;
+  }
+
+  groundAt(x, z, y = 1e6) { return this._groundRaw(x, z, y); }
+
+  // distance along a unit dir from `from` to the first room surface (wall, floor, ceiling), up
+  // to far; Infinity if nothing. Used so blaster bolts stop at walls instead of passing through.
+  wallDist(from, dir, far = 60) {
+    if (!this.colliders.length) return Infinity;
+    _wr.set(from, dir);
+    _wr.far = far;
+    // the colliders are every drawn room mesh: walls, but also railings, consoles, light cones,
+    // hanging pipes. A hit with walkable floor running straight on past it (walkmesh line, nav.js)
+    // is decoration standing in the room, not a wall: shots and line of sight go through it.
+    // Real walls (and force fields, stamped in the nav grid) have no floor behind them on that line.
+    for (const hit of _wr.intersectObjects(this.colliders, false)) {
+      const px = hit.point.x + dir.x * 0.6, pz = hit.point.z + dir.z * 0.6;
+      if (this.nav && this.nav.line(from.x, from.z, px, pz)) continue;
+      return hit.distance;
+    }
+    return Infinity;
+  }
+
+  // true if nothing solid sits between a and b (line of sight)
+  clearLine(a, b) {
+    _wd.subVectors(b, a);
+    const len = _wd.length();
+    if (len < 1e-3) return true;
+    return this.wallDist(a, _wd.divideScalar(len), len) >= len - 0.05;
+  }
+
+  constrain(p, prev) {
+    if (!prev) return;
+    this._walk(p, prev);
+    if (this.blockers.length) this._block(p, prev);
+  }
+
+  _walk(p, prev) {
+    if (this._groundRaw(p.x, p.z, p.y) !== null) return;
+    // already off the walkmesh (spawned or pushed there): let it move rather than freeze
+    if (this._groundRaw(prev.x, prev.z, prev.y) === null) return;
+    if (this._groundRaw(p.x, prev.z, p.y) !== null) { p.z = prev.z; return; }
+    if (this._groundRaw(prev.x, p.z, p.y) !== null) { p.x = prev.x; return; }
+    p.x = prev.x; p.z = prev.z;
+  }
+
+  // closed doors (campaign force fields): wall segments a -> b on the floor plane. Movement keeps
+  // its part along the segment; the part across it stops R short of it (no crossing, no tunnelling).
+  addBlocker(ax, az, bx, bz) {
+    const len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
+    const b = { ax, az, dx, dz, len, nx: -dz, nz: dx };
+    this.blockers.push(b);
+    this.nav.stampBlocker(b, 1);
+    this._navChanged();
+    return b;
+  }
+  removeBlocker(b) {
+    if (!b) return;
+    this.blockers = this.blockers.filter((o) => o !== b);
+    this.nav.stampBlocker(b, -1);
+    this._navChanged();
+  }
+  // a door opened or closed: paths planned before are stale
+  _navChanged() { this.navVersion = (this.navVersion || 0) + 1; }
+
+  // where an agent at `from` should walk to reach `to` this frame (pathfinding, nav.js).
+  // st: the agent's own nav state object; frame: any per-frame value (game time)
+  steer(from, to, st, frame) {
+    if (st.v !== this.navVersion) { st.v = this.navVersion; st.path = null; st.direct = undefined; }
+    return this.nav.steer(from, to, st, frame);
+  }
+
+  _block(p, prev) {
+    const R = 0.45;
+    for (const b of this.blockers) {
+      const s0 = (prev.x - b.ax) * b.nx + (prev.z - b.az) * b.nz;
+      const s1 = (p.x - b.ax) * b.nx + (p.z - b.az) * b.nz;
+      const t = (p.x - b.ax) * b.dx + (p.z - b.az) * b.dz;
+      if (t < -R || t > b.len + R) continue;
+      const crossed = (s0 >= 0) !== (s1 >= 0);
+      if (!crossed && !(Math.abs(s1) < R && Math.abs(s1) < Math.abs(s0))) continue;
+      const side = Math.abs(s0) > 1e-6 ? Math.sign(s0) : 1;
+      const want = side * Math.min(R, Math.abs(s0)); // already closer than R (respawned there): stay put
+      p.x += (want - s1) * b.nx; p.z += (want - s1) * b.nz;
+    }
+  }
+
+  randomPoint(cx, cz, rmin, rmax) {
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * Math.PI * 2, d = rmin + Math.random() * (rmax - rmin);
+      const x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d;
+      const y = this._groundRaw(x, z, 4);
+      if (y !== null && Math.abs(y) < 2.5) return new THREE.Vector3(x, y, z);
+    }
+    return new THREE.Vector3(cx, 0, cz);
+  }
+}

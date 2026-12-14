@@ -1,0 +1,494 @@
+// KOTOR models (converted by tools/kotor_mdl.ps1) in three.js, plus a retargeter that drives
+// the KOTOR skeleton from another rig (Nero's DMC4 skeleton, or the procedural trooper rig).
+import * as THREE from 'three';
+
+// KOTOR is Z-up, faces +Y, right side +X. The game is Y-up, faces +Z, right side -X.
+// (x, y, z)_kotor -> (-x, z, y)_game is a proper rotation.
+export const K2G = new THREE.Quaternion().setFromRotationMatrix(
+  new THREE.Matrix4().set(-1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1));
+const G2K = K2G.clone().invert();
+
+const TEX_BASE = 'assets/kotor/tex/';
+const texCache = new Map();
+const texLoader = new THREE.TextureLoader();
+function texture(name) {
+  if (!texCache.has(name)) {
+    let done;
+    const ready = new Promise((res) => { done = res; });
+    const t = texLoader.load(TEX_BASE + name + '.png', () => done(true), undefined, () => done(false));
+    t.name = name;
+    t.userData.ready = ready;
+    t.flipY = false;                       // rows are stored as the engine uploads them
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    texCache.set(name, t);
+  }
+  return texCache.get(name);
+}
+
+// Resolves true when a loaded texture has see-through texels (foliage cut-outs, light beams).
+// Many KOTOR wall textures keep an environment-map mask in alpha instead, so callers only use
+// this for meshes that have no lightmap.
+export function textureHasAlpha(t) {
+  if (!t?.userData?.ready) return Promise.resolve(false);
+  return t.userData.ready.then((ok) => {
+    if (!ok || !t.image) return false;
+    if (t.userData.hasAlpha === undefined) {
+      const img = t.image, c = document.createElement('canvas');
+      c.width = Math.min(64, img.width); c.height = Math.min(64, img.height);
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0, c.width, c.height);
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      let a = false;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 128) { a = true; break; }
+      t.userData.hasAlpha = a;
+    }
+    return t.userData.hasAlpha;
+  });
+}
+
+export async function fetchModels(names) {
+  const out = {};
+  await Promise.all(names.map(async (n) => {
+    const r = await fetch('assets/kotor/' + n + '.json');
+    if (!r.ok) throw new Error('assets/kotor/' + n + '.json: HTTP ' + r.status);
+    out[n] = await r.json();
+  }));
+  return out;
+}
+
+function geometry(m, skinMap) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
+  if (m.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2));
+  if (m.uv1) g.setAttribute('uv1', new THREE.Float32BufferAttribute(m.uv1, 2));
+  g.setIndex(m.idx);
+  if (m.nrm) g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nrm, 3));
+  else g.computeVertexNormals();
+  if (m.skin) {
+    const n = m.skin.bones.length, si = new Uint16Array(n), sw = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const b = m.skin.bones[i], idx = b >= 0 ? skinMap.get(b) : undefined;
+      if (idx === undefined) { si[i] = 0; sw[i] = 0; } else { si[i] = idx; sw[i] = m.skin.w[i]; }
+    }
+    // renormalise (dropped influences)
+    for (let v = 0; v < n; v += 4) {
+      const s = sw[v] + sw[v + 1] + sw[v + 2] + sw[v + 3];
+      if (s > 0) for (let k = 0; k < 4; k++) sw[v + k] /= s; else sw[v] = 1;
+    }
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  }
+  return g;
+}
+
+// baked area lighting: MeshBasicMaterial scales the lightmap by 1/PI
+export const LIGHTMAP_GAIN = 1.4;
+
+function material(m, room) {
+  const hasTex = m.tex && m.tex !== 'null';
+  if (room && m.lm && m.uv1) {
+    const lm = texture(m.lm);   // lightmaps are only ever used as lightmaps: uv set 1
+    lm.channel = 1;
+    return new THREE.MeshBasicMaterial({ map: hasTex ? texture(m.tex) : null, lightMap: lm, lightMapIntensity: Math.PI * LIGHTMAP_GAIN });
+  }
+  const mat = room ? new THREE.MeshLambertMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05 });
+  if (hasTex) mat.map = texture(m.tex);
+  else mat.color.setRGB(m.diffuse[0], m.diffuse[1], m.diffuse[2]);
+  return mat;
+}
+
+// One character: a body model, optionally a head model hooked onto the body's "headhook".
+export class KModel {
+  constructor(body, head = null, opts = {}) {
+    this.room = !!opts.room;
+    this.root = new THREE.Group();          // lives in character space (meters, Y-up, faces +Z)
+    this.root.quaternion.copy(K2G);
+    this.nodes = [];                        // { obj, parent (index or -1), restQ, restP }
+    this.byName = new Map();
+    this.materials = [];
+    this.skinned = [];
+    this._add(body, this.root, -1);
+    if (head) {
+      const hook = this.byName.get('headhook');
+      this._add(head, hook ? this.nodes[hook].obj : this.root, hook ?? -1);
+    }
+    this.root.updateMatrixWorld(true);
+    for (const s of this.skinned) {
+      s.skeleton.calculateInverses();       // rest pose, now that world matrices exist
+      s.mesh.bind(s.skeleton, s.mesh.matrixWorld);
+    }
+  }
+
+  _add(data, parentObj, parentIdx) {
+    const base = this.nodes.length;
+    const bones = data.nodes.map((n) => {
+      const b = new THREE.Bone();
+      b.name = n.name;
+      b.position.fromArray(n.pos);
+      b.quaternion.fromArray(n.rot);
+      return b;
+    });
+    const skinMap = new Map(); // name-table index -> index into this model's bones
+    data.nodes.forEach((n, i) => {
+      (n.parent >= 0 ? bones[n.parent] : parentObj).add(bones[i]);
+      this.nodes.push({ obj: bones[i], parent: n.parent >= 0 ? base + n.parent : parentIdx,
+        restQ: bones[i].quaternion.clone(), restP: bones[i].position.clone() });
+      if (!this.byName.has(n.name)) this.byName.set(n.name, base + i);
+      skinMap.set(n.ni ?? i, i);
+    });
+    data.nodes.forEach((n, i) => {
+      const m = n.mesh;
+      if (!m || !m.render || !m.idx.length) return;
+      // AABB nodes (flag 0x200) are a room's walkmesh: render flag set, texture "NULL", but the
+      // engine never draws them (they showed as white floors / lavender blocks)
+      if (n.type & 0x200) return;
+      const mat = material(m, this.room);
+      this.materials.push(mat);
+      let mesh;
+      if (m.skin) {
+        mesh = new THREE.SkinnedMesh(geometry(m, skinMap), mat);
+        this.skinned.push({ mesh, skeleton: new THREE.Skeleton(bones) });
+      } else mesh = new THREE.Mesh(geometry(m, null), mat);
+      mesh.castShadow = !this.room;
+      mesh.frustumCulled = this.room;
+      bones[i].add(mesh);
+    });
+  }
+
+  node(name) { const i = this.byName.get(name); return i === undefined ? null : this.nodes[i].obj; }
+}
+
+// A static prop (weapon). Root converted to game axes; returns a Group.
+export function makeProp(data) {
+  const k = new KModel(data);
+  const g = new THREE.Group();
+  g.add(k.root);
+  g.userData.kmodel = k;
+  return g;
+}
+
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
+
+// Drives a KModel from a source rig. map entries: [kotorNode, srcBone, kotorChild?, srcChild?].
+// Each mapped KOTOR bone takes the source bone's rotation since rest, after a one-off swing that
+// lines up the two rest-pose bone directions. Everything else keeps its rest local rotation.
+// src: { restQ(b, out), restP(b, out), q(b, out), p(b, out) } in character space (meters).
+export class Retarget {
+  constructor(model, map, src, hips) {
+    this.model = model;
+    this.src = src;
+    const N = model.nodes.length;
+    // rest world (character space)
+    this.restWQ = []; this.restWP = [];
+    for (let i = 0; i < N; i++) {
+      const n = model.nodes[i];
+      const pq = n.parent >= 0 ? this.restWQ[n.parent] : K2G;
+      const pp = n.parent >= 0 ? this.restWP[n.parent] : new THREE.Vector3();
+      this.restWQ.push(pq.clone().multiply(n.restQ));
+      this.restWP.push(n.restP.clone().applyQuaternion(pq).add(pp));
+    }
+    this.mapped = new Array(N).fill(null);
+    for (const [kn, sb, kc, sc] of map) {
+      const i = model.byName.get(kn);
+      if (i === undefined) continue;
+      const off = new THREE.Quaternion();
+      const ci = kc ? model.byName.get(kc) : undefined;
+      if (ci !== undefined && sc !== undefined && sc !== null) {
+        const dk = _v.subVectors(this.restWP[ci], this.restWP[i]).normalize();
+        const a = new THREE.Vector3(), b = new THREE.Vector3();
+        src.restP(sc, a); src.restP(sb, b);
+        const ds = _w.subVectors(a, b).normalize();
+        off.setFromUnitVectors(dk, ds);
+      }
+      const srcRestInv = new THREE.Quaternion(); src.restQ(sb, srcRestInv); srcRestInv.invert();
+      this.mapped[i] = { sb, A: off.multiply(this.restWQ[i]), srcRestInv };
+    }
+    this.wq = Array.from({ length: N }, () => new THREE.Quaternion());
+    // hips translation
+    this.hips = null;
+    if (hips) {
+      const i = model.byName.get(hips.node);
+      const rp = new THREE.Vector3(); src.restP(hips.src, rp);
+      this.hips = { i, src: hips.src, srcRest: rp, ratio: hips.ratio ?? (this.restWP[i].y / Math.max(0.01, rp.y)) };
+    }
+  }
+
+  update() {
+    const m = this.model, src = this.src, N = m.nodes.length;
+    for (let i = 0; i < N; i++) {
+      const n = m.nodes[i], mp = this.mapped[i];
+      const pq = n.parent >= 0 ? this.wq[n.parent] : K2G;
+      if (mp) {
+        src.q(mp.sb, _q);
+        this.wq[i].copy(_q).multiply(mp.srcRestInv).multiply(mp.A);
+        n.obj.quaternion.copy(_q2.copy(pq).invert().multiply(this.wq[i]));
+      } else {
+        this.wq[i].copy(pq).multiply(n.obj.quaternion);
+      }
+    }
+    if (this.hips) {
+      const h = this.hips, n = m.nodes[h.i];
+      src.p(h.src, _v).sub(h.srcRest).multiplyScalar(h.ratio).applyQuaternion(G2K);
+      n.obj.position.copy(n.restP).add(_v);
+    }
+  }
+}
+
+// Plays KOTOR's own animations (tools/kotor_anim.ps1) on a KModel. Orientation keys are
+// absolute local rotations; position keys are offsets from the node's rest position.
+export class KAnimator {
+  constructor(model, animSet) {
+    this.model = model;
+    this.clips = new Map();
+    for (const a of animSet.anims) {
+      const tracks = [];
+      for (const [name, tr] of Object.entries(a.nodes)) {
+        const i = model.byName.get(name);
+        if (i === undefined) continue;
+        tracks.push({ i, q: tr.q || null, p: tr.p || null });
+      }
+      this.clips.set(a.name, { name: a.name, length: a.length, tracks });
+    }
+    const N = model.nodes.length;
+    this.fromQ = Array.from({ length: N }, () => new THREE.Quaternion());
+    this.fromP = Array.from({ length: N }, () => new THREE.Vector3());
+    this.clip = null; this.time = 0; this.speed = 1; this.loop = true;
+    this.blend = 0; this.blendDur = 0;
+  }
+
+  has(name) { return this.clips.has(name); }
+  get finished() { return !!this.clip && !this.loop && this.time >= this.clip.length; }
+  get progress() { return this.clip ? Math.min(1, this.time / this.clip.length) : 0; }
+
+  play(name, { loop = true, speed = 1, blend = 0.2, restart = false, start = 0 } = {}) {
+    const c = this.clips.get(name);
+    if (!c) return false;
+    this.speed = speed; this.loop = loop;
+    if (c === this.clip && !restart) return true;
+    const nodes = this.model.nodes;
+    for (let i = 0; i < nodes.length; i++) { this.fromQ[i].copy(nodes[i].obj.quaternion); this.fromP[i].copy(nodes[i].obj.position); }
+    this.clip = c; this.time = start * c.length;
+    this.blend = 0; this.blendDur = blend;
+    return true;
+  }
+
+  update(dt) {
+    const c = this.clip;
+    if (!c) return;
+    this.time += dt * this.speed;
+    if (this.loop) this.time %= c.length; else this.time = Math.min(this.time, c.length);
+    this.blend += dt;
+    const nodes = this.model.nodes;
+    for (const n of nodes) { n.obj.quaternion.copy(n.restQ); n.obj.position.copy(n.restP); }
+    const t = this.time;
+    for (const tr of c.tracks) {
+      const n = nodes[tr.i];
+      if (tr.q) sampleQ(tr.q, t, n.obj.quaternion);
+      if (tr.p) { sampleP(tr.p, t, _v); n.obj.position.add(_v); }
+    }
+    if (this.blendDur > 0 && this.blend < this.blendDur) {
+      const w = this.blend / this.blendDur;
+      for (let i = 0; i < nodes.length; i++) {
+        const o = nodes[i].obj;
+        o.quaternion.copy(_q.copy(this.fromQ[i]).slerp(o.quaternion, w));
+        o.position.lerpVectors(this.fromP[i], o.position, w);
+      }
+    }
+  }
+}
+
+function keyIndex(k, t) {
+  let lo = 0, hi = k.length - 1;
+  if (t <= k[0][0]) return 0;
+  if (t >= k[hi][0]) return hi;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (k[m][0] <= t) lo = m; else hi = m; }
+  return lo;
+}
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+function sampleQ(k, t, out) {
+  const i = keyIndex(k, t), a = k[i];
+  _qa.set(a[1], a[2], a[3], a[4]);
+  if (i + 1 >= k.length || t <= a[0]) { out.copy(_qa); return; }
+  const b = k[i + 1], f = (t - a[0]) / Math.max(1e-6, b[0] - a[0]);
+  _qb.set(b[1], b[2], b[3], b[4]);
+  out.copy(_qa).slerp(_qb, Math.min(1, f));
+}
+function sampleP(k, t, out) {
+  const i = keyIndex(k, t), a = k[i];
+  if (i + 1 >= k.length || t <= a[0]) return out.set(a[1], a[2], a[3]);
+  const b = k[i + 1], f = Math.min(1, (t - a[0]) / Math.max(1e-6, b[0] - a[0]));
+  return out.set(a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f);
+}
+
+// Lightsaber blade for a KOTOR saber prop: the blade nodes (flag 0x800, "saber" in the JSON) mark
+// where it starts; the blade runs along the node's local +Z. White core + additive coloured glow.
+export const SABER_COLORS = { blue: 0x3d8bff, green: 0x3dff6a, red: 0xff2a2a, yellow: 0xffd43d, purple: 0xb04dff };
+export function addSaberBlade(prop, data, color = 'blue', length = 1.0) {
+  const km = prop.userData.kmodel;
+  // one blade per blade position: a lightsaber has one, a double-bladed one two (the second
+  // node flipped, its +Z pointing out the other end). Each blade has two crossed planes.
+  const seen = new Set();
+  let first = null;
+  for (const n of data.nodes) {
+    if (!n.saber) continue;
+    const key = (n.pos || [0, 0, 0]).map((v) => v.toFixed(2)).join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const b = makeBlade(km.node(n.name), color, length);
+    (prop.userData.blades ||= []).push(b); // all blades (Vergil's Yamato lights them on the draw)
+    first = first || b;
+  }
+  if (!first) return null;
+  // KOTOR's own blade planes (blue blade texture on black, drawn additively by the engine) showed
+  // as black bars here: hide them, the blades above replace them
+  km.root.traverse((o) => { if (o.isMesh && o.material.map && /lsabre/.test(o.material.map.name || '')) o.visible = false; });
+  return first;
+}
+
+function makeBlade(anchor, color, length) {
+  const c = new THREE.Color(SABER_COLORS[color] ?? color);
+  const blade = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, length, 10).rotateX(Math.PI / 2).translate(0, 0, length / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  blade.add(core);
+  for (const [r, op] of [[0.03, 0.55], [0.055, 0.25]]) {
+    const glow = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, length + r, 12).rotateX(Math.PI / 2).translate(0, 0, length / 2),
+      new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
+    blade.add(glow);
+  }
+  const light = new THREE.PointLight(c, 1.2, 3, 2);
+  light.position.z = length * 0.5;
+  blade.add(light);
+  blade.userData.len = length;   // swing trails / retract (stick.js)
+  blade.userData.color = c;
+  anchor.add(blade);
+  return blade;
+}
+
+// Nero (DMC4, after anim.js) -> KOTOR humanoid. Nero chains: legs 59-62 / 67-70, arms 5-8 / 32-35
+// (+ middle finger 15 / 42). Which chain is which side depends on the mirror setting.
+export const NERO_TO_KOTOR = [];
+export function setNeroToKotorSides(mirror) {
+  // unmirrored: 67-70 and 32-35 are on +X = left; mirrored: they are on the right
+  const L = mirror ? { leg: 59, arm: 5, fing: 15 } : { leg: 67, arm: 32, fing: 42 };
+  const R = mirror ? { leg: 67, arm: 32, fing: 42 } : { leg: 59, arm: 5, fing: 15 };
+  const side = (s, c) => [
+    [s + 'thigh_g', c.leg, s + 'shin_g', c.leg + 1], [s + 'shin_g', c.leg + 1, s + 'foot_g', c.leg + 2], [s + 'foot_g', c.leg + 2, s + 'foott_g', c.leg + 3],
+    [s + 'collar_g', c.arm, s + 'bicep_g', c.arm + 1], [s + 'bicep_g', c.arm + 1, s + 'forearm_g', c.arm + 2],
+    [s + 'forearm_g', c.arm + 2, s + 'hand_g', c.arm + 3], [s + 'hand_g', c.arm + 3, s + 'cfngrb_g', c.fing],
+  ];
+  NERO_TO_KOTOR.length = 0;
+  NERO_TO_KOTOR.push(
+    ['pelvis_g', 0],
+    ['torso_g', 1, 'torsoupr_g', 2],
+    ['torsoupr_g', 2, 'headhook', 3],
+    ['neck_g', 3, 'head_g', 4],
+    ['head_g', 4],
+    ...side('l', L), ...side('r', R));
+}
+setNeroToKotorSides(false);
+
+// Lightsaber swing trail: a fading additive ribbon between the blade's base and tip over the last
+// frames. Black = invisible with additive blending, so the fade is done in the vertex colours.
+const TRAIL_N = 14;   // recorded frames
+const TRAIL_SUB = 4;  // Catmull-Rom subdivisions between frames: smooth arcs, no polygon kinks
+const TRAIL_V = (TRAIL_N - 1) * TRAIL_SUB + 1;
+const TRAIL_GAIN = 0.3; // overall brightness (additive): lower = more transparent
+const _cr = (p0, p1, p2, p3, s, out) => {
+  const s2 = s * s, s3 = s2 * s;
+  return out.set(
+    0.5 * (2 * p1.x + (-p0.x + p2.x) * s + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * s2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * s3),
+    0.5 * (2 * p1.y + (-p0.y + p2.y) * s + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * s2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * s3),
+    0.5 * (2 * p1.z + (-p0.z + p2.z) * s + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * s2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * s3));
+};
+const _cb = new THREE.Vector3(), _ct = new THREE.Vector3(), _boostCol = new THREE.Color();
+export class SaberTrail {
+  constructor(scene, color) {
+    this.color = color.clone();
+    this.hist = [];   // newest first: { b, t, a }
+    this.boost = null; // { color, gain }: Force Charge moves, brighter / recoloured trail
+    const pos = new Float32Array(TRAIL_V * 2 * 3), col = new Float32Array(TRAIL_V * 2 * 3), idx = [];
+    for (let i = 0; i < TRAIL_V - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending,
+      depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5;
+    scene.add(this.mesh);
+  }
+
+  // base / tip: world positions this frame; active: draw a trail now (swinging, blade lit)
+  update(base, tip, active) {
+    const h = this.hist;
+    const bo = this.boost;
+    h.unshift({ b: base.clone(), t: tip.clone(), a: active ? 1 : 0, x: active && bo ? 1 : 0 });
+    if (h.length > TRAIL_N) h.pop();
+    const pos = this.mesh.geometry.attributes.position, col = this.mesh.geometry.attributes.color;
+    const H = (i) => h[Math.max(0, Math.min(i, h.length - 1))];
+    let any = false;
+    for (let v = 0; v < TRAIL_V; v++) {
+      const i = Math.floor(v / TRAIL_SUB), s = (v % TRAIL_SUB) / TRAIL_SUB;
+      const p0 = H(i - 1), p1 = H(i), p2 = H(i + 1), p3 = H(i + 2);
+      _cr(p0.b, p1.b, p2.b, p3.b, s, _cb);
+      _cr(p0.t, p1.t, p2.t, p3.t, s, _ct);
+      pos.setXYZ(v * 2, _cb.x, _cb.y, _cb.z);
+      pos.setXYZ(v * 2 + 1, _ct.x, _ct.y, _ct.z);
+      const u = v / (TRAIL_V - 1);
+      const inHist = i < h.length - 1 || (i === h.length - 1 && s === 0);
+      const a = p1.a + (p2.a - p1.a) * s, x = p1.x + (p2.x - p1.x) * s;
+      // smooth fade along the trail, soft at the leading edge too (no hard line at the blade)
+      const k = inHist ? a * Math.pow(1 - u, 2) * Math.min(1, u * 12 + 0.25) * (TRAIL_GAIN + x * ((bo ? bo.gain : 0.6) - TRAIL_GAIN)) : 0;
+      if (k > 0.002) any = true;
+      const c = x > 0 && bo ? _boostCol.copy(this.color).lerp(bo.color, x) : this.color;
+      // base end dimmer than the tip: the trail reads as the swept arc of the blade
+      col.setXYZ(v * 2, c.r * k * 0.2, c.g * k * 0.2, c.b * k * 0.2);
+      col.setXYZ(v * 2 + 1, c.r * k, c.g * k, c.b * k);
+    }
+    pos.needsUpdate = col.needsUpdate = true;
+    this.mesh.visible = any;
+  }
+}
+// Swing trail for a non-saber melee weapon (vibroblade, staff, warblade): an invisible anchor at
+// the prop's KOTOR origin, blade along its +Z (KOTOR weapons point up +Z), length from the mesh.
+export function addTrailAnchor(prop, color = 0xe8eeff) {
+  const km = prop.userData.kmodel;
+  prop.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(prop.matrixWorld).invert();
+  const box = new THREE.Box3();
+  km.root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.computeBoundingBox();
+    box.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)));
+  });
+  const len = box.isEmpty() ? 0.9 : box.max.y; // KOTOR +Z = prop +Y
+  if (len < 0.3) return null;
+  const a = new THREE.Object3D();
+  a.userData = { len, base: len * 0.3, color: new THREE.Color(color) };
+  km.root.add(a);
+  (prop.userData.trailAnchors ||= []).push(a);
+  return a;
+}
+
+// one trail step for a blade (saber, scaled by its ignition) or a trail anchor
+const _ta = new THREE.Vector3(), _tb2 = new THREE.Vector3();
+export function stepTrail(b, scene, active, boost = null) {
+  if (!scene) return;
+  const tr = b.userData.trail || (b.userData.trail = new SaberTrail(scene, b.userData.color));
+  tr.boost = boost;
+  const s = b.scale.z;
+  _ta.set(0, 0, (b.userData.base || 0) * s); b.localToWorld(_ta);
+  _tb2.set(0, 0, b.userData.len * s); b.localToWorld(_tb2);
+  tr.update(_ta, _tb2, active);
+}
+// all trails of a prop (sabers' blades + anchors); remove() drops their meshes
+export function stepPropTrails(prop, scene, active) {
+  for (const b of prop.userData.blades || []) stepTrail(b, scene, active && b.visible);
+  for (const a of prop.userData.trailAnchors || []) stepTrail(a, scene, active);
+}
+export function removePropTrails(prop) {
+  for (const b of [...(prop.userData.blades || []), ...(prop.userData.trailAnchors || [])]) b.userData.trail?.mesh.removeFromParent();
+}

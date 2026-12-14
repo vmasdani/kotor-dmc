@@ -1,0 +1,283 @@
+# KOTOR x DMC fan mod: builds every game asset on YOUR machine from YOUR installed games.
+# Nothing is downloaded from the games or shipped with the mod; the output (game\assets,
+# extracted\) is for your own use only: don't share it.
+#
+# Usage (from the mod folder):
+#   powershell -ExecutionPolicy Bypass -File setup.ps1
+#   ... -Kotor <dir> -Dmc5 <dir> -Python <python.exe>   (skip auto-detection)
+#   ... -Only kotor,dmc5                               (rebuild only some parts)
+#   ... -Auto [-NoVgmstream]                           (no prompts: used by KotorDMC.exe; installs the
+#                                                       pip packages, downloads vgmstream unless -NoVgmstream)
+#
+# Order: DMC5 (skeleton + Nero / Dante / Vergil animations, Nero's voice)
+#        -> KOTOR (models, maps, textures, animations, music, sounds, voices).
+param(
+  [string]$Kotor = '', [string]$Dmc5 = '', [string]$Python = '',
+  [string[]]$Only = @('dmc5', 'kotor'),
+  [switch]$Auto, [switch]$NoVgmstream
+)
+# Continue: in PowerShell 5.1, 'Stop' turns any stderr line from python / child tools into a
+# terminating error. Each step's exit code is checked instead (PS1 / PY / Need).
+$ErrorActionPreference = 'Continue'
+$Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$R = $PSScriptRoot
+$Tools = Join-Path $R 'tools'
+$E = Join-Path $R 'extracted'
+$A = Join-Path $R 'game\assets'
+$T = Join-Path $E 'tmp'
+. (Join-Path $Tools 'paths.ps1')
+New-Item -ItemType Directory -Force $E, $A, $T | Out-Null
+
+function Say($m, $c = 'Cyan') { Write-Host $m -ForegroundColor $c }
+function Fail($m) { Write-Host "`nSETUP STOPPED: $m" -ForegroundColor Red; exit 1 }
+# -Auto answers without prompting: $auto is the answer it gives
+function Ask($q, [bool]$auto = $true) {
+  if ($Auto) { Say "  $q -> $(if ($auto) { 'yes' } else { 'no' })" 'Gray'; return $auto }
+  (Read-Host "$q [y/N]") -match '^(y|yes)$'
+}
+
+# ---------------------------------------------------------------- find the games
+function Get-SteamLibraries {
+  $libs = @()
+  foreach ($k in 'HKCU:\Software\Valve\Steam', 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam', 'HKLM:\SOFTWARE\Valve\Steam') {
+    $p = (Get-ItemProperty $k -ErrorAction SilentlyContinue)
+    foreach ($v in $p.SteamPath, $p.InstallPath) { if ($v) { $libs += ($v -replace '/', '\') } }
+  }
+  foreach ($s in @($libs)) {
+    $vdf = Join-Path $s 'steamapps\libraryfolders.vdf'
+    if (Test-Path $vdf) {
+      foreach ($m in [regex]::Matches((Get-Content $vdf -Raw), '"path"\s+"([^"]+)"')) { $libs += ($m.Groups[1].Value -replace '\\\\', '\') }
+    }
+  }
+  $libs | Select-Object -Unique
+}
+function Find-Game($key, [string[]]$steamNames, [string]$check, [string[]]$extra = @()) {
+  $cands = @()
+  foreach ($lib in Get-SteamLibraries) { foreach ($n in $steamNames) { $cands += Join-Path $lib "steamapps\common\$n" } }
+  $cands += $extra
+  foreach ($c in $cands) { if ($c -and (Test-Path (Join-Path $c $check))) { return $c } }
+  return $null
+}
+function Resolve-Game($key, $label, $given, [string[]]$steamNames, $check, [string[]]$extra = @()) {
+  $cfg = Get-ModConfig
+  foreach ($c in @($given, $cfg.$key)) { if ($c -and (Test-Path (Join-Path $c $check))) { return $c } }
+  $found = Find-Game $key $steamNames $check $extra
+  if ($found) { Say "  found $label at $found" 'Gray'; return $found }
+  if ($Auto) { return $null }
+  while ($true) {
+    $p = Read-Host "  Folder of $label (contains $check), or Enter to skip"
+    if (-not $p) { return $null }
+    $p = $p.Trim('"')
+    if (Test-Path (Join-Path $p $check)) { return $p }
+    Say "  $check not found in that folder" 'Yellow'
+  }
+}
+
+$gogKotor = @()
+foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games\1207666283', 'HKLM:\SOFTWARE\GOG.com\Games\1207666283') {
+  $p = (Get-ItemProperty $k -ErrorAction SilentlyContinue).path
+  if ($p) { $gogKotor += $p }
+}
+
+Say "`n== Looking for your games"
+$need = @{ kotor = $Only -contains 'kotor'; dmc5 = $Only -contains 'dmc5' }
+$KotorDir = if ($need.kotor) { Resolve-Game 'kotor' 'Star Wars: Knights of the Old Republic' $Kotor @('swkotor', 'Star Wars Knights of the Old Republic') 'chitin.key' $gogKotor }
+$Dmc5Dir = if ($need.dmc5) { Resolve-Game 'dmc5' 'Devil May Cry 5' $Dmc5 @('Devil May Cry 5') 're_chunk_000.pak' }
+if ($need.kotor -and -not $KotorDir) { Fail 'KOTOR is required.' }
+if ($need.dmc5 -and -not $Dmc5Dir) { Fail 'Devil May Cry 5 is required (Nero / Dante / Vergil animations).' }
+
+# ---------------------------------------------------------------- Python + packages
+Say "`n== Python"
+try { $Py = if ($Python) { $Python } else { Get-ModPython } } catch { Fail $_.Exception.Message }
+& $Py -c "import sys; assert sys.version_info >= (3, 10)" 2>$null
+if ($LASTEXITCODE) { Fail "Python 3.10+ needed ($Py)" }
+& $Py -c "import numpy, mmh3, zstandard" 2>$null
+if ($LASTEXITCODE) {
+  if (Ask '  Python packages numpy, mmh3, zstandard are missing. Install them with pip now?') {
+    & $Py -m pip install --user numpy mmh3 zstandard
+    & $Py -c "import numpy, mmh3, zstandard"; if ($LASTEXITCODE) { Fail 'package install failed' }
+  } else { Fail 'run: python -m pip install numpy mmh3 zstandard' }
+}
+Say "  $Py" 'Gray'
+
+# remember the folders (local file, never shipped)
+$cfg = [ordered]@{ kotor = $KotorDir; dmc5 = $Dmc5Dir; python = $Py }
+$old = Get-ModConfig
+foreach ($k in @($cfg.Keys)) { if (-not $cfg[$k] -and $old.$k) { $cfg[$k] = $old.$k } }
+($cfg | ConvertTo-Json) | Set-Content $script:ModConfigPath -Encoding utf8
+
+function PS1($script, [string[]]$a) {
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools $script) @a
+  if ($LASTEXITCODE) { Fail "$script failed" }
+}
+function PY($script, [string[]]$a) {
+  & $Py (Join-Path $Tools $script) @a
+  if ($LASTEXITCODE) { Fail "$script failed" }
+}
+function Need($path, $what) { if (-not (Test-Path $path)) { Fail "$what not produced ($path)" } }
+
+# ================================================================ DMC5
+if ($Only -contains 'dmc5') {
+  Say "`n== DMC5: Nero, Dante and Vergil animations"
+  $D5 = Join-Path $E 'dmc5'; $F = Join-Path $D5 'files'; $J = Join-Path $D5 'json'
+  New-Item -ItemType Directory -Force $D5, $F, $J | Out-Null
+  # DMC5's archive stores hashed names: the community file-name list maps them back
+  $L = Join-Path $D5 'DMC5_STM_Release.list'
+  if (-not (Test-Path $L)) {
+    Say '  downloading the DMC5 file-name list (Ekey/REE.PAK.Tool on GitHub, names only)' 'Gray'
+    Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/Ekey/REE.PAK.Tool/HEAD/Projects/DMC5_STM_Release.list' -OutFile $L -ErrorAction Stop
+  }
+  $pak = @(
+    'animation/player/pl0000/motlist/pl0000_(basic|br|buster|damage|devilarms|move|rq|rq_skill|strafe|special|gt_4|gt_reinf)\.motlist\.85$',
+    'pl0000_body/pl0000\.fbxskel\.3$',
+    'pl0100/motlist/pl0100_(rebellion|rebellion_skill|ebo_ivo|trickster|royalguard|basic|move|damage|maken_skill)\.motlist\.85$',
+    'pl0100_body/pl0100\.fbxskel\.3$',
+    'pl0800/motlist/pl0800_(basic|move|yamato|forceedge|damage|special|strafe)\.motlist\.85$',
+    'pl0800_body/pl0800\.fbxskel\.3$',
+    # V (Niman form, Vergil double-tap up): body clips only; his familiars become Force effects
+    'pl0200/motlist/pl0200_(basic|battle|move|special|strafe|damage)\.motlist\.85$',
+    'pl0200_body/pl0200\.fbxskel\.3$',
+    'sound/wwise/pl0000_v\.bnk\.2\.x64\.en$',
+    'sound/wwise/pl0000_sfx\.bnk\.2\.x64$'
+  )
+  foreach ($re in $pak) { PY 'dmc5_pak.py' @($Dmc5Dir, $L, 'extract', $F, $re) | Select-Object -Last 1 }
+  foreach ($c in 'pl0000', 'pl0100', 'pl0800', 'pl0200') {
+    $sk = Get-ChildItem $F -Recurse -Filter "$c.fbxskel.3" | Select-Object -First 1
+    if (-not $sk) { Fail "$c skeleton missing" }
+    PY 'dmc5_skel.py' @($sk.FullName, (Join-Path $J "${c}_skel.json")) | Select-Object -Last 1
+  }
+  $sets = @{
+    pl0000 = 'basic', 'br', 'buster', 'damage', 'devilarms', 'move', 'rq', 'rq_skill', 'strafe', 'special', 'gt_4', 'gt_reinf'
+    # maken_skill (Devil Sword Dante): the Drive wind-up / charge and Over Drive clips Rebellion lacks
+    pl0100 = 'basic', 'damage', 'ebo_ivo', 'move', 'rebellion', 'rebellion_skill', 'royalguard', 'trickster', 'maken_skill'
+    pl0800 = 'basic', 'move', 'yamato', 'forceedge', 'damage', 'special', 'strafe'
+    pl0200 = 'basic', 'battle', 'move', 'special', 'strafe', 'damage'
+  }
+  foreach ($c in $sets.Keys) {
+    foreach ($n in $sets[$c]) {
+      $ml = Get-ChildItem $F -Recurse -Filter "${c}_$n.motlist.85" | Select-Object -First 1
+      if (-not $ml) { Fail "${c}_$n motlist missing" }
+      PY 'dmc5_mot.py' @('dump', $ml.FullName, (Join-Path $J "${c}_$n.json")) | Select-Object -Last 1
+    }
+  }
+  # the game's skeleton: DMC5 Nero's bind pose in the game's bone layout
+  $na = Join-Path $A 'nero_base.json'
+  PY 'dmc5_base_skel.py' @((Join-Path $J 'pl0000_skel.json'), $na) | Select-Object -Last 1
+  # argument order = bank order in the output: keep it
+  $nero = 'rq', 'rq_skill', 'br', 'buster', 'move', 'strafe', 'basic', 'damage', 'special', 'devilarms' | ForEach-Object { Join-Path $J "pl0000_$_.json" }
+  PY 'dmc5_retarget.py' (@('build', (Join-Path $J 'pl0000_skel.json'), $na, (Join-Path $A 'nero_dmc5.json')) + $nero) | Select-Object -Last 1
+  PY 'dmc5_retarget.py' @('build', (Join-Path $J 'pl0000_skel.json'), $na, (Join-Path $A 'nero_dmc5_gt.json'), (Join-Path $J 'pl0000_gt_4.json'), (Join-Path $J 'pl0000_gt_reinf.json')) | Select-Object -Last 1  # gt_reinf = Tomboy (Djem So form)
+  $dante = $sets.pl0100 | ForEach-Object { Join-Path $J "pl0100_$_.json" }
+  PY 'dmc5_retarget.py' (@('build', (Join-Path $J 'pl0100_skel.json'), $na, (Join-Path $A 'dante_dmc5.json'), '--mirror') + $dante) | Select-Object -Last 1
+  $vs = Join-Path $T 'vergil_src'
+  PY 'dmc5_vergil_filter.py' @($J, $vs) | Select-Object -Last 1
+  $verg = 'basic', 'move', 'yamato', 'forceedge', 'damage', 'special' | ForEach-Object { Join-Path $vs "pl0800_$_.json" }
+  PY 'dmc5_retarget.py' (@('build', (Join-Path $J 'pl0800_skel.json'), $na, (Join-Path $A 'vergil_dmc5.json'), '--mirror') + $verg) | Select-Object -Last 1
+  # V (Vergil's Niman form): cane in his right hand like Dante's sword -> --mirror; taunts / story clips dropped
+  $vsrc = Join-Path $T 'v_src'
+  PY 'dmc5_v_filter.py' @($J, $vsrc) | Select-Object -Last 1
+  $vset = 'battle', 'basic', 'move', 'damage', 'special' | ForEach-Object { Join-Path $vsrc "pl0200_$_.json" }
+  PY 'dmc5_retarget.py' (@('build', (Join-Path $J 'pl0200_skel.json'), $na, (Join-Path $A 'v_dmc5.json'), '--mirror') + $vset) | Select-Object -Last 1
+
+  # Nero's combat voice (optional: needs vgmstream to decode the Wwise bank)
+  $vg = Join-Path $Tools 'vgmstream\vgmstream-cli.exe'
+  if (-not (Test-Path $vg)) {
+    if (Ask '  vgmstream (decodes Nero''s voice lines) is missing. Download the official Windows build from GitHub into tools\vgmstream?' (-not $NoVgmstream)) {
+      $zip = Join-Path $T 'vgmstream-win64.zip'
+      Invoke-WebRequest -UseBasicParsing 'https://github.com/vgmstream/vgmstream/releases/latest/download/vgmstream-win64.zip' -OutFile $zip -ErrorAction Stop
+      Expand-Archive $zip (Join-Path $Tools 'vgmstream') -Force
+    }
+  }
+  $bnk = Get-ChildItem $F -Recurse -Filter 'pl0000_v.bnk.2.x64.en' | Select-Object -First 1
+  if ((Test-Path $vg) -and $bnk) {
+    $vd = Join-Path $D5 'voice'; $wav = Join-Path $vd 'wav'
+    New-Item -ItemType Directory -Force $vd, $wav | Out-Null
+    Copy-Item $bnk.FullName (Join-Path $vd 'pl0000_v_en.bnk') -Force
+    & $vg -S 0 -o (Join-Path $wav 'v_?03s.wav') (Join-Path $vd 'pl0000_v_en.bnk') | Select-Object -Last 1
+    PY 'voice_pick.py' @($wav, (Join-Path $A 'audio\voice')) | Select-Object -Last 1
+  } else { Say '  skipped Nero''s voice lines (no vgmstream): the game runs without them' 'Yellow' }
+
+  # Red Queen sounds from Nero's SFX bank (optional, vgmstream): subsong 1 = the one-third Exceed
+  # fill, subsong 4 = the rev (every press), subsong 44 = the sword swing (the soldier's vibrosword).
+  # audio.js reads assets\audio\dmc5\rev.json; without it the KOTOR sounds are used.
+  $sb = Get-ChildItem $F -Recurse -Filter 'pl0000_sfx.bnk.2.x64' | Select-Object -First 1
+  if ((Test-Path $vg) -and $sb) {
+    $sd = Join-Path $D5 'nero_sfx'; $ad = Join-Path $A 'audio\dmc5'
+    New-Item -ItemType Directory -Force $sd, $ad | Out-Null
+    Copy-Item $sb.FullName (Join-Path $sd 'pl0000_sfx.bnk') -Force
+    # file names carry the subsong number, so a re-pick never collides with a browser-cached file
+    & $vg -s 1 -o (Join-Path $ad 'fill_s001.wav') (Join-Path $sd 'pl0000_sfx.bnk') | Out-Null
+    & $vg -s 4 -o (Join-Path $ad 'rev_s004.wav') (Join-Path $sd 'pl0000_sfx.bnk') | Out-Null
+    & $vg -s 44 -o (Join-Path $ad 'swing_s044.wav') (Join-Path $sd 'pl0000_sfx.bnk') | Out-Null
+    Need (Join-Path $ad 'fill_s001.wav') 'Red Queen rev sound'
+    '{ "third": "fill_s001.wav", "rev": "rev_s004.wav", "swing": "swing_s044.wav" }' | Set-Content -Encoding ascii (Join-Path $ad 'rev.json')
+    Say '  Red Queen rev + swing sounds' 'Gray'
+  } else { Say '  skipped the Red Queen sounds (no vgmstream): KOTOR sounds are used' 'Yellow' }
+}
+
+# ================================================================ KOTOR
+if ($Only -contains 'kotor') {
+  Say "`n== KOTOR: characters, weapons, areas, animations, music, sounds, voices"
+  $K = Join-Path $E 'kotor'; $KA = Join-Path $A 'kotor'
+  New-Item -ItemType Directory -Force $K, $KA | Out-Null
+  $models = 'pmbbm,pmbcm,pmbdm,pmbem,pmbfm,pmbgm,pmbhm,pmbim,pmbjm,pmhc01,n_sithsoldier,n_darthmalak,n_brejikh,n_commm,n_mandalorian,' +
+    'n_swoopgang,p_juhanibb,p_juhanih,n_repsold,n_traskh,p_bastilabb,p_bastilah,n_darkjedim,n_darkjedif,n_calonord,n_walrusman,n_rodian,' +
+    'n_wookiem,n_czerkaoff,comm_a_m,comm_w_m,n_admrlsaulkar,ad_saul,n_rakata,p_carthbb,p_carthh,p_zaalbar,p_missionbb,p_missionh,p_candbb,' +
+    'p_candh,p_joleebb,p_joleeh,p_hk47,c_rancor,c_rancors,n_twilekm,twilek_m,n_twilekf,twilek_f02,w_vbroswrd_001,w_vbroshort_001,' +
+    'w_blstrpstl_001,w_blstrrfl_001,w_lghtsbr_001,w_dblsbr_001,w_vbrdblswd_001,w_warblade_001,w_qtrstaff_001,w_hvyblstr_001,' +
+    'w_rptnblstr_001,w_bowcstr_001,w_shortswrd_001,n_sithcomm,n_sithoffmh,n_sithcomf,n_sithofffh,n_sithappren,sith_app,c_drdwar,c_drdassassin,n_duros,n_davikh,n_trandoshan,c_khounda,c_drdmkfour,n_selkath,n_darthband,darthband_h,n_tusken,w_gaffi_001,c_kataarn,c_kinrath,c_terantanak,n_utharh,n_uthurah,c_tukata,comm_b_m'
+  $maps = 'm01aa,m01ab,m03aa,m09aa,m09ab,m10aa,m10ab,m14aa,m45ad,m03af,m14ad,m14ac,m17aa,m18ac,m23ad,m40ad,m42aa,m45aa,m05ab,m41ad,m10ac,m08aa,m27aa,m28aa,m20aa,m24aa,m25aa,m40aa,m40ab,m44aa,m44ac,m45ab,m35aa,m36aa,m39aa'
+  PS1 'stage_assets.ps1' @('-Models', $models, '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 3
+  PS1 'stage_assets.ps1' @('-Maps', $maps, '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 3
+  # effect sprites (game/js/kfx.js: blaster bolts, muzzle flash, impacts, Force Charge bursts)
+  $fxTex = 'fx_laser_01,fx_laser_02,fx_flare01,fx_flare02,fx_flare03,fx_flare08,fx_muzflash,spark,fx_spark,fx_ring,fx_lensring,fx_star,fx_slash,fx_lightning,fx_distortion'
+  PS1 'stage_assets.ps1' @('-Textures', $fxTex, '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 3
+
+  # animations (supermodels hold the shared human clips)
+  $md = Join-Path $K 'models'
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $md, '^(s_male0\d|s_female0\d|n_darthmalak|c_rancor|c_drdwar|c_drdassassin|c_khounda|c_drdmkfour|n_selkath|c_kataarn|c_kinrath|c_terantanak|c_tukata)\.(mdl|mdx)$') | Select-Object -Last 1
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $md 's_male02.mdl'), (Join-Path $KA 'anim_trooper.json'),
+    '^(pause1|walk|run|g7r1|g7w1|g7g1|b7a1|b7a2|b7a3|g7d1|die|dead|die1|dead1|getupdead|spasm|prone|walkrf|runrf|hturnr|hturnl|turnleft|turnright|walkst|runst)$') | Select-Object -Last 1
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'n_darthmalak.mdl'), (Join-Path $KA 'anim_malak.json'),
+    '^(pause1|pause2|g2r1|g2w1|walk|walkss|c2d2|f2d1|kd|die|dead|taunt|g1z1|c2a[1-5]|f2a[1-4]|castout1|castoutlp1)$') | Select-Object -Last 1
+  $an = Join-Path $T 'anims'; New-Item -ItemType Directory -Force $an | Out-Null
+  $reF = '^(pause1|pause2|walk|run|c2a[1-5]|f2a[1-4]|g1y1|g1z1|kd|die|dead|c2d2|f2d1|g2r1)$'
+  $reM = '^(pause1|pause2|walk|run|c2a[1-5]|f2a[1-4]|g1y1|g1z1|kd|die|dead|c2d2|f2d1|g2r1|b5a[1-4]|g5r1)$'
+  foreach ($m in 's_female03', 's_female02', 's_female01') { PS1 'kotor_anim.ps1' @('export', (Join-Path $md "$m.mdl"), (Join-Path $an "$m.json"), $reF) | Select-Object -Last 1 }
+  foreach ($m in 's_male02', 's_male01') { PS1 'kotor_anim.ps1' @('export', (Join-Path $md "$m.mdl"), (Join-Path $an "$m.json"), $reM) | Select-Object -Last 1 }
+  PY 'kotor_anim_post.py' @('merge', $an, $KA)
+  $rr = Join-Path $T 'rancor_raw.json'
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'c_rancor.mdl'), $rr,
+    '^(cwalk|crun|cpause1|cpause2|creadyr|cdamages|cspasm|cdodgeg|cdie|cdead|g0a1|g0a2|ctaunt)$') | Select-Object -Last 1
+  PY 'kotor_anim_post.py' @('rancor', $rr, (Join-Path $KA 'anim_rancor.json'))
+  # creatures with their own rigs (Sith base war droid, Vulkar base assassin droid, Dantooine kath
+  # hound, Manaan Mark IV droid, the Selkath (no human supermodel), Kashyyyk kataarn / kinrath /
+  # terentatek): c-prefixed clips renamed the same way as the rancor's. model -> anim file
+  foreach ($d in @(@('c_drdwar', 'drdwar'), @('c_drdassassin', 'drdassassin'), @('c_khounda', 'khound'), @('c_drdmkfour', 'drdmkfour'),
+      @('n_selkath', 'selkath'), @('c_kataarn', 'kataarn'), @('c_kinrath', 'kinrath'), @('c_terantanak', 'terantanak'), @('c_tukata', 'tukata'))) {
+    $dr = Join-Path $T "$($d[1])_raw.json"
+    PS1 'kotor_anim.ps1' @('export', (Join-Path $md "$($d[0]).mdl"), $dr,
+      '^(cwalk|crun|cpause1|cpause2|creadyr|cdamages|cspasm|cdodgeg|cdie|cdead|b0a1|b0a2|g0a1|g0a2|ctaunt)$') | Select-Object -Last 1
+    PY 'kotor_anim_post.py' @('creature', $dr, (Join-Path $KA "anim_$($d[1]).json"))
+  }
+
+  # music + combat sound effects
+  $sfx = Join-Path $K 'sfx'
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $sfx, '^cb_(sw_blade1|sw_bldlrg1|ht_bladeleth1|ht_bladearm1|ht_blademetal|sh_blast1|sh_pwrblast1|ht_blastarm1|ht_blastleth1|pa_blast1|pa_blade1|ls_clash1|bu_metalmed)\.wav$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $sfx, '^cb_ls_(swinglong1|swinglong2|swingshrt1|swingshrt2|hithard1|hitsoft1|humgood|powerup|clash2)\.wav$') | Select-Object -Last 1
+  PY 'kotor_audio.py' @($KotorDir, $sfx, (Join-Path $A 'audio')) | Select-Object -Last 2
+  # party / enemy combat voice lines
+  PS1 'kotor_barks.ps1' @($KotorDir, (Join-Path $A 'audio\kvo'))
+}
+
+# ---------------------------------------------------------------- check
+Say "`n== Checking"
+$must = 'nero_base.json', 'nero_dmc5.json', 'nero_dmc5_gt.json', 'dante_dmc5.json', 'vergil_dmc5.json', 'v_dmc5.json',
+  'kotor\pmbim.json', 'kotor\anim_male.json', 'kotor\anim_rancor.json', 'kotor\map\m14aa.json', 'audio\bgm.json', 'audio\kvo\kvo.json'
+$missing = @($must | Where-Object { -not (Test-Path (Join-Path $A $_)) })
+if ($missing.Count) { Say ('  missing: ' + ($missing -join ', ')) 'Yellow' } else { Say '  all core files present' 'Green' }
+$size = (Get-ChildItem $A -Recurse -File | Measure-Object Length -Sum).Sum
+Say ("  game\assets: {0:N0} MB" -f ($size / 1MB)) 'Gray'
+if ($missing.Count) { exit 2 }  # the launcher only offers Play once every core file exists
+Say "`nDone. Start the game with KotorDMC.exe or start.bat (http://localhost:8080/)." 'Green'
+Say 'Reminder: the generated files come from your games. Keep them to yourself.' 'Gray'
