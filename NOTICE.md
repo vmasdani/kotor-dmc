@@ -1,5 +1,9 @@
 # Third-party notices and credits
 
+The MIT licence (`LICENSE`) covers only the original source code and tools in this repository.
+It grants no rights to any content of Star Wars: Knights of the Old Republic, Devil May Cry 4,
+Devil May Cry 5, or any other game, which belongs to its owners.
+
 ## Included
 
 - **three.js** r160 (`game/vendor/three.module.js`): Copyright 2010-2023 three.js authors,
