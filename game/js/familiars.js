@@ -1,9 +1,12 @@
 // Niman form (Vergil, double-tap D-pad up), built on DMC5's V animations. User: no visible
 // familiars: V's commands land as unseen Force attacks instead (invisible saber cuts at the
 // target, Force lightning from the hand, a Force storm), and they never stop him moving (player.js
-// plays his gestures on the arms only). Soldier (no Force powers): the same hits as droid fire
-// (red tracers instead of lightning, steel sparks instead of saber light).
+// plays his gestures on the arms only). Soldier (no Force powers, user): Nero's animations, no
+// sword; Y sends the attack drone (Dante's soldier drone, AssistDroid) lunging into the target on
+// every cut; X is the blaster in his hand: a three-round burst, a charged shot, lock-on + forward
+// = Piercing Bolt.
 import * as THREE from 'three';
+import { makeDrone } from './specials.js';
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 
@@ -78,12 +81,107 @@ function cutAt(g, p, t, at, m, [, dmg, push, launch], last) {
   }
 }
 
-// schedule a move's cuts on the target (or a spot ahead): player.vLater runs them
+// schedule a move's cuts on the target (or a spot ahead): player.vLater runs them. Soldier: the
+// droid rams the target on each cut (it is there when the hit lands)
 export function phantomCuts(g, p, t, move) {
   const m = CUTS[move] || CUTS.slash;
   const at = t ? t.chestPos(new THREE.Vector3()) : p.pos.clone().addScaledVector(p.facing(), 2.5).setY(p.pos.y + 1);
-  m.cuts.forEach((c, i) => p.vLater(m.lead + c[0], () => cutAt(g, p, t, at, m, c, i === m.cuts.length - 1)));
+  m.cuts.forEach((c, i) => {
+    if (!g.powers && p.droid) p.droid.lunge(t, at, m.lead + c[0], m.ring ? i : -1);
+    p.vLater(m.lead + c[0], () => cutAt(g, p, t, at, m, c, i === m.cuts.length - 1));
+  });
   return m.dur;
+}
+
+// ---------------------------------------------------------------- assault drone (soldier Y)
+// the chrome attack drone of Dante's soldier kit (specials.js makeDrone), a little larger: floats at
+// the shoulder, dives at the target just before each cut lands, punches through, swings back
+const DROID_LEAD = 0.16, DROID_HOLD = 0.12, DROID_SIZE = 1.8;
+export class AssistDroid {
+  constructor(g, p) {
+    this.g = g; this.p = p; this.dead = false;
+    this.group = makeDrone();
+    this.group.scale.setScalar(DROID_SIZE);
+    this.pos = this.group.position;
+    this.home(this.pos);
+    this.yaw = p.yaw;
+    this.lunges = [];
+    g.scene.add(this.group);
+  }
+  // where it floats: over the right shoulder, a little behind, bobbing
+  home(out) {
+    const p = this.p, f = p.facing(), t = this.g.time;
+    return out.set(p.pos.x - f.z * 0.55 - f.x * 0.2, p.pos.y + 1.75 + Math.sin(t * 2.3) * 0.06, p.pos.z + f.x * 0.55 - f.z * 0.2);
+  }
+  // dive at the target so it arrives `delay` s from now; ring moves (Hedgehog) circle round it
+  lunge(t, at, delay, ringIdx = -1) {
+    const now = this.g.time;
+    this.lunges.push({ t, at: at.clone(), start: now + delay - DROID_LEAD, hit: now + delay, end: now + delay + DROID_HOLD, ring: ringIdx });
+  }
+  update(dt) {
+    const g = this.g, now = g.time;
+    this.lunges = this.lunges.filter((l) => l.end > now);
+    const l = this.lunges.find((x) => x.start <= now);
+    const want = this.home(_c);
+    let k;
+    if (l) {
+      if (l.t && l.t.hittable) l.t.chestPos(l.at);
+      // through the target: aim past it along the line it flies in on
+      _v.subVectors(l.at, this.pos).setY(0);
+      const d = _v.length() || 1;
+      want.copy(l.at).addScaledVector(_v, (now < l.hit ? 0.6 : 1.4) / d);
+      if (l.ring >= 0) { const a = l.ring * 2.1 + now * 9; want.x += Math.cos(a) * 1.3; want.z += Math.sin(a) * 1.3; }
+      k = 1 - Math.exp(-dt * 26);
+      if (!l.trail) { l.trail = true; g.audio.sfx('swingBig', 0.35, 1.5); }
+    } else k = 1 - Math.exp(-dt * 7);
+    this.pos.lerp(want, k);
+    // faces where it is flying while lunging, else the player's way
+    _v.subVectors(l ? l.at : want, this.pos).setY(0);
+    const yaw = l && _v.lengthSq() > 0.01 ? Math.atan2(_v.x, _v.z) : this.p.yaw;
+    this.yaw += Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)) * Math.min(1, dt * 12);
+    this.group.rotation.y = this.yaw;
+  }
+  dispose() { this.dead = true; this.g.scene.remove(this.group); }
+}
+
+// ---------------------------------------------------------------- blaster (soldier X)
+const BLASTER = 0xff4a2a;
+function shot(g, p, from, to, t, dmg, name, stun = 0.35, push = 0.3) {
+  g.fx.tracer(from, to, BLASTER);
+  if (t && t.hittable) nimanHit(g, p, t, p.pos, { dmg, name, push, stun, juggle: 1.4 });
+}
+const aimAt = (p, from, t) => (t && t.hittable ? t.chestPos(new THREE.Vector3()) : from.clone().addScaledVector(p.facing(), 18));
+// three-round burst
+export function blasterBurst(g, p, t, muzzle) {
+  for (let i = 0; i < 3; i++) p.vLater(i * 0.09, () => { const m = muzzle(); shot(g, p, m, aimAt(p, m, t), t, 3.5, 'Blaster Burst'); g.audio.sfx('blast', 0.4, 1.15); });
+}
+// charged: one heavy bolt that bursts on impact and hurts everything near it
+export function chargedBolt(g, p, t, muzzle) {
+  const m = muzzle(), to = aimAt(p, m, t);
+  g.fx.tracer(m, to, BLASTER); g.fx.tracer(m, to, 0xffd0a0);
+  g.audio.sfx('blastPower', 0.9, 0.75);
+  const life = m.distanceTo(to) / 90;
+  p.vLater(life, () => {
+    shockBurst(g, p, to, 1.1);
+    for (const e of enemiesNear(g, to.clone().setY(to.y - 1), 3)) nimanHit(g, p, e, to, { dmg: e === t ? 20 : 9, name: 'Charged Shot', push: 4, stun: 1, heavy: e === t });
+    g.shake(0.25);
+  });
+}
+// lock-on + forward: a bolt that punches through every enemy in a line
+export function piercingBolt(g, p, t, muzzle) {
+  const from = muzzle(), end = aimAt(p, from, t);
+  const dir = end.clone().sub(from).setY(0); const len = dir.length() + 10; dir.normalize();
+  end.copy(from).addScaledVector(dir, len).setY(end.y);
+  g.fx.tracer(from, end, BLASTER); g.fx.tracer(from, end, 0xfff0d0);
+  g.audio.sfx('blastPower', 0.7, 1.2);
+  for (const e of g.enemies) {
+    if (!e.hittable || e.dead) continue;
+    _v.subVectors(e.pos, from).setY(0);
+    const along = _v.dot(dir);
+    if (along < 0 || along > len || Math.abs(_v.x * dir.z - _v.z * dir.x) > 1.1 || Math.abs(e.pos.y - p.pos.y) > 3) continue;
+    p.vLater(along / 90, () => nimanHit(g, p, e, p.pos, { dmg: 15, name: 'Piercing Bolt', push: 5, stun: 0.9, heavy: true }));
+  }
+  g.shake(0.12);
 }
 
 // Griffon's lock-on + forward strike (user): a bolt of lightning tears from the player through

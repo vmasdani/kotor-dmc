@@ -3,11 +3,11 @@
 //
 // Gamepad (standard mapping, DMC4-style layout):
 //   Left stick move, Right stick camera, A jump, Y melee (Red Queen), X gun (Blue Rose; LB in layout B),
-//   B Devil Bringer (Overture / Snatch), RB lock-on, Back clip browser,
-//   Start help, D-pad: clip browser navigation. (LT / E rev removed with the Exceed system.)
+//   B Devil Bringer (Overture / Snatch: Soresu only), RB lock-on, Back clip browser,
+//   RT Buster (Nero: grab + slam), Start photo mode, D-pad: clip browser navigation. (LT / E rev removed with the Exceed system.)
 // Keyboard/mouse:
 //   WASD move, mouse (click to capture) or arrow keys camera, Space jump, J / left click melee,
-//   K / right click gun, L devil bringer, Shift lock-on, Tab clip browser, H help.
+//   K / right click gun, L devil bringer, Shift lock-on, Tab clip browser, H help, P photo mode.
 
 const KEYMAP = {
   jump: ['Space'],
@@ -16,8 +16,11 @@ const KEYMAP = {
   devil: ['KeyL', 'KeyI'],
   lock: ['ShiftLeft', 'ShiftRight'],
   rev: ['KeyE'], // Force Charge (the Exceed rev, renamed)
+  buster: ['KeyU'], // Nero's Buster (RT on the pad)
   browser: ['Tab'],
   help: ['KeyH'],
+  photo: ['KeyP'], // photo mode (main.js PhotoMode); in it: Space / Ctrl or C fly up / down, H hide the HUD
+  photoDown: ['KeyC', 'ControlLeft'],
   toggleFire: ['KeyF'],
   prev: ['BracketLeft'],
   next: ['BracketRight'],
@@ -33,8 +36,8 @@ const KEYMAP = {
 // (DMC style); B = gun on LB, X takes the toggle. Pad buttons: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB,
 // 6 LT, 7 RT, 8 Back, 9 Start, 12-15 D-pad
 const PADMAP_BASE = {
-  jump: [0], devil: [1], melee: [3], lock: [5], rev: [6],
-  browser: [8], help: [9], prev: [14], next: [15], bankPrev: [12], bankNext: [13],
+  jump: [0], devil: [1], melee: [3], lock: [5], rev: [6], buster: [7],
+  browser: [8], photo: [9], photoDown: [6], prev: [14], next: [15], bankPrev: [12], bankNext: [13],
   formLeft: [14], formRight: [15], formUp: [12], formDown: [13],
 };
 export const PAD_LAYOUTS = {

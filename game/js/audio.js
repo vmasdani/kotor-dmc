@@ -179,6 +179,7 @@ export class GameAudio {
   // forced: a stage's own track (KOTOR module battle music); played, not saved as the choice
   async loadTracks(forced = null) {
     try { this.tracks = await (await fetch('assets/audio/bgm.json')).json(); } catch { this.tracks = []; }
+    if (this.locked) return this.tracks; // a campaign chooses the music itself (campaign.js _music)
     if (forced && this.tracks.includes(forced)) { this.setTrack(forced, false); return this.tracks; }
     if (this.track && !this.tracks.includes(this.track)) this.track = this.tracks.find((t) => t.startsWith('mus_bat_')) || '';
     this.setTrack(this.track);

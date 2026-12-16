@@ -114,22 +114,25 @@ function makeSpinTrail(color = 0x7cc0ff, inner = 0.12, outer = 0.56) {
 const SHIELD_N = 6, SHIELD_R = 1.05, SHIELD_TICK = 0.35, SHIELD_DMG = 1.5, SHIELD_DUR = 5;
 export const SHIELD_MELEE = 0.35; // share of melee damage that gets through the ring
 export class SwordShield {
-  constructor(g, player) {
-    this.g = g; this.p = player;
+  // mode 'drone' (soldier Vergil, user): a ring of spinning attack drones instead of the blades
+  constructor(g, player, mode = 'force') {
+    this.g = g; this.p = player; this.mode = mode;
     this.t = 0; this.w = 0; this.held = true; this.dead = false;
     this.left = SHIELD_DUR; // seconds until it fades (renew() restarts it)
     this.root = new THREE.Group();
     this.items = [];
     this.cd = new Map(); // enemy -> next time the ring can cut it
+    this.col = mode === 'drone' ? 0xff6040 : 0x6fb0ff;
+    this.base = mode === 'drone' ? 1.5 : 0.85; // item scale (drones: user, smaller)
     for (let i = 0; i < SHIELD_N; i++) {
-      const pivot = new THREE.Group(), b = makeForceBlade(0x6fa8ff);
-      b.scale.setScalar(0.85);
+      const pivot = new THREE.Group(), b = mode === 'drone' ? makeDrone() : makeForceBlade(0x6fa8ff);
+      b.scale.setScalar(this.base);
       pivot.add(b);
       this.root.add(pivot);
       this.items.push({ pivot, b });
     }
     g.scene.add(this.root);
-    g.fx.flash?.(player.pos.clone().setY(player.pos.y + 1.2), 0x6fb0ff, 0.4);
+    g.fx.flash?.(player.pos.clone().setY(player.pos.y + 1.2), this.col, 0.4);
     g.audio.sfx('sabSwingBig', 0.5, 1.2, 0);
   }
   get up() { return !this.dead && this.held && this.w >= 0.5; }
@@ -150,7 +153,8 @@ export class SwordShield {
       pivot.position.set(Math.cos(a) * R, 0, Math.sin(a) * R);
       // flat, along the circle (tangent), tip leading the turn: blade = local +X
       pivot.rotation.set(0, -a - Math.PI / 2, 0);
-      b.scale.setScalar(0.85 * this.w);
+      b.scale.setScalar(this.base * this.w);
+      if (this.mode === 'drone') b.rotation.y = this.t * 14 + i; // each drone spins too
     });
     // a soft whirr while up
     this.hum = (this.hum || 0) - dt;
@@ -167,8 +171,8 @@ export class SwordShield {
       if (_v.lengthSq() < 1e-6) _v.copy(p.facing());
       _v.normalize();
       e.takeHit({ dmg: SHIELD_DMG * p.dmgMul(), dir: _v.clone(), push: 1.2, stun: 0.15 });
-      g.onHit(e, { kind: 'melee', name: 'Sword Shield', dmg: SHIELD_DMG, noStop: true }, false);
-      g.fx.sparks?.(e.chestPos(_to), 0x7cc0ff, 3, 3, 0.1);
+      g.onHit(e, { kind: 'melee', name: this.mode === 'drone' ? 'Drone Shield' : 'Sword Shield', dmg: SHIELD_DMG, noStop: true }, false);
+      g.fx.sparks?.(e.chestPos(_to), this.mode === 'drone' ? 0xff8060 : 0x7cc0ff, 3, 3, 0.1);
     }
     return true;
   }
@@ -187,6 +191,17 @@ export class SwordShield {
 }
 
 // --- Spiral Swords / attack drones ---------------------------------------------------------------
+// a tiny attack drone, T-sphere style (user: smaller): a polished chrome ball (6 cm), a thin
+// glowing band round its middle, a small red sensor glow. Also soldier V's assault drone (familiars.js)
+export function makeDrone() {
+  const o = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd8dde4, metalness: 1, roughness: 0.12 }));
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.061, 0.006, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5a3a }));
+  const eye = fxSprite('fx_flare01', 0xff3020, 0.14);
+  eye.position.z = 0.055;
+  o.add(body, band, eye);
+  return o;
+}
 // (user: 2 swords, spinning, each latching onto an enemy; the 6 chain-stabbing ones hit too hard)
 const SWORD_N = 2, DRONE_N = 4;
 const SWORD_TICK = 0.4, SWORD_DMG = 2; // each sword cuts its enemy every 0.4 s: 5 dmg / s per sword
@@ -204,13 +219,7 @@ export class SpiralSwords {
       if (mode === 'force') {
         o.add(makeForceBlade(), makeSpinTrail());
       } else {
-        // a tiny attack drone, T-sphere style (user: smaller): a polished chrome ball (6 cm),
-        // a thin glowing band round its middle, a small red sensor glow
-        const body = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd8dde4, metalness: 1, roughness: 0.12 }));
-        const band = new THREE.Mesh(new THREE.TorusGeometry(0.061, 0.006, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5a3a }));
-        const eye = fxSprite('fx_flare01', 0xff3020, 0.14);
-        eye.position.z = 0.055;
-        o.add(body, band, eye);
+        o.add(makeDrone());
       }
       this.root.add(o);
       this.items.push(o);
@@ -335,12 +344,13 @@ export function yamatoFinishFx(g, pos, f, color = 0x9fd0ff) {
   const r = fxSprite('fx_lensring', color, 0.25);
   r.position.copy(c);
   g.fx.add(r, 0.3, (it, k) => { r.scale.setScalar(0.4 + 3 * (1 - (1 - k) * (1 - k))); r.material.opacity = 0.8 * (1 - k); });
-  for (let i = 0; i < 3; i++) {
-    const s = (i - 1) * 0.9; // left, centre, right across the facing
-    const p = new THREE.Vector3(c.x - f.z * s, c.y + (i - 1) * 0.25, c.z + f.x * s);
-    setTimeout(() => g.fx.heavySlash?.(p, color), 30 + i * 50);
-  }
-  g.shake?.(0.15);
+  // (user: the two strikes, then ONE big slash with a flare; no extra cuts) one cut, a big flare
+  g.fx.heavySlash?.(c.clone(), color);
+  const fl = fxSprite('fx_flare08', color, 1, 0.8);
+  fl.position.copy(c);
+  g.fx.add(fl, 0.35, (it, k) => { fl.scale.setScalar(2.5 + 4 * k); fl.material.opacity = 0.8 * (1 - k); });
+  g.hitstop = Math.max(g.hitstop || 0, 0.08);
+  g.shake?.(0.2);
 }
 
 // Dance Macabre's closing swings (user: grand effects, the last swing the finale).
@@ -403,7 +413,7 @@ export function voidSlashFx(g, center, color = 0x9fd0ff) {
 // enemy ahead, else THROW_RANGE straight on), grinds there for THROW_HOLD s cutting everyone within
 // THROW_R (each enemy every THROW_TICK), then flies back to the hand. Melee while it is out calls
 // it back early (player.startAction). Soldier (vibroblade): the same, with a pale steel blade.
-const THROW_RANGE = 11, THROW_HOLD = 1.1, THROW_R = 1.5, THROW_TICK = 0.18, THROW_DMG = 3.2;
+const THROW_RANGE = 11, THROW_HOLD = 2.6, THROW_R = 1.5, THROW_TICK = 0.18, THROW_DMG = 3.2; // hold 1.1 -> 2.6 s (user: longer)
 export class ThrownSaber {
   constructor(g, player, { color = 0x4a9cff, target = null } = {}) {
     this.g = g; this.p = player; this.dead = false;

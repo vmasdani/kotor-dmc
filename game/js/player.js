@@ -6,8 +6,8 @@ import { Animator } from './anim.js';
 import { StickFigure, NERO_BONES } from './stick.js';
 import { ACTIONS, TUNING, TOMBOY_ACTIONS, SHIICHO_ACTIONS } from './moves.js';
 import { SABER_COLORS } from './kotor.js';
-import { phantomCuts, lightningVolley, chainLightning, griffonStrike, ForceStorm, CUTS, crackle, shockBurst } from './familiars.js';
-import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx } from './specials.js';
+import { phantomCuts, lightningVolley, chainLightning, griffonStrike, ForceStorm, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
+import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone } from './specials.js';
 
 // Blue Rose arm = the weapon arm (32-35 clavicle..hand, fingers 36-51, mount/helper joints
 // 52-55), for shooting on the move
@@ -35,8 +35,13 @@ export const FORMS = {
   soresu: { name: 'Nero · Form III: Soresu (balanced)', color: '#7dff8a', dealt: 1, air: 1, taken: 0.75, speed: 1, jump: 1, guardAll: true },
   djemso: { name: 'Nero · Form V: Djem So (brute)', color: '#ffb347', dealt: 2.4, air: 1.8, taken: 0.95, speed: 1, jump: 1,
     tomboy: true }, // Tomboy clips at their own speed (user: the slow-to-fast ramp was too slow; rampSwing kept for forms with ramp)
+  // autoBlock (user, Shii-Cho's bonus): blaster bolts are stopped from every side with or without
+  // lock-on (a saber deflects them back, a soldier's blade just stops them)
   shiicho: { name: 'Dante · Form I: Shii-Cho (crowds)', color: '#ffd166', dealt: 0.9, air: 1.1, taken: 1, speed: 1.1, jump: 1.1,
-    shiicho: true, wide: true },
+    shiicho: true, wide: true, autoBlock: true },
+  // Teräs Käsi (Dante, double-tap down) = DMC5's Balrog: the unarmed art, Punch and Kick modes
+  tkPunch: { name: 'Dante · Teräs Käsi (punch)', color: '#ff9a5a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'punch' },
+  tkKick: { name: 'Dante · Teräs Käsi (kick)', color: '#ffc05a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'kick' },
   ataru: { name: 'Dante · Form IV: Ataru (max offense)', color: '#ff6a4a', dealt: 1.25, air: 1.25, taken: 1.15, speed: 1.15, jump: 1.1 },
   makashi: { name: 'Vergil · Yamato · Form II: Makashi (precision)', color: '#7fa8ff', dealt: 1.15, air: 1, taken: 1, speed: 1.1, jump: 1 },
   // Niman (Vergil, double-tap up) = DMC5's V animations: unseen Force attacks cast on the move,
@@ -47,7 +52,8 @@ export const FORMS = {
 //   up    Vergil Yamato     = Form II Makashi (precision): +15% damage, 10% faster swings
 //   down  Vergil Force Edge = Form VII Juyo (max power): +40% damage, +25% damage taken
 // Vergil's gun button = Summoned Swords (Force blades), his Force button = Trick (teleport dash)
-export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', yamato: 'makashi', forceedge: 'juyo', niman: 'niman' };
+export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', yamato: 'makashi', forceedge: 'juyo', niman: 'niman', balrog: 'tkPunch', balrogKick: 'tkKick' };
+const TK_FLARE_HITS = 10, TK_FLARE_HOLD = 0.6, TK_FLARE_DUR = 30, TK_FLARE_MUL = 2; // (user) flared hits: x2 damage // Teräs Käsi flare-up (DMC5 Balrog's Flush)
 const NIGHTMARE_CD = 25; // s between Force Storms (Niman, hold B)
 const V_CHARGE = 0.6;    // s held for a charged Niman cast
 // hitSfx (user): a blade hit, the vibroblade one even with a lightsaber equipped, not a blaster hit
@@ -56,6 +62,7 @@ const SUMMON = { name: 'Summoned Swords', dmg: 1.8, push: 0.2, juggle: 1.2, kind
 // banks whose clips animate the weapon mount joints (DMC4 Red Queen / Blue Rose, DMC5 RQ / BR)
 const SWORD_BANKS = new Set(['pl000_04', 'dmc5_rq', 'dmc5_rq_skill', 'dante_rebellion', 'dante_rebellion_skill', 'vergil_yamato', 'vergil_forceedge', 'dmc5_gt_reinf',
   'v_battle', 'v_basic', 'v_move', 'v_damage', 'v_special', 'dante_maken_skill']); // V: the cane is always in hand
+const _cmdF = new THREE.Vector3(); // command(): the direction to the lock-on target
 const GUN_BANKS = new Set(['pl000_06', 'dmc5_br', 'dante_ebo_ivo']);
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _h = new THREE.Vector3();
@@ -90,6 +97,38 @@ function makeShield() {
   g.visible = false;
   g.userData.pulse = 0;
   g.userData.mat = mat;
+  return g;
+}
+
+// Niman's force field (user): a band of the same scanline light circling the chest while
+// lock-on is held (Niman guards from every side), turning slowly; bright rims top and bottom
+function makeRingShield() {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, color: { value: new THREE.Color(0x4aa8ff) } },
+    vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform float time; uniform vec3 color; varying vec2 vU;
+      void main() {
+        float edge = min(vU.y, 1.0 - vU.y);
+        float rim = 1.0 - smoothstep(0.0, 0.06, edge);                       // bright top / bottom edges
+        float fade = smoothstep(0.0, 0.25, edge);                            // soft toward the rims inside
+        float lines = 0.5 + 0.5 * sin(vU.y * 90.0 - time * 9.0);             // TV scanlines, rolling
+        float band = smoothstep(0.0, 0.05, abs(fract(vU.x * 3.0 - time * 0.35) - 0.5) - 0.38); // three sweeps going round
+        float flick = 0.9 + 0.1 * sin(time * 37.0);
+        float a = ((0.06 + 0.12 * lines) * fade + 0.22 * (1.0 - band) * fade) * flick + rim * 0.7;
+        gl_FragColor = vec4(color * a + vec3(rim * 0.25), 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
+  // chest height only (user: not the whole body)
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.6, 40, 1, true), mat);
+  m.position.y = 1.3;
+  const g = new THREE.Group();
+  g.add(m);
+  g.visible = false;
+  g.userData.pulse = 0;
+  g.userData.mat = mat;
+  g.userData.spin = m;
   return g;
 }
 
@@ -136,6 +175,8 @@ export class Player {
     // attacking; blocks blaster bolts coming from the front and deflects them back
     this.shield = makeShield();
     this.fig.group.add(this.shield);
+    this.ringShield = makeRingShield(); // Niman: circles the body instead of the panel in front
+    this.fig.group.add(this.ringShield);
     this.shieldW = 0;
     this.shielding = false;
     // battle idle fills bones that lower-body-only clips (lock-on strafes) leave out
@@ -181,10 +222,18 @@ export class Player {
   }
 
   // directional command relative to facing: 'fwd' | 'back' | 'left' | 'right' | null
+  // Locked on, directions are read toward the target, as in DMC (user: after Rapid Slash carried
+  // Vergil past the enemy, pushing at it read as back and gave Upper Slash; in the air, facing away
+  // from the target, Rapid Slash never came out)
   command() {
     const d = this.moveDir, m = d.length();
     if (m < 0.5) return null;
-    const f = this.facing();
+    let f = this.facing();
+    const t = this.locked;
+    if (t && t.pos) {
+      const tx = t.pos.x - this.pos.x, tz = t.pos.z - this.pos.z, tl = Math.hypot(tx, tz);
+      if (tl > 0.3) f = _cmdF.set(tx / tl, 0, tz / tl);
+    }
     const fwd = (d.x * f.x + d.z * f.z) / m;
     const left = (d.x * f.z - d.z * f.x) / m; // dot with (cos yaw, 0, -sin yaw)
     if (fwd > 0.6) return 'fwd';
@@ -308,7 +357,16 @@ export class Player {
       const want = dbl && g.movesets.niman ? 'niman' : 'yamato';
       if (g.moveset !== want) g.setMoveset(want);
     }
-    if (input.pressed('formDown') && g.moveset !== 'forceedge') g.setMoveset('forceedge');
+    // down = Vergil Force Edge (Juyo); down twice = Dante's Teräs Käsi (Balrog, Punch mode)
+    if (input.pressed('formDown')) {
+      const dbl = g.time - (this._formDownT ?? -9) < 0.4;
+      this._formDownT = dbl ? -9 : g.time;
+      const want = dbl && g.movesets.balrog ? 'balrog' : 'forceedge';
+      if (g.moveset !== want && !(want === 'balrog' && g.moveset === 'balrogKick')) g.setMoveset(want);
+    }
+    this.updateTkFlare(dt, input);
+    this.updateBarrages(dt);
+    this.updateZapDrone();
     this.updateSwords();
     this.updateSpecials(dt);
 
@@ -325,34 +383,39 @@ export class Player {
     const cmdNow = lockCmd === 'fwd' && g.time - (this._backT ?? -9) < 0.45 ? 'backFwd' : lockCmd;
     // Dante, no lock-on: B is a tap (Trickster dash, on release) or a hold (0.5 s: Spiral Swords)
     // V (Niman) the same: tap = Force Push, hold = Nightmare
-    const danteB = (g.moveset === 'dante' || g.moveset === 'niman') && !this.lockHeld;
-    if ((g.moveset === 'dante' || g.moveset === 'niman') && input.down('devil')) {
+    // Ataru (user): Devil Sword Dante's Swordmaster: tap = the summoned-sword strike, hold = Spiral
+    // Swords. Shii-Cho (user): the hold too (the drones / flying sabers of Spiral Swords), so its
+    // Trickster B goes on release as a tap
+    const ataru = g.moveset === 'dante';
+    const danteB = (ataru || g.moveset === 'niman') && !this.lockHeld;
+    if ((ataru || g.moveset === 'niman') && input.down('devil')) {
       const before = this.devilHeld || 0;
       this.devilHeld = before + dt;
       if (danteB && before < 0.5 && this.devilHeld >= 0.5) {
-        // Spiral Swords: both Dante forms (user wanted them back in Shii-Cho)
-        if (g.moveset === 'dante') this.summonSpiral();
+        if (ataru) this.summonSpiral();
         else if (g.time >= (this.nightmareReadyT || 0) && !this.storm) this.summonNightmare();
         else g.popup?.('STORM NOT READY');
       }
     }
-    // Yamato, gun button: tap = Summoned Swords (on release), hold = sword shield while held.
-    // Force powers off: the rifle burst on press instead, no shield
-    const yamatoGun = g.moveset === 'yamato' && g.powers;
+    // Vergil (Yamato and Force Edge, user), gun button: tap = Summoned Swords (on release), hold =
+    // sword shield. Soldier (no Force yet): attack drones fire instead, and the hold spins a
+    // ring of drones (SwordShield 'drone')
+    const yamatoGun = g.moveset === 'yamato' || g.moveset === 'forceedge';
     if (yamatoGun && input.down('gun')) {
       const before = this.gunHold || 0;
       this.gunHold = before + dt;
       // one hold summons it; it then stays its own few seconds (holding again renews it)
       if (before < SHIELD_HOLD && this.gunHold >= SHIELD_HOLD && !this.dead) {
         if (this.swordShield && !this.swordShield.dead) this.swordShield.renew();
-        else this.swordShield = new SwordShield(g, this);
+        else this.swordShield = new SwordShield(g, this, g.powers ? 'force' : 'drone');
       }
     }
     // style switch / powers off: the ring fades early
     if (this.swordShield && !this.swordShield.dead && !yamatoGun) this.swordShield.held = false;
     const niman = g.moveset === 'niman';
     if (niman) this.updateNimanInput(input, cmdNow);
-    for (const n of ['melee', 'gun', 'devil', 'jump']) {
+    if (input.pressed('melee')) this._meleePressT = g.time; // def.follow: a fresh press is not a hold
+    for (const n of ['melee', 'gun', 'devil', 'jump', 'buster']) {
       if (niman && (n === 'melee' || n === 'gun')) continue; // cast on release (updateNimanInput)
       // act / pr: which move was playing and how far, for pause combos
       const mk = () => ({ n, t: g.time, cmd: cmdNow, lock: this.lockHeld, act: this.action, pr: this.action ? this.anim.progress : -1 });
@@ -360,6 +423,8 @@ export class Player {
         if (input.released(n) && (this.devilHeld || 0) < 0.35) this.buffer = mk();
         continue;
       }
+      // Ebony & Ivory (user): one shot per press, as fast as the button is pressed
+      if (n === 'gun' && this.rapidGuns && input.pressed(n) && this.rapidShot()) continue;
       if (n === 'gun' && yamatoGun) {
         // fired at once, even mid-attack (user): the swords have no body animation, so they don't
         // wait in the buffer for a cancel window and don't interrupt the move playing
@@ -405,14 +470,21 @@ export class Player {
     this.fig.swordOnBack = g.moveset === 'forceedge' ? !cutting // soldier pair: sheathed again right after each attack
       // saber mode (user): a lightsaber isn't sheathed on the back, it stays in the hand
       : (g.moveset === 'nero' || g.moveset === 'dante') && g.weapon !== 'saber' && !this.lockHeld && !cutting && !this.inCombat();
+    // out of a fight and not cutting: Nero / Dante switch the saber off (or sheathe the sword on
+    // the back) as they drop to the plain walk / run, not COMBAT_HOLD later (stick.js)
+    this.fig.combatOff = !cutting && !this.lockHeld && !this.inCombat();
     // Yamato outside a cut: held in the iaido (scabbard) hand, like the A1-2 hilt strikes
     this.fig.yamatoRest = g.moveset === 'yamato' && !cutting;
     // weapons follow DMC's animated mount joints in clips that animate them (Red Queen bank:
     // combos, battle idle, strafes, follow-throughs; Blue Rose bank: shooting). Common-bank
     // locomotion leaves them meaningless, so the KOTOR hand grip is used there.
     this.fig.swordActive = SWORD_BANKS.has(this.curBank);
-    this.fig.gunActive = GUN_BANKS.has(this.curBank) || !!this.ovShot || this.aimStance;
+    // in a melee move's hit window (a little either side): gauntlet / kick trails (stick.js)
+    const hw = this.action && this.def && this.def.kind === 'melee' && this.def.hits, hp = this.anim.progress;
+    this.fig.strikeActive = !!hw && (this.def.dive || hw.some(([a, b]) => hp >= a - 0.05 && hp <= b + 0.05));
+    this.fig.gunActive = GUN_BANKS.has(this.curBank) || !!this.ovShot || this.aimStance || g.time < (this.vAimT || 0);
     this.fig.offhandSword = !!(this.def && this.def.offhand) && this.fig.swordActive; // Yamato A1-2 backhand
+    this.fig.noOffTrail = !!(this.def && this.def.noOffTrail); // Force Edge Combo A: the Yamato hand doesn't swing (user)
     // weapon-drawn walk / run (not a cut): Yamato stays sheathed (saber off) while walking
     this.fig.locoDrawn = !this.action && /Battle$/.test(this.loco || '');
     // walking / running: blade carried level (stick.js levelBlade)
@@ -435,22 +507,40 @@ export class Player {
 
   setForm(f, announce = false) {
     this.form = FORMS[f] ? f : 'soresu';
+    this._tkLbl = null; // Teräs Käsi flare counter re-added to the label (updateTkFlare)
     const F = FORMS[this.form], el = document.getElementById('form');
-    if (el) { el.textContent = F.name; el.style.color = F.color; }
+    if (el) { el.textContent = this.form === 'niman' && !this.game.powers ? 'V · Form VI: Niman (Droid)' : F.name; el.style.color = F.color; }
     this.fig?.setTomboy?.(!!F.tomboy); // Djem So = Tomboy: the blade's scanline heat glow
     this.game.hudExceed?.(F.tomboy ? 0 : this.exceed || 0); // gauge hidden in Djem So (no Force Charge)
     if (announce) { this.game.popup(F.name.toUpperCase()); this.game.audio.sfx('sabClash', 0.4, 1.2, 0); }
   }
   get formDef() { return FORMS[this.form] || FORMS.soresu; }
   // damage multiplier for the current form (air hits get Ataru's bonus)
-  dmgMul(def) { const F = this.formDef; return F.dealt * (def && def.air ? F.air : 1); }
+  dmgMul(def) {
+    const F = this.formDef;
+    const flare = def && def.tk && (this.tkFlareT || 0) > this.game.time ? TK_FLARE_MUL : 1; // Teräs Käsi flared up
+    return F.dealt * (def && def.air ? F.air : 1) * flare;
+  }
+  // Dante's body with Ebony & Ivory: Rebellion and Teräs Käsi
+  get rapidGuns() { const m = this.game.moveset; return (m === 'dante' || m === 'balrog' || m === 'balrogKick') && !this.fig.noGun; }
 
   updateShield(dt) {
     // alwaysGuard (Niman, user): the force field stays up the whole time lock-on is held, even mid-move
     this.shielding = !!this.lockHeld && !this.dead && (this.formDef.alwaysGuard || (!this.action && !this.ovShot));
     this.shieldW += ((this.shielding ? 1 : 0) - this.shieldW) * Math.min(1, dt * 14);
+    // Niman (user): the field circles round the chest instead of a panel in front
+    const ring = this.game.moveset === 'niman';
+    const r = this.ringShield;
+    r.visible = ring && this.shieldW > 0.02;
+    if (r.visible) {
+      const pu = Math.max(0, r.userData.pulse);
+      r.scale.set(this.shieldW * (1 + pu * 0.15), 0.3 + 0.7 * this.shieldW, this.shieldW * (1 + pu * 0.15));
+      r.userData.pulse = Math.max(0, pu - dt * 4);
+      r.userData.mat.uniforms.time.value += dt;
+      r.userData.spin.rotation.y += dt * 0.8;
+    }
     const s = this.shield;
-    s.visible = this.shieldW > 0.02;
+    s.visible = !ring && this.shieldW > 0.02;
     if (!s.visible) return;
     // held just in front of the hand, facing forward (group-local +Z)
     const grp = this.fig.group;
@@ -474,9 +564,17 @@ export class Player {
     const guard = this.shielding && this.shieldW >= 0.5;
     let ok = false;
     if (guard && (front || this.formDef.guardAll)) ok = true;
+    // Shii-Cho (user): bolts are blocked from every side, lock-on or not, unless he is reeling
+    else if (this.formDef.autoBlock && !this.dead && this.action !== 'hurt' && this.action !== 'knockdown' && !this.fig.swordThrown) {
+      const hp = this.fig.handPos?.('sword') || this.pos.clone().setY(this.pos.y + 1.2);
+      const saber = !!this.fig.k?.sword?.userData.blades?.length;
+      this.game.fx.flash(hp, saber ? (SABER_COLORS[this.game.saberColor] || SABER_COLORS.blue) : 0xfff0c0, 0.14);
+      this.game.fx.sparks?.(hp, saber ? 0x9fd0ff : 0xffd080, 5, 2.5, 0.1);
+      return saber ? true : 'absorb'; // soldier: stopped on the blade, not sent back
+    }
     else if (this.form === 'shien' && front && this.action && this.def.kind === 'melee') ok = true;
     if (!ok) return false;
-    if (guard) this.shield.userData.pulse = 1;
+    if (guard) { this.shield.userData.pulse = 1; this.ringShield.userData.pulse = 1; }
     return true;
   }
 
@@ -545,12 +643,31 @@ export class Player {
   // returns true if the input started something
   startFromInput(b) {
     const g = this.game, air = !this.onGround;
+    this._chainT0 = g.time; // when this input's move (and its then / follow chain) began
     // a back / back-forward input that starts something uses up the back press (see _backT)
     if (b.cmd === 'back' || b.cmd === 'backFwd') { this._backT = -9; this._backUsed = true; }
     // back-forward counts as forward for everything but the ground melee move
     const cmd = b.cmd === 'backFwd' && (b.n !== 'melee' || air) ? 'fwd' : b.cmd;
     switch (b.n) {
       case 'melee':
+        // a combo's pause branch held open past the clip's end (def.pauseAfter): pressed right
+        // away = the plain next hit, after a beat = the pause combo
+        if (this._pauseNext && !!this._pauseNext.air === air && !b.cmd && g.time < this._pauseNext.until) { // air: Roulette Spin
+          const pn = this._pauseNext;
+          this._pauseNext = null;
+          if (this.startAction(g.time < pn.from ? pn.next : pn.name)) return true;
+        }
+        // Teräs Käsi (DMC5 Balrog's commands): lock-on + back + Y = switch mode (both modes). Kick:
+        // air Y = Friction (homing dive), lock-on + forward + Y = Updraft, back-forward + Y =
+        // Whirlwind Kick
+        if (g.moveset === 'balrog' || g.moveset === 'balrogKick') {
+          if (b.lock && cmd === 'back') { this.tkSwitchMode(); return true; } // (user) midair too
+          if (g.moveset === 'balrogKick') {
+            if (air) return this.startAction('payline');
+            if (b.cmd === 'backFwd') return this.startAction('streak');
+            if (cmd === 'fwd') return this.startAction('highRoller');
+          }
+        }
         // lock-on, back-forward + Y: Shuffle / Drive (+ Over Drive) / Void Slash / FE Drive
         if (cmd === 'backFwd') return this.startAction('backFwd') || this.startAction('streak');
         if (air) {
@@ -564,6 +681,7 @@ export class Player {
         return this.startAction('combo1');
       case 'gun':
         if (this.fig.noGun) return this.summonSwords();
+        if (this.rapidGuns) return this.rapidShot(true);
         // on the ground and moving: shoot with the arm only, keep running / strafing
         if (!air && !this.action && this.moveDir.length() > 0.15) return this.startOverlayShot();
         return this.startAction(air ? 'shootAir' : 'shoot');
@@ -584,39 +702,93 @@ export class Player {
         return true;
       }
       case 'devil': {
-        // lock-on + B = Snatch in every style (DMC4 Nero: lock + B), grappling hook as a soldier,
-        // Force pull as a Jedi. Exception: Dante / Yamato lock-on + forward + B on a far target =
-        // Air Trick. Without lock-on, B per style: Dante Trickster, Yamato Trick (dashes, no Force
-        // needed), Nero Force Lightning, Force Edge Force Push.
-        const trickStyle = g.moveset === 'dante' || g.moveset === 'yamato';
+        // B follows each DMC5 character / style (user: snatch only for Nero's Soresu; DMC5's Wire
+        // Snatch is lock-on + B and nobody else has a pull). Lock-on + B per style: Soresu = Snatch
+        // (grappling hook as a soldier, Force pull as a Jedi); Shii-Cho (Trickster) lock-on + forward
+        // = Air Trick, lock-on back, forward = Ground Trick; Yamato / Force Edge (Vergil's tricks)
+        // lock-on + B = Air Trick; Ataru / Teräs Käsi neutral lock-on + B = the plain B move; Djem So
+        // and the rest = the plain B. Without lock-on: Dante Trickster, Vergil Trick (dashes, no
+        // Force needed), Nero Force Lightning, Force Edge Force Push.
+        const trickStyle = (g.moveset === 'dante' && this.formDef.shiicho) || g.moveset === 'yamato';
         // Dante, lock-on + B: back, forward = Dance Macabre (user: DMC's motion; plain forward
         // no longer does it), else Ground Trick (in the air: Air Trick). b.cmd, not cmd: cmd
         // turns back-forward into forward for every button but melee
         // V (Niman), lock-on + B: Final Attack, the cane finisher (lock, back-forward + Y is Hedgehog)
         if (b.lock && g.moveset === 'niman' && !air) return this.startAction('backFwd');
-        if (b.lock && g.moveset === 'dante' && this.locked) {
-          if (air) return this.startAction('airTrick');
-          if (b.cmd === 'backFwd' && this.startAction('danceM1')) return true;
-          return this.startAction('groundTrick');
+        // Teräs Käsi = DMC5 Balrog's B commands (moves.js). Punch: B = Middle Break, air B =
+        // Cruiser Dive, lock-on + forward + B = Minimum Dragon (B again: Rising / Divine Dragon),
+        // lock-on + back + B = Real Impact. Kick: B = Break Spiral, air B = Firestorm, lock-on +
+        // back + B = Flint Wheel, lock-on + forward + B = Pyromania (Kick 13). Heat Up is hold Y
+        // (updateTkFlare). Plain lock-on + B is Snatch, below
+        if (g.moveset === 'balrog' || g.moveset === 'balrogKick') {
+          const kick = g.moveset === 'balrogKick';
+          // (user) Real Impact and Pyromania (Kick 13) only while flared, as in DMC5; unflared the
+          // input does the plain B move, with a hint
+          const flared = (this.tkFlareT || 0) > g.time;
+          const needFlare = () => {
+            if ((this._flareHintT || 0) < g.time) { g.popup?.('FLARE UP FIRST'); this._flareHintT = g.time + 1.5; }
+            return this.startAction(kick ? 'tkSpiral' : 'tkWeave');
+          };
+          if (air) return this.startAction(kick ? 'air1' : 'payline');
+          if (!air && b.lock && b.cmd === 'back') return kick ? this.startAction('tkBackflip') : flared ? this.startAction('tkImpact') : needFlare();
+          if (!air && b.lock && cmd === 'fwd') return !kick ? this.startAction('tkMinDragon') : flared ? this.startAction('tk13') : needFlare();
+          return this.startAction(kick ? 'tkSpiral' : 'tkWeave'); // neutral lock-on + B too (DMC5)
         }
-        if (b.lock) {
-          const lt = this.locked;
-          if (trickStyle && cmd === 'fwd' && lt && Math.hypot(lt.pos.x - this.pos.x, lt.pos.z - this.pos.z) > 5) return this.startAction('airTrick');
+        // Dante, Shii-Cho = Trickster, DMC5's inputs: lock-on + forward + B = Air Trick, lock-on
+        // back, forward + B = Ground Trick (air: Air Trick); other lock-on + B = the dash
+        if (b.lock && g.moveset === 'dante' && this.formDef.shiicho && this.locked) {
+          if (b.cmd === 'backFwd') return this.startAction(air ? 'airTrick' : 'groundTrick');
+          if (cmd === 'fwd') return this.startAction('airTrick');
+        }
+        // Vergil (Yamato, Force Edge), DMC5's tricks: lock-on back, forward + B = Trick Down (in the
+        // air: straight down; on the ground: the Trick back); lock-on + B = Air Trick to the target
+        if (b.lock && b.cmd === 'backFwd' && (g.moveset === 'yamato' || g.moveset === 'forceedge')) return this.startAction(air ? 'trickDown' : 'trickB');
+        // (user) on the ground in front of the target, never on top of it, from the air too
+        if (b.lock && (g.moveset === 'yamato' || g.moveset === 'forceedge') && this.locked && this.startAction('groundTrick')) return true;
+        // Dante, Ataru = Devil Sword Dante's Swordmaster (user): no Trickster. Lock-on back, forward
+        // + B = Dance Macabre, lock-on + forward + B = the summoned-sword lunge, lock-on back + B =
+        // Round Trip; plain B (air too) = the summoned-sword strike; hold B = Spiral Swords
+        if (g.moveset === 'dante' && !this.formDef.shiicho) {
+          if (b.lock && b.cmd === 'backFwd' && !air && this.startAction('danceM1')) return true;
+          if (b.lock && cmd === 'fwd') return this.summonLunge();
+          if (b.lock && b.cmd === 'back' && !air) return this.startAction('smRoundTrip');
+          // plain B, ground or air (user: like DSD, not Prop / Shredder): the summoned-sword strike from
+          // behind Dante; neutral lock-on + B too
+          return this.summonLunge();
+        }
+        // Snatch: Nero's Soresu only
+        if (b.lock && g.moveset === 'nero' && !this.formDef.tomboy) {
           if (this.startAction('snatch')) return true;
           console.warn('Snatch clip missing: instant snatch');
           this.snatchNow();
           return true;
         }
+        // Vergil, air B (user): Trick Down, the teleport to the ground (Yamato and Force Edge)
+        if (air && (g.moveset === 'yamato' || g.moveset === 'forceedge')) return this.startAction('trickDown');
         if (trickStyle) {
-          if (air) return false;
+          // in the air, once per jump: Shii-Cho = Sky Star (air dash)
+          if (air) {
+            if ((this._airDash || 0) >= 1) return false;
+            if (!this.startAction(g.moveset === 'yamato' ? 'trickUp' : 'skyStar')) return false;
+            this._airDash = (this._airDash || 0) + 1;
+            return true;
+          }
+          // Yamato: B with the stick at rest = Trick Up (DMC5); with the stick = the Trick dodge
+          if (g.moveset === 'yamato' && !this.command() && this.moveDir.length() <= 0.3) return this.startAction('trickUp');
           const c = this.command() || (this.moveDir.length() > 0.3 ? 'fwd' : 'back');
           return this.startAction({ fwd: 'trickF', back: 'trickB', left: 'trickL', right: 'trickR' }[c]);
         }
         // stages before Dantooine: not a Jedi yet, no Force powers
+        // Nero as a soldier (no Force yet, user): B deploys a drone that throws the electric strike,
+        // the same Overture move (devilUpdate: the lightning comes from the drone)
+        if (!g.powers && g.moveset === 'nero') return !!((air && this.startAction('overtureAir')) || this.startAction('overture'));
         if (!g.powers) return false;
         if (g.moveset === 'nero') return !!((air && this.startAction('overtureAir')) || this.startAction('overture'));
         return !!((air && this.startAction('forcePushAir')) || this.startAction('forcePush'));
       }
+      case 'buster': // RT: Nero only (either form); ground slam or air slam
+        if (g.moveset !== 'nero') return false;
+        return this.startAction(air ? 'busterAir' : 'buster');
       case 'jump':
         if (air) {
           const e = g.enemyNear(this.pos, 2.2, 2.2);
@@ -673,7 +845,7 @@ export class Player {
       if (!a.ov || !a.ov.aim) {
         const b = this.game.bindings.lockAim || this.game.bindings.shoot;
         const clip = b && this.game.lib.get(b.bank, b.clip);
-        if (clip && a.playOverlay(clip, this.game.moveset === 'dante' ? BOTH_ARMS : GUN_ARM, 0.12, true)) a.ov.aim = true;
+        if (clip && a.playOverlay(clip, this.rapidGuns ? BOTH_ARMS : GUN_ARM, 0.12, true)) a.ov.aim = true;
       }
     } else if (a.ov && a.ov.aim && !a.ov.ending) a.releaseOverlay();
     this.aimStance = want;
@@ -684,7 +856,7 @@ export class Player {
     if (def.cooldown && this.game.time < (this.gunReadyT || 0)) return false;
     const b = this.game.bindings.shoot;
     const clip = b && this.game.lib.get(b.bank, b.clip);
-    if (!clip || !this.anim.playOverlay(clip, this.game.moveset === 'dante' ? BOTH_ARMS : GUN_ARM)) return false;
+    if (!clip || !this.anim.playOverlay(clip, this.rapidGuns ? BOTH_ARMS : GUN_ARM)) return false;
     this.ovShot = { def, fired: 0 };
     if (def.cooldown) this.gunReadyT = this.game.time + def.cooldown;
     if (def === ACTIONS.shoot) this.game.onPlayerAction('shoot', ACTIONS.shoot);
@@ -711,6 +883,20 @@ export class Player {
       : this.formDef.shiicho && this.game.moveset === 'dante' ? SHIICHO_ACTIONS[name] : null;
     const base = tb ? { ...(ACTIONS[name] || {}), ...tb } : ACTIONS[name];
     if (!base) return false;
+    // Middle Break (def.barrage): not while its barrage runs, nor for 1 s after it ends (user)
+    if (base.barrage && ((this.barrages && this.barrages.length) || this.game.time < (this._barrageReady || 0))) return false;
+    // maxLoops (user: barrages such as Million Stab, the Force Edge thrusts and Yamato's flurry ran
+    // as long as the button was mashed): a move restarting itself (or another of its loopGroup)
+    // counts; at the cap it goes on to def.loopEnd (else def.then) instead
+    if (base.maxLoops) {
+      const same = name === this.action || (base.loopGroup && this.def && this.def.loopGroup === base.loopGroup);
+      if (!same) this._loopN = 1;
+      else if (++this._loopN > base.maxLoops) {
+        const to = base.loopEnd || base.then;
+        this._loopN = 0;
+        return to && to !== name ? this.startAction(to) : false;
+      }
+    }
     // saber out (Shii-Cho throw): the throw button calls it back; any other melee move snaps it
     // back to the hand first
     if (this.thrown && !this.thrown.dead && base.kind === 'melee') {
@@ -753,7 +939,11 @@ export class Player {
         this.fig.setExceed(this.exceed);
         this.game.hudExceed?.(this.exceed);
       }
-    } else ok = this.playAnim(def.anim, { loop: false, blend: def.blend ?? 0.06 }); // def.blend: longer cross-fade (Dance Macabre pieces)
+    } else {
+      // def.from: start partway into the clip (a fraction; its timings stay fractions of the whole clip)
+      const c = def.from && this.game.bindings[def.anim] && this.game.lib.get(this.game.bindings[def.anim].bank, this.game.bindings[def.anim].clip);
+      ok = this.playAnim(def.anim, { loop: false, blend: def.blend ?? 0.06, start: c ? def.from * c.last : 0 }); // def.blend: longer cross-fade (Dance Macabre pieces)
+    }
     if (!ok) {
       console.warn('No clip bound for', name);
       return false;
@@ -765,9 +955,13 @@ export class Player {
     const g = this.game;
     this.action = name;
     this.def = def;
+    this._landed = false;   // def.thenOnHit: did this move connect
+    this._flareDone = false; // def.flareAt fired
+    this._pauseNext = null; // def.pauseAfter window (a new move closes it)
     this.hitSet.clear();
     this.hitWindow = -1;
     this.firedShots = 0;
+    this._rmT = def.stopAt ? (this.locked || g.pickTarget(this.pos, this.facing(), 14, 0.3)) : null; // stopAt's target
     this._lungeDone = false; // def.lunge (Tomboy Streak): aim at the lock-on or the enemy ahead
     this._lungeT = def.lunge ? (this.locked || g.pickTarget(this.pos, this.facing(), 14, 0.3)) : null;
     this.wavesFired = 0;   // def.waves (Drive) fired so far
@@ -788,6 +982,9 @@ export class Player {
       const len = Math.min(13, Math.max(6, d + 3));
       this.dashFrom = this.pos.clone();
       this._dashZig = !!def.zigzag; // Yamato Rapid Slash: zig-zag cuts along the path at the end
+      this._dashT = t;
+      // heldLaunch: when the press began, and whether Y was let go since (a tap = pass-through)
+      if (name !== 'streakSlash') { this._dashT0 = this.game.time; this._dashRel = false; }
       this.dashTo = new THREE.Vector3(this.pos.x + ff.x * len, this.pos.y, this.pos.z + ff.z * len);
     }
 
@@ -809,7 +1006,11 @@ export class Player {
         _v.subVectors(this.pos, t.pos).setY(0);
         if (_v.lengthSq() < 1e-4) _v.set(0, 0, 1);
         _v.normalize();
-        this.pos.set(t.pos.x + _v.x * 1.4, t.pos.y, t.pos.z + _v.z * 1.4);
+        // on the floor even when the target is up in the air (user: never on top of it)
+        const gx = t.pos.x + _v.x * 1.4, gz = t.pos.z + _v.z * 1.4;
+        const gy = g.world.groundAt(gx, gz, t.groundY ?? t.pos.y) ?? t.groundY ?? t.pos.y;
+        this.pos.set(gx, gy, gz);
+        this.groundY = gy; this.onGround = true;
         this.prev.copy(this.pos);
         this.vel.set(0, 0, 0);
         this.faceToward(t.pos);
@@ -829,6 +1030,37 @@ export class Player {
       }
       this.onGround = false;
       this.vel.set(0, 1.5, 0);
+    }
+    // Sky Star (Trickster air B): a dash through the air along the stick, a streak ahead of it
+    if (def.skyStar) {
+      const d = this.moveDir.length() > 0.2 ? _v.copy(this.moveDir).setY(0).normalize() : _v.copy(this.facing());
+      this.yaw = Math.atan2(d.x, d.z);
+      this.vel.set(d.x * 13, 1.5, d.z * 13);
+      const a = this.pos.clone().setY(this.pos.y + 1.1);
+      g.fx.flash(a, 0xffd166, 0.3);
+      g.fx.dashTrail(a, a.clone().addScaledVector(d, 5), true, true);
+      g.audio.sfx('swingBig', 0.4, 1.4);
+    }
+    // Trick Up (Vergil): straight up out of a flash, a pale streak left below
+    if (def.trickUp) {
+      const a = this.pos.clone().setY(this.pos.y + 1.1);
+      g.fx.flash(a, 0x8fd0ff, 0.4);
+      g.fx.dashTrail(a, a.clone().setY(a.y + 3.5), true);
+      this.onGround = false;
+      this.vel.set(0, 13, 0);
+      g.audio.sfx('swingBig', 0.35, 1.6);
+    }
+    // Trick Down (Vergil, in the air): a teleport straight to the floor below (user): gone in a
+    // flash, back on the ground in another; the landing (landTo) follows on the next physics step
+    if (def.trickDown) {
+      const a = this.pos.clone().setY(this.pos.y + 1.1);
+      const gy = g.world.groundAt(this.pos.x, this.pos.z, this.pos.y) ?? this.groundY;
+      g.fx.flash(a, 0x8fd0ff, 0.4);
+      g.fx.dashTrail(a, a.clone().setY(gy + 1.1), true);
+      this.pos.y = gy + 0.02;
+      g.fx.flash(this.pos.clone().setY(gy + 1.1), 0x8fd0ff, 0.4);
+      this.vel.set(0, -45, 0);
+      g.audio.sfx('swingBig', 0.35, 1.3);
     }
     if (def.dive) {
       const [h, v] = def.diveVel || [9, -26];
@@ -868,6 +1100,21 @@ export class Player {
         this.vel.x = f.x * sp; this.vel.z = f.z * sp;
       }
     }
+    // def.whirl (Teräs Käsi Rising Dragon, Real Impact's uppercut): the rising whirlwind, in the
+    // flare colour while the gauntlets burn, else pale blue (Jedi) / ember orange (soldier)
+    if (def.whirl) {
+      const fl = (this.tkFlareT || 0) > g.time;
+      g.fx.whirlwind?.(() => this.pos, fl ? (g.powers ? 0x3d8bff : 0xff3020) : g.powers ? 0x9fd0ff : 0xffa050);
+      g.audio.sfx('blastPower', 0.35, 1.5);
+    }
+    // def.barrage (Middle Break): unseen blows that keep landing on the target (or the spot ahead)
+    // on their own (updateBarrages) while Dante is free to keep attacking. One at a time (user: stacking
+    // them was cheating): while one runs, B is just the punch
+    if (def.barrage && !(this.barrages && this.barrages.length)) {
+      const B = def.barrage, dir = this.facing().clone();
+      const t = this.locked || g.pickTarget(this.pos, dir, B.ahead + 3, 0.3);
+      (this.barrages ||= []).push({ B, def, t, dir, at: this.pos.clone().addScaledVector(dir, B.ahead), until: g.time + B.dur, next: g.time + 0.1 });
+    }
     g.onPlayerAction(name, def);
     return true;
   }
@@ -878,6 +1125,7 @@ export class Player {
     this.action = null;
     this.def = null;
     this.loco = '';
+    this.fig.sheathK = null;
   }
 
   // Djem So brute swings (form.ramp): playback starts slow and speeds up through the wind-up,
@@ -907,14 +1155,17 @@ export class Player {
     if (def.chargeHold) {
       const held = g.time - (this.holdStart || g.time);
       const lv = Math.min(2, Math.floor(held / 0.5));
-      if (lv > (this.driveLv || 0)) {
+      if (lv > (this.driveLv || 0) && !def.noChargeFx) {
         this.driveLv = lv;
         const hp = this.fig.handPos?.('sword') || this.pos.clone().setY(this.pos.y + 1.3);
         g.fx.flash(hp, 0xff4a30, 0.25 + 0.12 * lv);
         g.fx.sparks?.(hp, 0xff6a40, 6 + 4 * lv, 3, 0.14);
         g.audio.sfx('parryBlast', 0.35, 1.2 + 0.2 * lv, 0);
       }
-      if (!(this.input && this.input.down('melee')) || held > 1.6) this.startAction(def.then);
+      if (!(this.input && this.input.down('melee')) || held > (def.holdMax || 1.6)) { // holdMax: Beast Uppercut fires by itself, held on = Rising Dragon
+        if (def.tapSwitch && held < (def.tapTime || 0.25)) this.tkSwitchMode();
+        else this.startAction(def.then);
+      }
       return;
     }
 
@@ -964,31 +1215,54 @@ export class Player {
     if (def.kind === 'devil') this.devilUpdate(def, pr);
     if (!this.action) return; // devilUpdate may have ended it
 
-    // High Roller: still holding melee late in the swing = jump up after the enemy
-    if (def.follow && pr >= def.followAt && this.input && this.input.down('melee')) {
+    // def.flareAt: the Teräs Käsi flare ignites at that point of the move (Heat Up)
+    if (def.flareAt != null && pr >= def.flareAt && !this._flareDone) { this._flareDone = true; this.flareUp(); }
+    // High Roller: still holding melee late in the swing = jump up after the enemy. Held = the
+    // press that started the move, never let go (user: Y, Y again also launched)
+    if (def.follow && pr >= def.followAt && this.input && this.input.down('melee')
+      && (this._meleePressT ?? -1) <= (this._chainT0 ?? 0)) {
       if (this.startAction(def.follow)) return;
     }
 
     const b = this.buffer && g.time - this.buffer.t <= TUNING.bufferTime ? this.buffer : null;
     // cancel >= 1 = uncancellable (Streak / Stinger): progress reaches 1 as the clip ends, which
     // would otherwise let a buffered press jump in ahead of the `then` follow-up
-    if (def.cancel < 1 && pr >= def.cancel && b) {
+    // def.sheath: Vergil's sheathing tail after the move's end (below) takes any press
+    const sheathing = !!def.sheath && pr >= def.end;
+    if ((def.cancel < 1 && pr >= def.cancel || sheathing) && b) {
       this.buffer = null;
       const sameGround = !!def.air === !this.onGround;
       // (nextAnyCmd: Over Drive goes on even with the stick still held)
       if (b.n === 'melee' && (def.next || def.pauseNext) && (!b.cmd || def.nextAnyCmd) && sameGround) {
+        this._chainT0 = g.time; // a combo step from a press: its own hold check (def.follow)
         // pressed after a pause (late in this move) = the pause-combo branch
         const paused = def.pauseNext && def.pauseAt !== undefined && b.act === this.action && b.pr >= def.pauseAt;
         if (paused && this.startAction(def.pauseNext)) return;
         if (def.next && this.startAction(def.next)) return;
       }
+      // B again during a Swordmaster move: its follow-up (Prop -> Shredder, Aerial Rave chain)
+      // (nextBAny: lock-on held and up into the air are fine: the Balrog dragon chain)
+      if (b.n === 'devil' && def.nextB && (def.nextBAny || (!b.lock && sameGround)) && this.startAction(def.nextB)) return;
       if (this.startFromInput(b)) return;
     }
     // dives last until they land (land() ends them), however short their clip
-    if (!def.dive && (pr >= def.end || this.anim.finished)) {
+    // endOnHit / thenOnHit: a move that goes on only when it connected (Real Impact's follow-up)
+    const landed = this._landed && def.thenOnHit;
+    if (!def.dive && (pr >= (landed && def.endOnHit ? def.endOnHit : def.end) || this.anim.finished)) {
+      // def.sheath [from, at]: Yamato finishers play on through DMC's own sheathing (the blade
+      // slides into the scabbard from `from`, home at `at`: stick.js) unless the stick moves or a
+      // press starts something (above); then the clip plays out (hand on the hilt, back to rest)
+      const sh = def.sheath;
+      if (sh && !this.anim.finished && pr < 0.995 && this.moveDir.length() <= 0.2) { // the rest of the clip
+        this.fig.sheathK = Math.min(1, Math.max(0, (pr - sh[0]) / (sh[1] - sh[0])));
+        return;
+      }
+      if (def.flareAtEnd) this.flareUp(); // Heat Up: the gauntlets ignite as the dance finishes
+      // pauseAfter: the combo's pause branch stays open a moment after the clip (player waits)
+      if (def.pauseAfter && def.pauseNext) this._pauseNext = { name: def.pauseNext, next: def.next, from: g.time + (def.pauseGap ?? 0), until: g.time + (def.pauseWin ?? 0.8), air: !!def.air };
       // multi-clip moves (e.g. Streak: dash start -> lunge slash); thenHeld: the button is still
       // held (Drive wind-up -> readied pose)
-      const nxt = def.thenHeld && this.input && this.input.down('melee') ? def.thenHeld : def.then;
+      const nxt = landed ? def.thenOnHit : def.thenHeld && this.input && this.input.down('melee') ? def.thenHeld : def.then;
       if (nxt && this.startAction(nxt)) return;
       if (nxt !== def.then && def.then && this.startAction(def.then)) return;
       // presses made during an uncancellable move are dropped, not replayed the instant it ends
@@ -1002,9 +1276,9 @@ export class Player {
   // show up after the attack)
   updateTrailDash() {
     const def = this.action && this.def;
-    const seg = (a, b, last) => this.game.fx.dashTrail(a.clone().setY(a.y + 1.1), b.clone().setY(b.y + 1.1), !last);
+    const seg = (a, b, last) => this.game.fx.dashTrail(a.clone().setY(a.y + 1.1), b.clone().setY(b.y + 1.1), !last, !!(this._trailHot));
     if (def && def.trail) {
-      if (this._trailDef !== def) { this._trailDef = def; this._trailFrom = this.pos.clone(); }
+      if (this._trailDef !== def) { this._trailDef = def; this._trailFrom = this.pos.clone(); this._trailHot = !!def.tomboyFx; }
       const a = this._trailFrom;
       if (Math.hypot(this.pos.x - a.x, this.pos.z - a.z) > 0.8) { seg(a, this.pos, false); this._trailFrom = this.pos.clone(); }
       return;
@@ -1055,6 +1329,23 @@ export class Player {
       this.dashTo = null;
     };
     if (!this.def || !this.def.through) { done(); return; }
+    // heldLaunch (Yamato Rapid Slash, user): Y still held on reaching the target = no pass-through;
+    // the dash stops at it and turns into Rising Star (DMC5's held Rapid Slash, only when the dash
+    // connects), which launches it, Vergil rising after it
+    const ht = this._dashT;
+    if (this.input && !this.input.down('melee')) this._dashRel = true;
+    // held = Y kept down since the press. Reaching the target while Y is still down, the dash waits
+    // there until the press has lasted 0.18 s: still held = Rising Star (however close it started,
+    // user); let go first = a tap, the dash goes on through
+    if (this.def.heldLaunch && ht && ht.hittable && !this._dashRel
+      && Math.hypot(ht.pos.x - this.pos.x, ht.pos.z - this.pos.z) < 2.2) {
+      if (this.game.time - (this._dashT0 || 0) < 0.18) return; // not decided yet: hold the spot
+      this._dashZig = false;
+      done(); // the dash's streak still drawn, from the start to where it stopped (user)
+      this.faceToward(ht.pos);
+      this.startAction('risingStar');
+      return;
+    }
     _w.set(this.dashTo.x - this.pos.x, 0, this.dashTo.z - this.pos.z);
     const d = _w.length(), step = Math.min(d, 26 * dt);
     if (d < 0.05) { done(); return; }
@@ -1102,7 +1393,7 @@ export class Player {
       const d = _v.length();
       const wide = this.formDef.wide; // Shii-Cho: sweeping swings, longer and wider
       if (d > def.range + 0.4 + (wide ? 0.6 : 0)) continue;
-      if (Math.abs(dy) > (def.air ? 2.4 : 1.7)) continue;
+      if (Math.abs(dy) > (def.vReach ?? (def.air ? 2.4 : 1.7))) continue; // vReach: reaches further up / down
       if (d > 1.2 && _v.dot(f) / d < (wide ? Math.min(def.arc ?? 0, -0.35) : def.arc ?? 0)) continue; // point-blank: any angle connects
       this.hitSet.add(e);
       const dir = d > 0.01 ? _w.copy(_v).divideScalar(d) : _w.copy(f);
@@ -1116,10 +1407,23 @@ export class Player {
         g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()), 0x9a7cff);
         g.shake(0.35);
       }
-      e.takeHit({ dmg, dir, push: def.push || 0, launch: def.launch || 0, juggle: def.juggle, stun: 0.7 });
+      // lastMul / lastLaunch: the move's last hit window lands harder (Real Impact's uppercut)
+      const last = def.hits && this.hitWindow === def.hits.length - 1;
+      if (last && def.lastMul) dmg *= def.lastMul;
+      const launchV = (last && def.lastLaunch) || def.launch || 0;
+      e.takeHit({ dmg, dir, push: def.push || 0, launch: launchV, juggle: def.juggle, stun: def.grand ? 1.6 : 0.7 });
+      // syncLaunch (Rising Star): rise with the launched enemy to the same height. Enemies fall at
+      // 0.8 gravity (enemy.js), so the same peak needs launchV * sqrt(1 / 0.8) under full gravity
+      if (def.syncLaunch && launchV) {
+        this.onGround = false;
+        this.vel.y = Math.max(this.vel.y, launchV * Math.sqrt(1 / 0.8));
+      }
       this.lastHitTime = g.time;
+      this._landed = true;
       g.onHit(e, def, !!def.exceed);
       this.disarm(e);
+      if (def.tk) this.tkHit(e);
+      if (def.grand && (!def.grand.last || last)) this.grandHit(e, def.grand);
       if (def.exceed) g.fx.exceedBurst?.(e.chestPos(new THREE.Vector3()), 1 + 0.35 * (def.exLv || 1), def.exLv || 1); // Force move hit: shock of light
       if (def.air) this.vel.y = Math.max(this.vel.y, def.hover || 0);
     }
@@ -1132,8 +1436,9 @@ export class Player {
     const g = this.game;
     if ((this.swordCd || 0) > g.time) return false;
     this.swordCd = g.time + 0.3;
-    for (let i = 0; i < 3; i++) (this.swordQ ||= []).push({ at: g.time + i * 0.07, side: (i - 1) * 0.45 });
-    g.onPlayerAction('summon', SUMMON);
+    // soldier: drone shots (red bolts from three drones over the shoulders), same damage
+    for (let i = 0; i < 3; i++) (this.swordQ ||= []).push({ at: g.time + i * 0.07, side: (i - 1) * 0.45, drone: !g.powers });
+    g.onPlayerAction('summon', g.powers ? SUMMON : { ...SUMMON, name: 'Drone Shot' });
     return true;
   }
 
@@ -1142,7 +1447,7 @@ export class Player {
     const g = this.game, f = this.facing();
     const from = new THREE.Vector3(this.pos.x + f.x * 0.8, this.pos.y, this.pos.z + f.z * 0.8);
     const color = g.moveset === 'dante' ? 0xff4a30 : 0x6fb0ff;
-    if (g.moveset === 'dante' && !this.formDef.shiicho) size *= 1 + 0.3 * (this.driveLv || 0); // (Shii-Cho's Drive has no readied charge) // readied Drive: bigger waves
+    if ((g.moveset === 'dante' && !this.formDef.shiicho) || def.chargeWave) size *= 1 + 0.3 * (this.driveLv || 0); // (Shii-Cho's Drive has no readied charge) // readied Drive: bigger waves
     const dmg = (def.waveDmg || 12) * size * this.dmgMul(def) * (def.exceed ? TUNING.exceedDmgMul : 1);
     (this.waves ||= []).push(new DriveWave(g, from, f, { dmg, size, color, name: def.name, push: 3 + 2 * size }));
     g.audio.sfx('swingBig', 0.7, 1.15 - 0.1 * size);
@@ -1156,6 +1461,144 @@ export class Player {
     this.spiral = new SpiralSwords(g, this, g.powers ? 'force' : 'drone');
     g.onPlayerAction('spiral', { name: g.powers ? 'Spiral Swords' : 'Attack Drones' });
     g.audio.sfx(g.powers ? 'sabSwing' : 'blastPower', 0.6, 0.9);
+  }
+  // Ataru, lock-on + forward + B (user: DSD's Swordmaster is mostly summoned swords): a fan of six
+  // blades appears behind Dante and they lunge one after another into the target, the last one
+  // hardest. No body animation, like the Summoned Swords. A soldier's attack drones fire a red
+  // volley instead
+  summonLunge() {
+    const g = this.game;
+    if ((this.lungeCd || 0) > g.time) return false;
+    this.lungeCd = g.time + 0.9;
+    const t = this.locked;
+    if (t) this.faceToward(t.pos);
+    const color = g.powers ? 0x8fc8ff : 0xff6040;
+    for (let i = 0; i < 6; i++) {
+      const side = (i % 2 ? 1 : -1) * (0.5 + 0.35 * Math.floor(i / 2));
+      (this.swordQ ||= []).push({ at: g.time + 0.12 + i * 0.07, side, dmg: i === 5 ? 9 : 4.5, push: i === 5 ? 6 : 1.2, color, lunge: true });
+    }
+    const f = this.facing();
+    for (const s of [-1, 1]) g.fx.flash(new THREE.Vector3(this.pos.x - f.x * 0.6 - f.z * s, this.pos.y + 2, this.pos.z - f.z * 0.6 + f.x * s), color, 0.3);
+    g.audio.sfx(g.powers ? 'sabSwing' : 'blastPower', 0.6, 0.8);
+    g.onPlayerAction('lunge', { name: g.powers ? 'Sword Lunge' : 'Drone Volley' });
+    g.addStyle?.(20, 'Sword Lunge');
+    return true;
+  }
+  // Ebony & Ivory (user: rapid, as quick as the button press allows, no pause between): each press
+  // fires one shot at once; the aim clip only holds the pose. force: from a buffered press at a
+  // move's cancel point (ends that move)
+  rapidShot(force = false) {
+    const g = this.game, air = !this.onGround;
+    if (this.dead || this.action === 'hurt' || this.action === 'knockdown') return false;
+    if (this.action && this.def.kind !== 'gun') { if (!force) return false; this.endAction(); }
+    if (g.time - (this._eiT ?? -9) < 0.045) return true;
+    this._eiT = g.time;
+    const name = air ? 'shootAir' : 'shoot', def = ACTIONS[name];
+    if (!def) return false;
+    if (!air && !this.action && this.moveDir.length() > 0.15) {
+      // on the move: arm overlay, re-armed while firing
+      if (!this.ovShot || this.anim.overlayProgress > 0.3) this.startOverlayShot(def);
+    } else if (this.action !== name || this.anim.progress > 0.2) this.startAction(name);
+    this.fireGun(def, true);
+    if (air) this.vel.y = Math.max(this.vel.y, 1.2); // DMC: the shots keep him up a little
+    return true;
+  }
+  // Teräs Käsi flare-up (DMC5 Balrog's Flush): Punch every TK_FLARE_HITS hits, Kick by holding Y
+  // TK_FLARE_HOLD s (plays the Flush burst). Flared: the gauntlets burn (soldier red, Jedi blue)
+  // and every Teräs Käsi hit does TK_FLARE_MUL damage, TK_FLARE_DUR s
+  tkHit() {
+    // (user) no counting while flared: the 10th hit used to flare again and restart the timer
+    if (this.game.moveset !== 'balrog' || this.action === 'tkFlare' || (this.tkFlareT || 0) > this.game.time) return;
+    this.tkHits = (this.tkHits || 0) + 1;
+    if (this.tkHits >= TK_FLARE_HITS) { this.tkHits = 0; this.flareUp(); }
+  }
+  // a Teräs Käsi power blow landing (def.grand: Real Impact, Divine Dragon): the world stops on the
+  // blow, a burst of the flare colour at the enemy, a shockwave over the floor, the screen shakes
+  grandHit(e, gr) {
+    // stop / scale: one value, or one per hit window
+    const w = Math.max(0, this.hitWindow), pick = (v, d) => (Array.isArray(v) ? v[Math.min(w, v.length - 1)] : v ?? d);
+    const g = this.game, s = pick(gr.scale, 1), col = g.powers ? 0x3d8bff : 0xff3020;
+    const p = e.chestPos(new THREE.Vector3());
+    g.hitstop = Math.max(g.hitstop || 0, pick(gr.stop, 0.3));
+    g.fx.exceedBurst?.(p, 1.6 * s, 3, !g.powers);
+    g.fx.flash(p, 0xffffff, 1.4 * s);
+    g.fx.flash(p, col, 2.6 * s);
+    g.fx.sparks?.(p, col, Math.round(30 * s), 9, 0.2, 0.6);
+    g.fx.sparks?.(p, 0xfff0d0, Math.round(20 * s), 12, 0.12, 0.4);
+    g.fx.heavySlash?.(p, col);
+    g.fx.groundQuake?.(new THREE.Vector3(e.pos.x, this.pos.y, e.pos.z), col, 3 + 2.5 * s, s);
+    g.audio.sfx('blastPower', Math.min(1, 0.6 + 0.3 * s), 0.6);
+    g.audio.sfx('swingBig', 1, 0.7);
+    g.shake?.(0.35 + 0.3 * s);
+  }
+  // Middle Break's barrage: every B.every s an unseen blow lands on each enemy within B.r of the
+  // target (it follows the target; with none, the spot ahead), a flash of light across it like
+  // Niman's phantom cuts (flare multiplier and colour included), for B.dur s
+  updateBarrages(dt) {
+    const g = this.game, L = this.barrages;
+    if (!L || !L.length) return;
+    for (let i = L.length - 1; i >= 0; i--) {
+      const w = L[i], B = w.B;
+      if (g.time >= w.until) { L.splice(i, 1); this._barrageReady = g.time + 1; continue; } // 1 s lock after it ends
+      if (w.t && w.t.hittable) w.at.copy(w.t.pos);
+      if (g.time < w.next) continue;
+      const fl = (this.tkFlareT || 0) > g.time, col = fl ? (g.powers ? 0x3d8bff : 0xff3020) : g.powers ? 0x9fd0ff : 0xffa050;
+      w.next = g.time + B.every;
+      for (const e of g.enemies) {
+        if (!e.hittable) continue;
+        _h.subVectors(e.pos, w.at).setY(0);
+        const d = _h.length();
+        if (d > B.r || Math.abs(e.pos.y - w.at.y) > 2.5) continue;
+        e.takeHit({ dmg: B.dmg * this.dmgMul(w.def), dir: d > 0.01 ? _h.divideScalar(d).clone() : w.dir.clone(), push: 0.3, launch: 0, stun: 0.35 });
+        g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()).add(_w.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5)), col);
+        g.onHit(e, { ...w.def, name: 'Middle Break', heavyFx: false }, false);
+        this.lastHitTime = g.time;
+      }
+    }
+  }
+  // Teräs Käsi: lock-on + back + Y tapped = Punch <-> Kick with the Switch move
+  // (user) works in midair too: Switch_Punch_Fly / Switch_Kick_Fly (tkSwitchAir, hovers)
+  tkSwitchMode() {
+    const g = this.game, kick = g.moveset === 'balrogKick';
+    g.setMoveset(kick ? 'balrog' : 'balrogKick');
+    if (this.onGround || !this.startAction('tkSwitchAir')) this.startAction('tkSwitch');
+  }
+  flareUp() {
+    const g = this.game;
+    this.tkFlareT = g.time + TK_FLARE_DUR;
+    const col = g.powers ? 0x3d8bff : 0xff3020;
+    for (const w of ['sword', 'gun']) {
+      const hp = this.fig.handPos?.(w);
+      if (hp) { g.fx.flash(hp, col, 0.7); g.fx.sparks?.(hp, col, 16, 5, 0.18); g.fx.exceedBurst?.(hp, 1.2, 2, !g.powers); }
+    }
+    g.popup?.('FLARE UP');
+    g.audio.sfx('blastPower', 0.7, 0.8);
+    g.shake?.(0.15);
+  }
+  updateTkFlare(dt, input) {
+    const g = this.game, tk = g.moveset === 'balrog' || g.moveset === 'balrogKick';
+    const on = tk && (this.tkFlareT || 0) > g.time;
+    // HUD: the form label counts up to the flare (Punch) / shows the time left
+    if (tk) {
+      const lbl = on ? ' · FLARED x' + TK_FLARE_MUL + ' · ' + Math.ceil(this.tkFlareT - g.time) + 's' : g.moveset === 'balrog' ? ' · flare ' + (this.tkHits || 0) + '/' + TK_FLARE_HITS : ' · hold Y: Heat Up';
+      if (lbl !== this._tkLbl) {
+        this._tkLbl = lbl;
+        const el = document.getElementById('form');
+        if (el) el.textContent = this.formDef.name + lbl;
+      }
+    } else this._tkLbl = null;
+    this.fig.setGauntletGlow?.(on ? Math.min(1, ((this.tkFlareT - g.time) / 1.5)) * (0.75 + 0.25 * Math.sin(g.time * 12)) : 0, g.powers ? 0x3d8bff : 0xff3020);
+    // Kick: hold Y = Performance (DMC5's held kick routine), which flares the gauntlets (user).
+    // Not with lock-on held: lock-on + back + Y held is the Somersault
+    if (g.moveset === 'balrogKick' && input.down('melee') && !this.lockHeld && this.onGround && !this.dead) {
+      const before = this.tkHold || 0;
+      this.tkHold = before + dt;
+      if (before < TK_FLARE_HOLD && this.tkHold >= TK_FLARE_HOLD && (!this.action || /^combo/.test(this.action))) { // from idle or out of the Y combo (not the held capoeira spin)
+        if (this.action) this.endAction();
+        this.buffer = null;
+        this.startAction('tkPerf'); // flares at 80% of the dance (tkPerf flareAt)
+      }
+    } else this.tkHold = 0;
   }
   // Shii-Cho saber throw (def.throwAt): the blade leaves the hand for the target (specials.js)
   throwSaber() {
@@ -1193,13 +1636,14 @@ export class Player {
         // charging (user: grander electricity): arcs crackle round the hand, faster as it fills
         if (k > 0.25 && g.time >= (this._vArcT || 0)) {
           this._vArcT = g.time + (k >= 1 ? 0.04 : 0.1 - 0.05 * k);
-          const hp = this.fig.bonePos(NERO_BONES.lHand, new THREE.Vector3());
+          const hp = this.vHand(n);
           const r = 0.25 + 0.5 * k, end = hp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * r, (Math.random() - 0.3) * 2 * r, (Math.random() - 0.5) * 2 * r));
-          if (g.powers) g.fx.lightning(hp, end); else g.fx.tracer(hp, end, 0xff6a3a);
+          if (g.powers) g.fx.lightning(hp, end); else g.fx.sparks?.(hp, 0xff8a50, 3, 2 + 3 * k, 0.08); // soldier: the gun / droid heats up
+          if (!g.powers && n === 'gun') this.vAimT = g.time + 0.2; // blaster raised while charging
         }
         if (k >= 1 && !h[n + 'Cue']) { // charged: a shock burst at the hand and a ping
           h[n + 'Cue'] = true;
-          shockBurst(g, this, this.fig.bonePos(NERO_BONES.lHand, new THREE.Vector3()), 0.5);
+          if (g.powers) shockBurst(g, this, this.vHand(n), 0.5); else g.fx.muzzle(this.vHand(n), 0xff8a50);
           g.audio.sfx('sabClash', 0.4, 1.7, 0);
           g.audio.sfx('blastPower', 0.4, 1.6);
         }
@@ -1221,7 +1665,9 @@ export class Player {
     const busyKey = n === 'melee' ? 'vBusyT' : 'vGunBusyT';
     if (g.time < (this[busyKey] || 0)) { (this.vPend ||= {})[n] = { charged, cmd, lock: this.lockHeld }; return; }
     const t = this.locked && this.locked.hittable ? this.locked : g.pickTarget(this.pos, this.facing(), 18, 0.3);
-    if (t && this.moveDir.length() < 0.15 && !this.action) this.faceToward(t.pos); // standing: turn to it
+    // soldier Y (user): a passive drone: the player doesn't turn, hop or animate; only the drone goes
+    const droneOnly = n === 'melee' && !g.powers;
+    if (t && this.moveDir.length() < 0.15 && !this.action && !droneOnly) this.faceToward(t.pos); // standing: turn to it
     let key, move;
     if (n === 'melee') {
       if (charged) move = 'charged';
@@ -1241,20 +1687,46 @@ export class Player {
       g.onPlayerAction('vCut', { name: CUTS[move].name });
     } else {
       key = air ? 'vGriffonAir' : 'vGriffon';
-      const hand = () => this.fig.bonePos(NERO_BONES.lHand, new THREE.Vector3());
+      const hand = () => this.vHand('gun');
       // lock-on + forward + X: Griffon's strike, a lightning line through the target (user)
       const strike = !charged && this.lockHeld && (cmd === 'fwd' || cmd === 'backFwd');
+      if (!g.powers) {
+        // soldier: the blaster comes up in the gun hand (Nero's shot pose on the arm) and fires
+        const fn = charged ? chargedBolt : strike ? piercingBolt : blasterBurst;
+        this.vAimT = g.time + (charged ? 0.6 : 0.5);
+        this.vShotPose();
+        this.vLater(0.06, () => fn(g, this, t, hand));
+        this.vGunBusyT = g.time + (charged ? 0.7 : strike ? 0.6 : 0.36);
+        g.onPlayerAction('vBolt', { name: charged ? 'Charged Shot' : strike ? 'Piercing Bolt' : 'Blaster Burst' });
+        if (air) this.vel.y = Math.max(this.vel.y, 2.5);
+        return;
+      }
       const fn = charged ? chainLightning : strike ? griffonStrike : lightningVolley;
       this.vLater(0.08, () => fn(g, this, t, hand));
       this.vGunBusyT = g.time + (charged ? 0.8 : strike ? 0.7 : 0.4);
       g.onPlayerAction('vBolt', { name: charged ? 'Chain Lightning' : strike ? 'Griffon Strike' : 'Force Lightning' });
     }
+    if (droneOnly) return;
     if (air) this.vel.y = Math.max(this.vel.y, 2.5); // a little hang time, like an aerial rave
     this.vGesture(key);
+  }
+  // where V's attacks come from: Force = the left hand; soldier X = the blaster's muzzle, Y = the droid
+  vHand(n) {
+    if (!this.game.powers && n === 'gun') return this.fig.bonePos(NERO_BONES.gunMount, new THREE.Vector3());
+    if (!this.game.powers && n === 'melee' && this.droid) return this.droid.pos.clone();
+    return this.fig.bonePos(NERO_BONES.lHand, new THREE.Vector3());
+  }
+  // soldier V firing: Blue Rose's shot on the gun arm (the blaster is out while vAimT runs)
+  vShotPose() {
+    if (this.action) return;
+    const b = this.game.bindings.shoot;
+    const clip = b && this.game.lib.get(b.bank, b.clip);
+    if (clip) this.anim.playOverlay(clip, GUN_ARM, 0.06);
   }
   // V's command gesture on the arms only: just its pointing part (0.35 of the clip), sped up
   vGesture(key) {
     if (this.action) return; // a full-body move (Final Attack) owns the arms
+    if (!this.game.powers) return; // soldier: Nero's clips have no command gestures; the drone just goes
     const b = this.game.bindings[key];
     const clip = b && this.game.lib.get(b.bank, b.clip);
     if (!clip || !this.anim.playOverlay(clip, BOTH_ARMS, 0.1)) return;
@@ -1286,6 +1758,10 @@ export class Player {
       this.vEvents = v ? this.vEvents.filter((e) => e.at > now) : [];
       if (v) for (const e of due) e.fn();
     }
+    // soldier V's assault droid: out while the style is on, gone with it
+    const soldierV = v && !this.game.powers && !this.dead;
+    if (soldierV && !this.droid) this.droid = new AssistDroid(this.game, this);
+    if (this.droid) { if (!soldierV) { this.droid.dispose(); this.droid = null; } else this.droid.update(dt); }
     if (this.storm) {
       if (!v || this.storm.dead) this.storm = null;
       else this.storm.update(dt);
@@ -1313,11 +1789,19 @@ export class Player {
       if (t && t.hittable) {
         t.chestPos(end);
         _v.subVectors(t.pos, this.pos).setY(0).normalize();
-        t.takeHit({ dmg: SUMMON.dmg * this.dmgMul(SUMMON), dir: _v, push: SUMMON.push, juggle: SUMMON.juggle, stun: 0.3, gun: true });
-        g.onHit(t, SUMMON, false);
+        // (s.dmg / s.push: the Ataru sword lunge's heavier blades)
+        t.takeHit({ dmg: (s.dmg ?? SUMMON.dmg) * this.dmgMul(SUMMON), dir: _v, push: s.push ?? SUMMON.push, juggle: SUMMON.juggle, stun: s.lunge ? 0.5 : 0.3, gun: true });
+        g.onHit(t, s.lunge ? { ...SUMMON, name: 'Sword Lunge', dmg: s.dmg } : SUMMON, false);
       } else end.copy(from).addScaledVector(f, 25);
-      g.fx.spectralBlade(from, end);
-      g.audio.sfx('sabSwing', 0.35, 1.5, 0);
+      if (s.lunge) from.addScaledVector(f, -0.6); // the fan stands a little behind him
+      if (s.drone) { // a drone blinks in over the shoulder and fires
+        g.fx.flash(from, 0xff6040, 0.25);
+        g.fx.tracer(from, end, 0xff5030);
+        g.audio.sfx('blast', 0.35, 1.3);
+      } else {
+        g.fx.spectralBlade(from, end, s.color);
+        g.audio.sfx('sabSwing', 0.35, 1.5, 0);
+      }
     }
   }
 
@@ -1403,6 +1887,9 @@ export class Player {
     const t = this.locked || g.pickTarget(this.pos, f, TUNING.snatchRange, 0.4);
     if (t) {
       this.faceToward(t.pos);
+      // in the air (user): Nero's fall resets, he hangs a moment at the enemy's arrival height, so both
+      // fall together and the air combo goes on
+      if (!this.onGround) { this.vel.set(0, 0, 0); this._hangUntil = g.time + 0.45; }
       const ff = this.facing();
       const dest = new THREE.Vector3(this.pos.x + ff.x * 1.5, this.onGround ? this.groundY + Math.max(0, (t.pos.y - this.groundY) * 0.3) : this.pos.y, this.pos.z + ff.z * 1.5);
       if (g.powers) g.fx.forceSnatch(hand, t.chestPos(new THREE.Vector3()));
@@ -1420,10 +1907,31 @@ export class Player {
     }
   }
 
+  // the soldier's Overture drone (devilUpdate): gone shortly after the move ends, in a flash
+  updateZapDrone() {
+    const d = this.zapDrone;
+    if (!d || this.game.time < (d.userData.until ?? 0)) return;
+    this.game.fx.flash(d.position.clone(), 0x9fd8ff, 0.3);
+    this.game.scene.remove(d);
+    this.zapDrone = null;
+  }
+
   devilUpdate(def, pr) {
     const g = this.game, f = this.facing();
     if (this.action === 'overture' || this.action === 'overtureAir') {
-      const hand = () => this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3());
+      // soldier: the strike comes from a drone out in front of the raised hand
+      if (!g.powers && !this.zapDrone) {
+        const d = makeDrone(); d.scale.setScalar(2.2);
+        this.zapDrone = d; g.scene.add(d);
+        g.fx.flash(this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3()), 0x9fd8ff, 0.4);
+      }
+      if (this.zapDrone) {
+        const h = this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3());
+        this.zapDrone.position.set(h.x + f.x * 0.7, h.y + 0.35 + Math.sin(g.time * 9) * 0.04, h.z + f.z * 0.7);
+        this.zapDrone.rotation.y = this.yaw;
+        this.zapDrone.userData.until = g.time + 0.35; // lingers a moment after the move
+      }
+      const hand = () => this.zapDrone ? this.zapDrone.position.clone() : this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3());
       if (this.devilStage === 0 && pr >= def.fireAt) {
         this.devilStage = 1;
         // up to 3 targets in a cone in front (the locked one first)
@@ -1440,16 +1948,19 @@ export class Player {
         if (list[0]) this.faceToward(list[0].pos);
         g.audio.sfx('blastPower', 0.8, 0.6);
         g.audio.sfx('sabClash', 0.6, 0.7);
-        g.shake(0.25);
+        g.shake(0.25 * (def.bolts || 1));
         for (const e of list) this.zapHit(e, def, def.dmg, 1.3);
-        if (!list.length) g.fx.lightning(hand(), hand().addScaledVector(f, 6));
+        for (let i = 0; i < (def.bolts || 1); i++) {
+          if (!list.length) g.fx.lightning(hand(), hand().addScaledVector(f, 6));
+          for (const e of list) g.fx.flash?.(e.chestPos(new THREE.Vector3()), 0x9fd8ff, 0.5); // a burst on each target
+        }
       }
       // keep the lightning crackling for ~0.5 s, two more small jolts
       const z = this.zap;
       if (this.devilStage === 1 && z) {
         z.t = g.time - z.start;
         const h = hand();
-        for (const e of z.targets) if (!e.removed) g.fx.lightning(h, e.chestPos(new THREE.Vector3()));
+        for (const e of z.targets) if (!e.removed) for (let i = 0; i < (def.bolts || 1); i++) g.fx.lightning(h, e.chestPos(new THREE.Vector3())); // def.bolts: arcs per target
         if (z.ticks < 2 && z.t > 0.18 * (z.ticks + 1)) {
           z.ticks++;
           for (const e of z.targets) if (e.hittable) this.zapHit(e, def, def.tick, 0.5);
@@ -1467,11 +1978,23 @@ export class Player {
       this.devilStage = 1;
       this.snatchNow();
     }
-    if (this.action === 'buster') {
+    if (this.action === 'buster' || this.action === 'busterAir') {
       if (this.devilStage === 0 && pr >= def.grabAt) {
         this.devilStage = 1;
-        const t = g.enemyNear(this.pos, TUNING.busterRange * 1.4, 2.0);
-        if (t) { this.grabbed = t; t.grab(this); this.faceToward(t.pos); }
+        // any enemy (user), always with the humanoid grab-and-slam clip; never a teammate
+        let t = null, bd = TUNING.busterRange * 1.4;
+        for (const e of g.enemies) {
+          if (!e.hittable || (e.cfg && e.cfg.ally)) continue;
+          const d = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
+          if (d < bd && Math.abs(e.pos.y - this.pos.y) < 2.0) { bd = d; t = e; }
+        }
+        if (t) {
+          this.grabbed = t; t.grab(this); this.faceToward(t.pos);
+          // the Force takes hold (user): a burst on the grabbed enemy
+          const c = t.chestPos(new THREE.Vector3());
+          if (g.powers) g.fx.forceSnatch(this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3()), c);
+          g.fx.flash(c, g.powers ? 0x8fd0ff : 0xffc080, 0.6);
+        }
         else { this.endAction(); return; }
       }
       if (this.devilStage === 1 && pr >= def.slamAt) {
@@ -1480,10 +2003,17 @@ export class Player {
         this.grabbed = null;
         if (e) {
           e.release();
-          e.takeHit({ dmg: def.dmg, dir: this.facing().clone(), push: def.push, launch: def.launch, stun: 1.4 });
+          // air slam: driven straight down into the floor
+          e.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: this.facing().clone(), push: def.push, launch: def.slamDown ? 0 : def.launch, juggle: def.slamDown ? -24 : undefined, stun: 1.4 });
           this.lastHitTime = g.time;
           g.onHit(e, def, false, true);
-          g.shake(0.4);
+          // Force shockwave where the enemy hits the floor (soldier: a plain dust ring, orange)
+          const col = g.powers ? 0x8fd0ff : 0xffa860;
+          const at = e.pos.clone(); at.y = e.groundY ?? this.groundY;
+          g.fx.groundQuake(at, col, 3.2, 0.6);
+          g.fx.flash(at.clone().setY(at.y + 0.6), col, 1.1);
+          g.audio.sfx('blastPower', 0.7, 0.8);
+          g.shake(0.6);
         }
       }
     }
@@ -1497,8 +2027,15 @@ export class Player {
     const [x, , z] = this.anim.rootDelta;
     const ry = this.yaw + (def.rootYaw || 0); // Vergil's trick: one forward dash clip, any direction
     const c = Math.cos(ry), sn = Math.sin(ry);
-    this.pos.x += (x * c + z * sn) * s;
-    this.pos.z += (-x * sn + z * c) * s;
+    const dx = (x * c + z * sn) * s, dz = (-x * sn + z * c) * s;
+    // def.stopAt (Streak / Stinger charges): no further toward the target once within stopAt m of it
+    const t = def.stopAt && (this.locked || this._rmT);
+    if (t && t.pos && !t.dead) {
+      const tx = t.pos.x - this.pos.x, tz = t.pos.z - this.pos.z;
+      if (Math.hypot(tx, tz) < def.stopAt && dx * tx + dz * tz > 0) return;
+    }
+    this.pos.x += dx;
+    this.pos.z += dz;
   }
 
   physics(dt) {
@@ -1510,8 +2047,12 @@ export class Player {
       if (def && def.air && !def.dive) grav *= 0.35;
       if (def && def.kind === 'gun') grav *= 0.5;
       if (this.grabbed) grav *= 0.25;
+      if (this.game.time < (this._hangUntil || 0)) grav *= 0.15; // air Snatch: hangs while the enemy is reeled in
       this.vel.y -= grav * dt;
       this.pos.addScaledVector(this.vel, dt);
+      // air ceiling (TUNING.airCap)
+      const cap = this.groundY + (TUNING.airCap ?? 7);
+      if (this.pos.y > cap) { this.pos.y = cap; if (this.vel.y > 0) this.vel.y = 0; }
       if (this.pos.y <= this.groundY) { this.pos.y = this.groundY; this.land(); }
     } else if (this.pos.y > this.groundY + 0.35) {
       this.onGround = false; // walked off a ledge
@@ -1523,20 +2064,23 @@ export class Player {
   land() {
     const g = this.game, def = this.def;
     this.onGround = true;
+    this._airDash = 0; // Sky Star / Trick Up: one per jump
     this.vel.set(0, 0, 0);
     if (def && def.dive) {
       for (const e of g.enemies) {
         if (!e.hittable || def.landHit === false) continue;
         _h.subVectors(e.pos, this.pos).setY(0);
         const d = _h.length();
-        if (d > def.range || e.pos.y - this.pos.y > 3) continue; // wide landing blast: dives rarely land dead on
-        e.takeHit({ dmg: def.dmg, dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: def.push, launch: def.launch, stun: 1 });
+        if (d > def.range || e.pos.y - this.pos.y > (def.landVReach ?? 3)) continue; // wide landing blast: dives rarely land dead on
+        // an enemy still up in the air (landVReach: Split) is slammed down instead of launched
+        const up = def.landVReach && e.pos.y - this.pos.y > 1;
+        e.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: def.push, launch: up ? 0 : def.launch, juggle: up ? -22 : undefined, stun: 1 });
         g.onHit(e, def, false);
       }
       // Djem So (Tomboy) is the exception (user): the landing sends a shockwave over the ground
       // that also hits everyone out to 5.5 m who the blade itself missed, and lifts them
       if (this.formDef.tomboy && g.moveset === 'nero') {
-        g.fx.groundQuake(this.pos, 0xff8a30, 5.5);
+        g.fx.groundQuake(this.pos, 0xff8a30, 5.5, 0.45); // (user: toned down)
         for (const e of g.enemies) {
           if (!e.hittable) continue;
           _h.subVectors(e.pos, this.pos).setY(0);
@@ -1545,15 +2089,25 @@ export class Player {
           e.takeHit({ dmg: def.dmg * 0.5 * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: 6, launch: 4, stun: 1 });
           g.onHit(e, { ...def, name: 'Tomboy Quake', tomboyFx: false }, false);
         }
-        this.fig.tomboyFlare?.(1.5);
-        g.audio.sfx('blastPower', 1, 0.5);
-        g.hitstop = Math.max(g.hitstop || 0, 0.12);
+        this.fig.tomboyFlare?.(0.8);
+        g.audio.sfx('blastPower', 0.35, 0.7);
+        g.hitstop = Math.max(g.hitstop || 0, 0.06);
+        g.shake(0.3);
+      } else if (def.tk) {
+        // Teräs Käsi dives (Cruiser Dive, Friction, Full House; user): the fist / heel slams the floor
+        const fl = (this.tkFlareT || 0) > g.time;
+        g.fx.groundQuake(this.pos, fl ? (g.powers ? 0x3d8bff : 0xff3020) : 0xffa050, 4.5, 0.55);
+        g.audio.sfx('blastPower', 0.3, 0.8);
+        g.hitstop = Math.max(g.hitstop || 0, 0.05);
         g.shake(0.6);
       } else g.shake(0.35); // (no shockwave ring for the other styles: removed on request)
       this.endAction();
       if (def.land) this.startAction(def.land); // DMC5 landing recovery clip
-    } else if (def && (def.air || def.kind === 'gun')) {
+    } else if (def && (def.air || def.kind === 'gun' || def.landEnds)) {
+      // landEnds: a ground move flown through the air (Tomboy Streak) stops as it touches down
+      if (def.tk && def.kind === 'melee') g.shake(0.3); // Teräs Käsi air moves land heavy (user)
       this.endAction();
+      if (def.landTo) this.startAction(def.landTo); // Trick Down's landing
     }
     this.loco = '';
   }

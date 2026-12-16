@@ -20,7 +20,7 @@ export class Trooper {
     this.game = game;
     this.fig = new TrooperFigure();
     const K = game.kotor;
-    if (K) this.fig.attachKotor({ body: K[kind.body || 'n_sithsoldier'] || K.n_sithsoldier, head: kind.head ? K[kind.head] : null, rifle: K[kind.gun || 'w_blstrrfl_001'] || K.w_blstrrfl_001, anims: K.anim_trooper });
+    if (K) this.fig.attachKotor({ body: K[kind.body || 'n_sithsoldier'] || K.n_sithsoldier, head: kind.head ? K[kind.head] : null, tex: kind.tex, rifle: K[kind.gun || 'w_blstrrfl_001'] || K.w_blstrrfl_001, anims: K.anim_trooper });
     this.pos = this.fig.group.position;
     this.pos.set(x, 0, z);
     this.yaw = Math.atan2(-x, -z);
@@ -63,8 +63,10 @@ export class Trooper {
     for (const s of [this.barBg, this.barFg]) { s.center.set(0, 0.5); s.renderOrder = 10; game.scene.add(s); }
   }
 
-  get targetable() { return !this.dead && !this.removed; }
-  get hittable() { return !this.removed && (!this.dead || this.air); }
+  // dormant (campaign.js): placed at its spot before its objective starts, standing at ease; not a
+  // target, not hittable, no AI until the step wakes it
+  get targetable() { return !this.dead && !this.removed && !this.dormant; }
+  get hittable() { return !this.removed && !this.dormant && (!this.dead || this.air); }
   get stunned() { return this.stun > 0; }
 
   chestPos(out) { return out.set(this.pos.x, this.pos.y + 1.3 - this.down * 1.0, this.pos.z); }
@@ -126,6 +128,14 @@ export class Trooper {
     this.laser.visible = false;
   }
 
+  // dialogue: standing at ease (no AI, no shots), still breathing
+  idle(dt) {
+    if (this.dead || this.removed) return;
+    this.t += dt;
+    this.fig.group.rotation.y = this.yaw;
+    this.fig.pose({ t: this.t, dt, aim: 0.35, flinch: 0, tumble: 0, down: 0, walk: 0, hitT: 9, dead: false, air: false, aiming: false, aimT: 0, downT: 0 });
+  }
+
   update(dt, player) {
     const g = this.game;
     this.t += dt;
@@ -138,6 +148,13 @@ export class Trooper {
     this.stun = Math.max(0, this.stun - dt);
     this.walk = 0;
     let aim = 0.35;
+    if (this.dormant) {
+      this.pos.y = this.groundY;
+      this.fig.group.rotation.y = this.yaw;
+      this.fig.pose({ t: this.t, dt, aim: 0, flinch: 0, tumble: 0, down: 0, walk: 0, hitT: this.hitT, dead: false, air: false, aiming: false, aimT: 0, downT: 0 });
+      this.barBg.visible = this.barFg.visible = false;
+      return;
+    }
 
     if (this.grabbedBy) {
       const hand = this.grabbedBy.fig.bonePos(NERO_BONES.rHand, _v); // Nero's right (Devil Bringer) hand
@@ -153,6 +170,8 @@ export class Trooper {
     } else if (this.air || this.pos.y > this.groundY + 0.35) {
       this.vel.y -= TUNING.gravity * (this.dead ? 1 : 0.8) * dt;
       this.pos.addScaledVector(this.vel, dt);
+      // air ceiling (TUNING.airCap), as for the player
+      if (this.pos.y > this.groundY + (TUNING.airCap ?? 7)) { this.pos.y = this.groundY + (TUNING.airCap ?? 7); if (this.vel.y > 0) this.vel.y = 0; }
       this.tumble = Math.min(this.tumble + dt * (this.vel.y > 0 ? 4 : 2), this.dead ? 1.5 : 1.2);
       if (this.pos.y <= this.groundY && this.vel.y <= 0) {
         this.pos.y = this.groundY;
@@ -257,7 +276,7 @@ export class Trooper {
     this.fig.group.rotation.y = this.yaw;
     this.fig.pose({ t: this.t, dt, aim, flinch: this.flinch, tumble: this.tumble * Math.PI * (this.dead ? 1 : 0.8), down: this.down, walk: this.walk,
       hitT: this.hitT, dead: this.dead, air: this.air || !!this.grabbedBy || !!this.pull, aiming: this.state === 'aim', aimT: this.aimT, downT: this.downT });
-    this.fig.setFlash(this.flash * 0.9);
+    // no hit-flash overlay on the body (user: removed)
     this.updateBar();
   }
 
@@ -356,7 +375,15 @@ export class Bolt {
     } else if (!player.dead) {
       player.fig.bonePos(2, _c);
       const d = this.mesh.position.distanceTo(_c);
-      if (d < 0.9 && player.blocks(this.dir)) {
+      const bl = d < 0.9 ? player.blocks(this.dir) : false;
+      if (bl === 'absorb') {
+        // Shii-Cho soldier (user: auto guard): stopped on the blade, not sent back
+        g.fx.impact?.(this.mesh.position.clone(), BOLT_RED);
+        g.audio.sfx('parryBlast', 0.6, 1.3);
+        this.kill();
+        return;
+      }
+      if (bl) {
         // send it back where it came from
         g.fx.flash(this.mesh.position, 0x6ab8ff, 0.18);
         g.audio.sfx('parryBlast', 0.8);

@@ -135,7 +135,7 @@ if ($Only -contains 'dmc5') {
   $pak = @(
     'animation/player/pl0000/motlist/pl0000_(basic|br|buster|damage|devilarms|move|rq|rq_skill|strafe|special|gt_4|gt_reinf)\.motlist\.85$',
     'pl0000_body/pl0000\.fbxskel\.3$',
-    'pl0100/motlist/pl0100_(rebellion|rebellion_skill|ebo_ivo|trickster|royalguard|basic|move|damage|maken_skill)\.motlist\.85$',
+    'pl0100/motlist/pl0100_(rebellion|rebellion_skill|ebo_ivo|trickster|royalguard|basic|move|damage|maken_skill|balrog_common|balrog_punch|balrog_kick)\.motlist\.85$',
     'pl0100_body/pl0100\.fbxskel\.3$',
     'pl0800/motlist/pl0800_(basic|move|yamato|forceedge|damage|special|strafe)\.motlist\.85$',
     'pl0800_body/pl0800\.fbxskel\.3$',
@@ -159,7 +159,7 @@ if ($Only -contains 'dmc5') {
   $sets = @{
     pl0000 = 'basic', 'br', 'buster', 'damage', 'devilarms', 'move', 'rq', 'rq_skill', 'strafe', 'special', 'gt_4', 'gt_reinf'
     # maken_skill (Devil Sword Dante): the Drive wind-up / charge and Over Drive clips Rebellion lacks
-    pl0100 = 'basic', 'damage', 'ebo_ivo', 'move', 'rebellion', 'rebellion_skill', 'royalguard', 'trickster', 'maken_skill'
+    pl0100 = 'basic', 'damage', 'ebo_ivo', 'move', 'rebellion', 'rebellion_skill', 'royalguard', 'trickster', 'maken_skill', 'balrog_common', 'balrog_punch', 'balrog_kick'
     pl0800 = 'basic', 'move', 'yamato', 'forceedge', 'damage', 'special', 'strafe'
     pl0200 = 'basic', 'battle', 'move', 'special', 'strafe', 'damage'
   }
@@ -237,13 +237,14 @@ if ($Only -contains 'kotor') {
   Say "`n== KOTOR: characters, weapons, areas, animations, music, sounds, voices"
   $K = Join-Path $E 'kotor'; $KA = Join-Path $A 'kotor'
   New-Item -ItemType Directory -Force $K, $KA | Out-Null
-  $models = 'pmbbm,pmbcm,pmbdm,pmbem,pmbfm,pmbgm,pmbhm,pmbim,pmbjm,pmhc01,n_sithsoldier,n_darthmalak,n_brejikh,n_commm,n_mandalorian,' +
+  $models = 'pmbbm,pmbcm,pmbdm,pmbem,pmbfm,pmbgm,pmbhm,pmbim,pmbjm,pmhc01,pmhc04,n_sithsoldier,n_darthmalak,n_brejikh,n_commm,n_mandalorian,' +
     'n_swoopgang,p_juhanibb,p_juhanih,n_repsold,n_traskh,p_bastilabb,p_bastilah,n_darkjedim,n_darkjedif,n_calonord,n_walrusman,n_rodian,' +
     'n_wookiem,n_czerkaoff,comm_a_m,comm_w_m,n_admrlsaulkar,ad_saul,n_rakata,p_carthbb,p_carthh,p_zaalbar,p_missionbb,p_missionh,p_candbb,' +
     'p_candh,p_joleebb,p_joleeh,p_hk47,c_rancor,c_rancors,n_twilekm,twilek_m,n_twilekf,twilek_f02,w_vbroswrd_001,w_vbroshort_001,' +
     'w_blstrpstl_001,w_blstrrfl_001,w_lghtsbr_001,w_dblsbr_001,w_vbrdblswd_001,w_warblade_001,w_qtrstaff_001,w_hvyblstr_001,' +
-    'w_rptnblstr_001,w_bowcstr_001,w_shortswrd_001,n_sithcomm,n_sithoffmh,n_sithcomf,n_sithofffh,n_sithappren,sith_app,c_drdwar,c_drdassassin,n_duros,n_davikh,n_trandoshan,c_khounda,c_drdmkfour,n_selkath,n_darthband,darthband_h,n_tusken,w_gaffi_001,c_kataarn,c_kinrath,c_terantanak,n_utharh,n_uthurah,c_tukata,comm_b_m'
-  $maps = 'm01aa,m01ab,m03aa,m09aa,m09ab,m10aa,m10ab,m14aa,m45ad,m03af,m14ad,m14ac,m17aa,m18ac,m23ad,m40ad,m42aa,m45aa,m05ab,m41ad,m10ac,m08aa,m27aa,m28aa,m20aa,m24aa,m25aa,m40aa,m40ab,m44aa,m44ac,m45ab,m35aa,m36aa,m39aa'
+    'w_rptnblstr_001,w_bowcstr_001,w_shortswrd_001,w_lngswrd_001,n_sithcomm,n_sithoffmh,n_sithcomf,n_sithofffh,n_sithappren,sith_app,c_drdwar,c_drdassassin,n_duros,n_davikh,n_trandoshan,c_khounda,c_drdmkfour,n_selkath,n_darthband,darthband_h,n_tusken,w_gaffi_001,c_kataarn,c_kinrath,c_terantanak,n_utharh,n_uthurah,c_tukata,comm_b_m,' +
+    'c_rakghoul,c_gammorean,c_drdprobe,n_smuggler,rep_soldier,n_jedicounf,pfhc01,n_darthrevanm,c_firixa,c_verkaal,n_xorh,n_jorakh'
+  $maps = 'm01aa,m01ab,m03aa,m09aa,m09ab,m10aa,m10ab,m14aa,m45ad,m03af,m14ad,m14ac,m17aa,m18ac,m23ad,m40ad,m42aa,m45aa,m05ab,m41ad,m10ac,m08aa,m27aa,m28aa,m20aa,m24aa,m25aa,m40aa,m40ab,m44aa,m44ac,m45ab,m35aa,m36aa,m39aa,m02af,m02aa,m02ac,m02ab,m04aa,m05aa,m13aa,m14ab,m14ae,m15aa,m16aa,m17ab,m17ac,m17ad,m17ae,m17af,m18aa,m18ab,m22aa,m22ab,m23aa,m26ad,m26ae,m28ab,m28ac,m28ad,m33aa,m33ab,m34aa,m37aa,m38aa,m38ab,m40ac,m45ac,m41aa,m41ab,m41ac,m43aa,m44ab'
   Slice 30 40 'KOTOR: characters and weapons'
   PS1 'stage_assets.ps1' @('-Models', $models, '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 3
   Slice 40 80 'KOTOR: areas'
@@ -256,11 +257,14 @@ if ($Only -contains 'kotor') {
   # animations (supermodels hold the shared human clips)
   $md = Join-Path $K 'models'
   Prog 81 'KOTOR: animations'
-  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $md, '^(s_male0\d|s_female0\d|n_darthmalak|c_rancor|c_drdwar|c_drdassassin|c_khounda|c_drdmkfour|n_selkath|c_kataarn|c_kinrath|c_terantanak|c_tukata)\.(mdl|mdx)$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $md, '^(s_male0\d|s_female0\d|n_darthmalak|c_rancor|c_drdwar|c_drdassassin|c_khounda|c_drdmkfour|n_selkath|c_kataarn|c_kinrath|c_terantanak|c_tukata|c_rakghoul|c_gammorean|c_drdprobe|c_drdprot|c_ithorian|c_drdmktwo|c_tach|c_jawa|c_ronto|c_dewback|c_kraytdragon|c_bantha|c_drdmkone|c_gizka|c_drdspyder|c_firixa|c_verkaal)\.(mdl|mdx)$') | Select-Object -Last 1
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 's_male02.mdl'), (Join-Path $KA 'anim_trooper.json'),
     '^(pause1|walk|run|g7r1|g7w1|g7g1|b7a1|b7a2|b7a3|g7d1|die|dead|die1|dead1|getupdead|spasm|prone|walkrf|runrf|hturnr|hturnl|turnleft|turnright|walkst|runst)$') | Select-Object -Last 1
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'n_darthmalak.mdl'), (Join-Path $KA 'anim_malak.json'),
     '^(pause1|pause2|g2r1|g2w1|walk|walkss|c2d2|f2d1|kd|die|dead|taunt|g1z1|c2a[1-5]|f2a[1-4]|castout1|castoutlp1)$') | Select-Object -Last 1
+  # HK-47 (Tatooine ally): his model has no supermodel, his own human-named clips
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'p_hk47.mdl'), (Join-Path $KA 'anim_hk47.json'),
+    '^(pause1|pause2|walk|run|b5a[1-4]|g5r1|g5d1|g1y1|g1z1|spasm|die|dead|hturnl|hturnr|victory)$') | Select-Object -Last 1
   Prog 84 'KOTOR: player animations'
   $an = Join-Path $T 'anims'; New-Item -ItemType Directory -Force $an | Out-Null
   $reF = '^(pause1|pause2|walk|run|c2a[1-5]|f2a[1-4]|g1y1|g1z1|kd|die|dead|c2d2|f2d1|g2r1)$'
@@ -275,14 +279,79 @@ if ($Only -contains 'kotor') {
   PY 'kotor_anim_post.py' @('rancor', $rr, (Join-Path $KA 'anim_rancor.json'))
   # creatures with their own rigs (Sith base war droid, Vulkar base assassin droid, Dantooine kath
   # hound, Manaan Mark IV droid, the Selkath (no human supermodel), Kashyyyk kataarn / kinrath /
-  # terentatek): c-prefixed clips renamed the same way as the rancor's. model -> anim file
+  # terentatek, tach): c-prefixed clips renamed the same way as the rancor's. model -> anim file
   foreach ($d in @(@('c_drdwar', 'drdwar'), @('c_drdassassin', 'drdassassin'), @('c_khounda', 'khound'), @('c_drdmkfour', 'drdmkfour'),
-      @('n_selkath', 'selkath'), @('c_kataarn', 'kataarn'), @('c_kinrath', 'kinrath'), @('c_terantanak', 'terantanak'), @('c_tukata', 'tukata'))) {
+      @('n_selkath', 'selkath'), @('c_kataarn', 'kataarn'), @('c_kinrath', 'kinrath'), @('c_terantanak', 'terantanak'), @('c_tukata', 'tukata'),
+      @('c_rakghoul', 'rakghoul'), @('c_gammorean', 'gammorean'), @('c_drdprobe', 'drdprobe'),
+      @('c_drdprot', 'drdprot'), @('c_ithorian', 'ithorian'), @('c_drdmktwo', 'drdmktwo'), @('c_tach', 'tach'),
+      @('c_jawa', 'jawa'), @('c_ronto', 'ronto'), @('c_dewback', 'dewback'), @('c_kraytdragon', 'kraytdragon'), @('c_bantha', 'bantha'),
+      @('c_drdmkone', 'drdmkone'), @('c_gizka', 'gizka'), @('c_drdspyder', 'drdspyder'),
+      # Manaan firaxa sharks; Korriban shyracks (KOTOR draws them with the c_verkaal rig + c_shyrack01 / 02 skins)
+      @('c_firixa', 'firixa'), @('c_verkaal', 'verkaal'))) {
     $dr = Join-Path $T "$($d[1])_raw.json"
     PS1 'kotor_anim.ps1' @('export', (Join-Path $md "$($d[0]).mdl"), $dr,
       '^(cwalk|crun|cpause1|cpause2|creadyr|cdamages|cspasm|cdodgeg|cdie|cdead|b0a1|b0a2|g0a1|g0a2|ctaunt)$') | Select-Object -Last 1
     PY 'kotor_anim_post.py' @('creature', $dr, (Join-Path $KA "anim_$($d[1]).json"))
   }
+
+  # campaign life: each area's own people and props (module .git + templates -> game\assets\kotor\mod),
+  # their models and skins, and the KOTOR conversation lines + voice-over the campaigns quote
+  Prog 89 'KOTOR: area people, props and dialogue'
+  $tbl = Join-Path $K '2da'; $tpl = Join-Path $K 'templates'
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $tbl, '^(appearance|heads|placeables|ambientmusic|genericdoors)\.2da$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $tpl, '\.(utp|utc|utd)$') | Select-Object -Last 1
+  $modDir = Join-Path $KotorDir 'modules'; $md2 = Join-Path $KA 'mod'
+  New-Item -ItemType Directory -Force $md2 | Out-Null
+  foreach ($m in ($maps -split ',')) {
+    $mo = Join-Path $K "${m}_mod"
+    # module files are named for the area (tar_m02aa.rim), but some drop the 'aa' (danm13.rim holds m13aa)
+    foreach ($rim in @(Get-ChildItem $modDir -File | ? { $_.Name -match "^[a-z]+_?($m|$($m -replace 'aa$',''))(_s)?\.(rim|mod)$" })) {
+      & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_extract.ps1') extract $rim.FullName $mo '\.(git|are|utc|utp|utd|dlg)$' | Out-Null
+    }
+    # and a few hold a sibling area (korr_m38aa.rim holds m38ab, korr_m38ab.rim m38aa): then look in
+    # the rims of the same area group for the one whose .git it is (with its _s rim)
+    if (-not (Test-Path (Join-Path $mo "$m.git"))) {
+      $probe = Join-Path $K "${m}_probe"
+      foreach ($rim in @(Get-ChildItem $modDir -File | ? { $_.Name -match "^[a-z]+_?$($m.Substring(0, 3))[a-z]{2}\.(rim|mod)$" })) {
+        if (Test-Path $probe) { Remove-Item -Recurse -Force $probe }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_extract.ps1') extract $rim.FullName $probe '\.git$' | Out-Null
+        if (Test-Path (Join-Path $probe "$m.git")) {
+          $base = $rim.FullName -replace '\.(rim|mod)$', ''
+          if (Test-Path $mo) { Remove-Item -Recurse -Force $mo }
+          foreach ($f in @($rim.FullName, "${base}_s.rim") | ? { Test-Path $_ }) {
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_extract.ps1') extract $f $mo '\.(git|are|utc|utp|utd|dlg)$' | Out-Null
+          }
+          break
+        }
+      }
+      if (Test-Path $probe) { Remove-Item -Recurse -Force $probe }
+    }
+    if (Test-Path (Join-Path $mo "$m.git")) { PY 'kotor_module.py' @($mo, $tpl, $tbl, (Join-Path $md2 "$m.json")) | Out-Null }
+  }
+  # models and skins the areas use (plus the campaign fighters' skin variants)
+  $lifeList = & $Py -c @"
+import json, os, sys
+d = sys.argv[1]; a = sys.argv[2]; s = set(); t = set()
+for f in os.listdir(d):
+    j = json.load(open(os.path.join(d, f))); s |= set(j['models']); t |= set(j['textures'])
+s.discard('plc_invis')
+print(','.join(sorted(m for m in s if not os.path.exists(os.path.join(a, m + '.json')))))
+print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_smuggler01', 'c_gammorean02', 'c_gammorean03', 'c_gammorean04', 'c_shyrack01', 'c_shyrack02'})))
+"@ $md2 $KA
+  $lifeLines = @($lifeList)
+  Slice 89 92 'KOTOR: area people and props'
+  if ($lifeLines[0]) { PS1 'stage_assets.ps1' @('-Models', $lifeLines[0], '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 2 }
+  if ($lifeLines.Count -gt 1 -and $lifeLines[1]) { PS1 'stage_assets.ps1' @('-Textures', $lifeLines[1], '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 1 }
+  # the doors' own open / close clips (life.js: area doors slide open as people come near)
+  $doorModels = & $Py -c "import json,os,sys; d=sys.argv[1]; print(' '.join(sorted({x['model'] for f in os.listdir(d) for x in json.load(open(os.path.join(d,f))).get('doors',[]) if x.get('model')})))" $md2
+  foreach ($dm in ("$doorModels" -split ' ' | ? { $_ })) {
+    $src = Join-Path $md "$dm.mdl"
+    if (Test-Path $src) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_anim.ps1') export $src (Join-Path $KA "danim_$dm.json") '^(opening1|closing1)$' | Out-Null }
+  }
+  # which textures keep an env / bump mask in alpha, which blend additively (world.js)
+  PY 'kotor_txi.py' @($E, (Join-Path $KA 'tex\_txi.json'))
+  Prog 92 'KOTOR: campaign dialogue and voices'
+  PY 'kotor_dlg.py' @('build', $KotorDir, $K, (Join-Path $R 'game\js\campaign.js'), $A)
 
   # music + combat sound effects
   Prog 93 'KOTOR: music and sounds'

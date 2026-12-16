@@ -1,7 +1,7 @@
 // Placeholder visuals: a stick figure driven by Nero's DMC4 skeleton, and a procedural
 // stick-figure "Sith trooper" holding a blaster. Both get replaced by KOTOR models later.
 import * as THREE from 'three';
-import { KModel, Retarget, KAnimator, makeProp, addSaberBlade, addTrailAnchor, stepTrail, NERO_TO_KOTOR, setNeroToKotorSides, K2G } from './kotor.js';
+import { KModel, Retarget, KAnimator, makeProp, addSaberBlade, addTrailAnchor, stepTrail, makeBlade, SaberTrail, SABER_COLORS, NERO_TO_KOTOR, setNeroToKotorSides, K2G } from './kotor.js';
 
 const G2K = K2G.clone().invert();
 const _tq = new THREE.Quaternion(), _tx = new THREE.Vector3(1, 0, 0), _tp = new THREE.Vector3(), _tp2 = new THREE.Vector3();
@@ -165,14 +165,28 @@ export class StickFigure {
       return p;
     };
     const swordY = vprop(m.yamato, m.saber || 'blue');
-    const sword2 = vprop(m.fe1, 'red');
-    const sword3 = vprop(m.fe2, 'blue', 0.7); // shorter off-hand blade
+    // soldier Yamato = the quarterstaff (user): collapsed to a hilt, extended by the cut (_updateStaff)
+    if (swordY && !m.vSaber) swordY.userData.staff = true;
+    // soldier Djem So (Tomboy, user): KOTOR's long sword in place of the vibroblade
+    let swordLong = null;
+    if (m.longSword) { swordLong = makeProp(m.longSword); addTrailAnchor(swordLong); swordLong.visible = false; this.group.add(swordLong); }
+    // Teräs Käsi (Balrog) gauntlets, one per hand (_placeGauntlets)
+    const gaunt = [makeGauntlet(m.saber), makeGauntlet(m.saber)];
+    for (const gt of gaunt) { gt.visible = false; this.group.add(gt); }
+    // one colour per hand (main.js Options: right purple, left blue by default). The main blade sits
+    // in the sword hook: the left hand, or the right one when the moveset is mirrored
+    const feR = m.feRight || 'purple', feL = m.feLeft || 'blue';
+    const sword2 = vprop(m.fe1, this.lib.mirror ? feR : feL);
+    const sword3 = vprop(m.fe2, this.lib.mirror ? feL : feR, 0.7); // shorter off-hand blade
     this.k = { model, rt: new Retarget(model, NERO_TO_KOTOR, src, { node: 'rootdummy', src: NERO_BONES.hips }),
-      sword, gun, gun2, swordMain: sword, swordY, sword2, sword3, gunMain: gun, gunY, gunFE,
+      sword, gun, gun2, swordMain: sword, swordY, sword2, sword3, swordLong, gunMain: gun, gunY, gunFE, gaunt,
       // KOTOR hand hooks: weapon hand = arm 32-35 (mount 55: Red Queen, and Blue Rose when
       // shooting); off hand carries the blaster, and the vibroblade while shooting
       swordHook: model.node(this.lib.mirror ? 'rhand' : 'lhand'), gunHook: model.node(this.lib.mirror ? 'lhand' : 'rhand'),
-      swordMats: sword.userData.kmodel.materials, swordW: 0 };
+      swordMats: sword.userData.kmodel.materials, swordW: 0,
+      // Teräs Käsi kick trails (user): shin, foot, toe tip of each leg
+      legs: [['lshin_g', 'lfoot_g', 'lfoott_g'], ['rshin_g', 'rfoot_g', 'rfoott_g']].map((ns) => ns.map((n) => model.node(n)))
+        .filter((l) => l.every(Boolean)).map((l) => ({ shin: l[0], foot: l[1], toe: l[2], trail: null })) };
     this.swordActive = this.gunActive = false;
     // rest pose of the hand hooks (KOTOR's weapon-holding wrist), used by placeWeapon
     for (const h of [this.k.swordHook, this.k.gunHook]) if (h) h.userData.restNode = model.nodes.find((n) => n.obj === h) || null;
@@ -198,18 +212,25 @@ export class StickFigure {
   // style -> weapons: Nero/Dante the chosen blade + blaster (Dante dual), Vergil Yamato = the
   // blade with iaido blade-on-draw and no blaster, Vergil Force Edge = the long red saber
   setWeaponSet(style, powers = true) {
-    this.dualGuns = style === 'dante';
+    this._style = style; this._powers = powers;
+    const tk = style === 'balrog' || style === 'balrogKick'; // Teräs Käsi: gauntlets, no blade
+    this.gauntlets = tk;
+    this.dualGuns = style === 'dante' || tk;
     // (user) Yamato with Force powers: no blaster, the gun button summons swords; Yamato without
     // powers and Force Edge: the blaster rifle (three-round burst)
-    this.noGun = (style === 'yamato' && powers) || style === 'niman'; // V: the gun button calls Griffon
+    this.noGun = (style === 'yamato' || style === 'niman') && powers; // V with powers: the gun button casts lightning; soldier V shoots the blaster
     // V (Niman): the Yamato hilt as his cane, blade never lit
     this.cane = style === 'niman';
+    // soldier V (user): no sword at all, only the blaster
+    this.noSword = (style === 'niman' && !powers) || tk;
     // Vergil's sabers (Yamato, Force Edge) are off by default and ignite only on the cut
     this.iaido = style === 'yamato' || style === 'forceedge';
     this.dualSabers = style === 'forceedge';
     const k = this.k;
     if (!k) return;
-    const use = (style === 'forceedge' && k.sword2) || ((style === 'yamato' || style === 'niman') && k.swordY) || k.swordMain;
+    // Nero's Djem So as a soldier: the long sword (setTomboy re-runs this)
+    const main = this.tomboy && style === 'nero' && k.swordLong ? k.swordLong : k.swordMain;
+    const use = (style === 'forceedge' && k.sword2) || ((style === 'yamato' || style === 'niman') && k.swordY) || main;
     if (k.sword !== use) {
       k.sword.visible = false;
       use.visible = true;
@@ -259,12 +280,16 @@ export class StickFigure {
     // (Yamato at rest in the iaido hand: level while standing too, like a sheath at the hip)
     const carry = (!!this.carry || !!this.yamatoRest) && this.iaido && !this.dualSabers && !shooting && !this.offhandSword;
     this._carryW = (this._carryW || 0) + ((carry ? 1 : 0) - (this._carryW || 0)) * 0.2;
-    if (this._carryW > 0.01) levelBlade(k.sword, this._carryW);
+    // which side the blade points to: the side of the hand holding it (game local: left = +X;
+    // the sword hook is the right hand when mirrored). It used to be read from the hand's x every
+    // frame, and the run's arm swing crosses the body: the blade flipped left / right (user)
+    const swSide = this.lib.mirror ? -1 : 1;
+    if (this._carryW > 0.01) levelBlade(k.sword, this._carryW, null, swSide);
     // Force Edge sabers outside a cut (idle / walk / run clips: KOTOR hand grip): the two hooks
     // splayed the blades out left and right. Held low instead: tips down and forward, a little out
     const low = feSaber && !this.swordActive && !shooting;
     this._lowW = (this._lowW || 0) + ((low ? 1 : 0) - (this._lowW || 0)) * 0.2;
-    if (this._lowW > 0.01) levelBlade(k.sword, this._lowW, LOW_DIR);
+    if (this._lowW > 0.01) levelBlade(k.sword, this._lowW, LOW_DIR, swSide);
     placeWeapon(k.gun, shooting ? k.swordHook : k.gunHook, this.world[NERO_BONES.gunMount], this.gunGrip, shooting ? 1 : 0);
     // Vergil: no blaster; Yamato's blade is lit only while slashing (the hilt is the sheath)
     // the blaster only shows while aiming / shooting (not carried while running or idle)
@@ -278,7 +303,7 @@ export class StickFigure {
         _g3.rx = g.rx; _g3.ry = -g.ry; _g3.rz = -g.rz; _g3.x = -g.x; _g3.y = g.y; _g3.z = g.z;
         if (!(feBack && !shooting && sheathOnBack(k.sword3, k.back, k.swordHook, -1))) {
           placeWeapon(k.sword3, k.gunHook, this.world[NERO_BONES.offMount], _g3, k.swordW);
-          if (this._lowW > 0.01) levelBlade(k.sword3, this._lowW, LOW_DIR);
+          if (this._lowW > 0.01) levelBlade(k.sword3, this._lowW, LOW_DIR, -swSide);
         }
       }
     }
@@ -296,8 +321,10 @@ export class StickFigure {
       }
     }
     // Shii-Cho saber throw: the blade is out of the hand (specials.js ThrownSaber draws it)
-    if (this.swordThrown) { k.sword.visible = false; this._swHid = true; }
+    if (this.swordThrown || this.noSword) { k.sword.visible = false; this._swHid = true; }
     else if (this._swHid) { this._swHid = false; if (!k.gun2) k.sword.visible = true; }
+    if (k.swordLong && k.swordLong !== k.sword) k.swordLong.visible = false;
+    this._placeGauntlets();
     this._updateBlades();
   }
 
@@ -310,7 +337,8 @@ export class StickFigure {
   _updateBlades() {
     const k = this.k;
     const COMBAT_HOLD = 5;
-    if (this.swordActive) this._combatT = COMBAT_HOLD;
+    if (this.combatOff && !this.iaido) this._combatT = 0; // out of combat (player.js): off now
+    else if (this.swordActive) this._combatT = COMBAT_HOLD;
     else this._combatT = Math.max(0, (this._combatT || 0) - 1 / 60);
     const inCombat = this._combatT > 0;
     const on = this.cane ? false : this.iaido ? (this.swordActive && !this.offhandSword && !this.locoDrawn && !this.yamatoRest) : inCombat && !this.swordOnBack;
@@ -327,21 +355,118 @@ export class StickFigure {
           : this.offhandSword ? 0
           : (this.iaido && inCombat ? b.scale.z - 0.018 - b.scale.z * 0.01 : b.scale.z * 0.65);
         if (lit && s > 0.995) s = 1;
+        // Yamato's sheathing tail (player.js def.sheath): the blade slides in with the scabbard hand
+        if (this.iaido && this.sheathK != null && p === k.sword) s = Math.min(s, 1 - this.sheathK);
         b.scale.z = Math.max(s, 1e-4);
         b.visible = s >= 0.02;
         // Force Charge move: thicker, hotter blade + bright recoloured trail
         const th = this.forceMove ? 1.45 : 1;
         b.scale.x += (th - b.scale.x) * 0.3; b.scale.y += (th - b.scale.y) * 0.3;
-        stepTrail(b, scene, p.visible && b.visible && this.swordActive && s > 0.6, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : this.tomboy ? TOMBOY_TRAIL : null);
+        // noOffTrail (Force Edge's Combo A, user): only Force Edge swings, so no trail off the Yamato hand
+        const offQuiet = this.noOffTrail && this.dualSabers && p === k.sword3;
+        stepTrail(b, scene, p.visible && b.visible && this.swordActive && s > 0.6 && !offQuiet, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
       }
     }
+    this._updateQuillons(on);
+    this._updateStaff(on);
+    this._stepGauntlets(scene);
     // weapon-hand aura flares to full during a Force move, back to the charge level after
     if (this.forceMove !== this._fmPrev) { this._fmPrev = this.forceMove; this._handGlow('swordHook', this.redCharge ? 0xff4a2a : 0x6fb0ff, this.forceMove ? 1 : (this._exLv || 0) / 3); }
     this._stepRevPulse(1 / 60);
     this._stepTomboy(1 / 60);
     this._stepGlows(1 / 60);
-    for (const p of [k.sword, this.dualSabers ? k.sword3 : null]) {
-      for (const a of (p && p.userData.trailAnchors) || []) stepTrail(a, scene, p.visible && this.swordActive, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : this.tomboy ? TOMBOY_TRAIL : null);
+    // every weapon's trail keeps stepping, the ones not in use as inactive: a style switch swaps
+    // k.sword (and drops the Force Edge off-hand), and a trail no longer stepped froze in the air
+    // where the last swing left it (user: trails sometimes get left)
+    for (const p of [k.swordMain, k.swordY, k.sword2, k.sword3, k.swordLong]) {
+      if (!p) continue;
+      const inUse = p === k.sword || (this.dualSabers && p === k.sword3);
+      const offQuiet = this.noOffTrail && this.dualSabers && p === k.sword3;
+      for (const a of p.userData.trailAnchors || []) stepTrail(a, scene, inUse && p.visible && this.swordActive && !offQuiet, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
+    }
+  }
+
+  // Djem So (Tomboy) as a Jedi (user): a cross-guard saber, two short vents out of the emitter at
+  // right angles, lit with the main blade. Built on first use
+  _updateQuillons(on) {
+    const p = this.k.swordMain, b = p && p.userData.blades && p.userData.blades[0];
+    if (!b) return;
+    const want = this.tomboy && p === this.k.sword && on;
+    if (want && !p.userData.quillons) {
+      p.userData.quillons = [-1, 1].map((s) => {
+        const a = new THREE.Object3D();
+        a.position.copy(b.position); a.position.z += 0.035;
+        a.rotation.y = s * Math.PI / 2;
+        b.parent.add(a);
+        const q = makeBlade(a, b.userData.color, 0.13);
+        for (const c of [...q.children]) if (c.isLight) q.remove(c); // the main blade lights it
+        q.scale.z = 1e-4; q.visible = false;
+        return q;
+      });
+    }
+    for (const q of p.userData.quillons || []) {
+      q.scale.z = want ? Math.min(1, Math.max(b.scale.z, 1e-4)) : Math.max(1e-4, q.scale.z * 0.6);
+      q.visible = q.scale.z >= 0.05;
+    }
+  }
+  // soldier Yamato quarterstaff (user: it's expandable, so the iaido "hilt" works): collapsed to a
+  // short hilt, telescopes out on the cut (same moments the saber would ignite), slides back after
+  // KOTOR's staff model already rests telescoped: its segment nodes sit stacked on the grip (a short
+  // hilt). Extended = the segments slid out to their own places (node offsets to 0): the full staff
+  _updateStaff(on) {
+    const p = this.k.swordY;
+    if (!p || !p.userData.staff) return;
+    const km = p.userData.kmodel;
+    if (!p.userData.segs) p.userData.segs = km.nodes.filter((n, i) => i > 1 && n.parent >= 1);
+    const lit = p === this.k.sword && on;
+    let e = p.userData.ext ?? 0;
+    e = lit ? e + (1 - e) * 0.45 : this.offhandSword ? 0 : e * 0.9;
+    if (e < 0.01) e = 0;
+    p.userData.ext = e;
+    for (const n of p.userData.segs) n.obj.position.copy(n.restP).multiplyScalar(1 - e);
+    for (const a of p.userData.trailAnchors || []) a.userData.len = 0.4 + 0.85 * e; // swing trail out to the tip
+  }
+  // Teräs Käsi gauntlets on both forearms, the blade out past the fist along the forearm
+  _placeGauntlets() {
+    const k = this.k, on = !!this.gauntlets && !!k.gaunt;
+    for (const gt of k.gaunt || []) gt.visible = on;
+    if (!on) return;
+    this.group.getWorldQuaternion(_gaQ).invert();
+    ['r', 'l'].forEach((s, i) => {
+      const fa = k.model.node(s + 'forearm_g'), h = k.model.node(s + 'hand_g'), gt = k.gaunt[i];
+      if (!fa || !h) { gt.visible = false; return; }
+      fa.getWorldPosition(_gaA); h.getWorldPosition(_gaB);
+      _gaD.subVectors(_gaB, _gaA).normalize();
+      gt.position.copy(_gaB).addScaledVector(_gaD, 0.03).applyMatrix4(_gInv);
+      gt.quaternion.setFromUnitVectors(_gaZ, _gaD).premultiply(_gaQ);
+    });
+  }
+  _stepGauntlets(scene) {
+    for (const gt of this.k.gaunt || []) {
+      for (const b of gt.userData.blades) stepTrail(b, scene, gt.visible && (this.swordActive || this.strikeActive), null); // twin blades: a trail each
+    }
+    // Kick mode (user): a swing trail off each leg, from mid-shin out past the toes, while a kick
+    // is in its hit window. Pale gold, the flare colour while the gauntlets burn
+    const kick = this._style === 'balrogKick';
+    if (!scene) return;
+    for (const l of this.k.legs || []) {
+      if (!kick && !l.trail) continue;
+      if (!l.trail) l.trail = new SaberTrail(scene, new THREE.Color(0xffe2a8));
+      l.trail.color.setHex(this._glowK > 0.05 ? this._glowCol : 0xffe2a8);
+      l.shin.getWorldPosition(_lk); l.foot.getWorldPosition(_lf); l.toe.getWorldPosition(_lt);
+      _lb.lerpVectors(_lk, _lf, 0.45);
+      _lt.addScaledVector(_lt.clone().sub(_lf), 0.6); // a little past the toes
+      l.trail.update(_lb, _lt, kick && this.strikeActive);
+    }
+  }
+  // flare-up (player.updateTkFlare): k 0..1, soldier red / Jedi blue
+  setGauntletGlow(k, color) {
+    this._glowK = k; this._glowCol = color; // kick trails take the flare colour
+    for (const gt of this.k?.gaunt || []) {
+      const u = gt.userData;
+      u.light.color.setHex(color); u.light.intensity = 5 * k;
+      for (const m of u.glowMats) { m.emissive.setHex(color); m.emissiveIntensity = 2.5 * k; }
+      u.halo.material.color.setHex(color); u.halo.material.opacity = 0.7 * k; u.halo.visible = k > 0.02;
     }
   }
 
@@ -354,7 +479,9 @@ export class StickFigure {
     this._tbT = (this._tbT || 0) + dt;
     this._tbFlare = Math.max(0, (this._tbFlare || 0) - dt * 3);
     const rest = 0.18 + 0.1 * Math.sin(this._tbT * 3.2);
-    const want = this.tomboy ? Math.min(1.6, (this.swordActive ? 0.85 : rest) + this._tbFlare * 0.9) : 0;
+    // (user) Djem So is no longer a glaring orange blade: a Jedi's saber grows a cross-guard
+    // (_updateQuillons), a soldier carries the long sword. Only Overcharge keeps the shell
+    const want = 0 * rest;
     this._tbK = (this._tbK || 0) + (want - (this._tbK || 0)) * Math.min(1, dt * 14);
     // Overcharge (soldier: no Force powers, vibroblades): the same scanline / bloom shell, in red,
     // by charge level, blazing during a charged move and on each rev (user). Lightsabers keep their
@@ -362,7 +489,7 @@ export class StickFigure {
     const ocWant = this.redCharge ? (this.forceMove ? 1.3 : (this._exLv || 0) ? 0.3 + 0.2 * this._exLv : 0) + 1.2 * (this._revP || 0) : 0;
     this._ocK = (this._ocK || 0) + (ocWant - (this._ocK || 0)) * Math.min(1, dt * 14);
     const on = this._tbK > 0.01, ocOn = this._ocK > 0.01;
-    for (const p of [k.swordMain, k.swordY, k.sword2, k.sword3]) {
+    for (const p of [k.swordMain, k.swordY, k.sword2, k.sword3, k.swordLong]) {
       if (!p) continue;
       const saber = !!(p.userData.blades && p.userData.blades.length);
       const tb = on && !(ocOn && !saber && this._ocK > this._tbK); // Overcharge wins on a vibroblade while stronger
@@ -453,7 +580,11 @@ export class StickFigure {
     if (p === 0) this.setExceed(lv); // back to the steady per-bar glow
   }
   // Tomboy on (Djem So form): see _stepTomboy
-  setTomboy(on) { this.tomboy = !!on; }
+  setTomboy(on) {
+    const was = !!this.tomboy;
+    this.tomboy = !!on;
+    if (was !== this.tomboy && this._style) this.setWeaponSet(this._style, this._powers);
+  }
   tomboyFlare(k = 1) { this._tbFlare = Math.max(this._tbFlare || 0, k); }
   setExceed(level) {
     const c = (this.redCharge ? [0x000000, 0xff2a10, 0xff4a20, 0xffb090] : [0x000000, 0x3a7dff, 0x5a9cff, 0xbfe0ff])[level] ?? 0;
@@ -476,13 +607,61 @@ export class StickFigure {
 
 const _e = new THREE.Euler(), _om = new THREE.Matrix4();
 const _g2 = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0 };
+const _gaA = new THREE.Vector3(), _gaB = new THREE.Vector3(), _gaD = new THREE.Vector3(), _gaZ = new THREE.Vector3(0, 0, 1), _gaQ = new THREE.Quaternion();
+// Teräs Käsi gauntlet (+Z = along the forearm, out past the fist). Soldier: a Republic commando
+// bracer with a wrist vibroblade over the back of the hand. Jedi (user's reference: the twin-blade
+// lightsaber gauntlet): an armoured bracer with an emitter block over the fist and two blades side
+// by side (short, 0.24 m), out along the forearm line. A halo + light for the flare-up
+function makeGauntlet(saber) {
+  const g = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: saber ? 0x3a3d44 : 0x8a9099, metalness: 0.85, roughness: 0.35, emissive: 0x000000 });
+  const trim = new THREE.MeshStandardMaterial({ color: saber ? 0xb8bcc4 : 0x50555e, metalness: 0.9, roughness: 0.3, emissive: 0x000000 });
+  const bracer = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.2, 14).rotateX(Math.PI / 2).translate(0, 0, -0.13), metal);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 18).translate(0, 0, -0.04), trim);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.06).translate(0, 0.035, 0.05), trim); // knuckle guard over the fist
+  g.add(bracer, ring, guard);
+  let blade;
+  const blades = [];
+  if (saber) {
+    // armour: a longer cuff over the forearm and a plate along its top
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.05, 0.12, 14).rotateX(Math.PI / 2).translate(0, 0, -0.2), metal),
+      new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.016, 0.24).translate(0, 0.055, -0.11), trim));
+    // emitter block across the back of the fist, two emitters side by side
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.034, 0.08).translate(0, 0.04, 0.06), metal));
+    for (const x of [-0.028, 0.028]) {
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.07, 10).rotateX(Math.PI / 2).translate(x, 0.045, 0.11), trim));
+      const a = new THREE.Object3D(); a.position.set(x, 0.045, 0.145); g.add(a);
+      const b = makeBlade(a, SABER_COLORS[saber] ?? saber, 0.24); // two short blades (user: shorter than the old single one)
+      if (blades.length) b.traverse((o) => { if (o.isPointLight) o.intensity = 0; }); // one blade light per gauntlet
+      blades.push(b);
+    }
+    blade = blades[0];
+  } else {
+    const steel = new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 1, roughness: 0.15, emissive: 0x000000 });
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.035, 0.3).translate(0, 0.05, 0.2), steel);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.06, 4).rotateX(Math.PI / 2).scale(0.45, 1, 1).translate(0, 0.05, 0.38), steel);
+    g.add(bl, tip);
+    trim.userData.glow = steel; // the blade glows on the flare-up
+    blade = new THREE.Object3D(); blade.position.set(0, 0.05, 0.05);
+    blade.userData = { len: 0.36, base: 0.05, color: new THREE.Color(0xe8eeff) };
+    g.add(blade);
+  }
+  const light = new THREE.PointLight(0xff3020, 0, 2.5);
+  light.position.z = 0.05;
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff3020, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false }));
+  halo.scale.setScalar(0.6); halo.position.z = 0.05; halo.visible = false;
+  g.add(light, halo);
+  if (!blades.length) blades.push(blade);
+  g.userData = { blade, blades, light, halo, glowMats: [metal, trim, ...(trim.userData.glow ? [trim.userData.glow] : [])] };
+  return g;
+}
 const _g3 = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0 };
 const _tb = new THREE.Vector3(), _tt = new THREE.Vector3();
 // Force Charge move trail: pale electric blue, much brighter than a normal swing
 const FORCE_TRAIL = { color: new THREE.Color(0xa8d8ff), gain: 0.85 };
 const OVER_TRAIL = { color: new THREE.Color(0xff7a5a), gain: 0.85 }; // soldier Overcharge: red
 // Tomboy (Nero's Djem So form): the limiter is off, the blade runs white-hot orange
-const TOMBOY_TRAIL = { color: new THREE.Color(0xffa040), gain: 0.95 };
 
 // Tomboy shells (StickFigure._stepTomboy): for each lightsaber blade (or, with no blades, each mesh of the
 // weapon) two additive overlays sharing its geometry: an inner shell 1.5x thicker with scanlines
@@ -619,6 +798,7 @@ function flatAxis(obj, ax) {
   n.setComponent(best < 0 ? 0 : best, 1);
   return (obj.userData.flatAxis = n.sub(_fa.copy(ax).multiplyScalar(n.dot(ax))).normalize());
 }
+const _lk = new THREE.Vector3(), _lf = new THREE.Vector3(), _lt = new THREE.Vector3(), _lb = new THREE.Vector3(); // kick trails
 const _fa = new THREE.Vector3();
 // sheathed on the back (character space): hilt up over the sword-hand shoulder, blade tip down
 // toward the other hip, flat against the back. The frame comes from the KOTOR torso bones, so the
@@ -643,6 +823,10 @@ function sheathOnBack(obj, bk, hand, flip = 1) {
   // blade direction: down, slanting across the back toward the other hip
   _sD.copy(_sU).multiplyScalar(-1).addScaledVector(_sR, -side * 0.5).normalize();
   const flatN = _sQ.copy(_sB).addScaledVector(_sD, -_sB.dot(_sD)).normalize();
+  // the blade's edge side (the vibroblade's hooked edge, KOTOR -Y) faces up and out over the
+  // shoulder on either side: the frame below alone always put it toward the character's right,
+  // so with the hilt over the right shoulder the edge faced down (user: mirror for the right hand)
+  if (side > 0) flatN.negate();
   // rotation taking the weapon's (blade, flat) axes onto (blade dir, out of the back)
   const ax = bladeAxis(obj);
   if (!ax) return false;
@@ -660,11 +844,11 @@ function sheathOnBack(obj, bk, hand, flip = 1) {
 const _bd = new THREE.Vector3(), _bt = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bI = new THREE.Quaternion();
 // dir (optional): [out, up, forward] target instead of level-backward; "out" follows the hand's side
 const LOW_DIR = [0.2, -0.75, 0.6]; // Force Edge sabers held low: tips down-forward, a little out
-function levelBlade(obj, w, dir = null) {
+function levelBlade(obj, w, dir = null, side = 0) {
   const ax = bladeAxis(obj);
   if (!ax) return;
   _bd.copy(ax).applyQuaternion(obj.quaternion);
-  const sx = Math.sign(obj.position.x || 1);
+  const sx = side || Math.sign(obj.position.x || 1);
   if (dir) _bt.set(sx * dir[0], dir[1], dir[2]).normalize();
   else _bt.set(sx * 0.3, 0, -1).normalize();
   _bq.setFromUnitVectors(_bd, _bt);
@@ -809,6 +993,7 @@ export class TrooperFigure {
       ['lthigh_g', this.lLeg.hip, 'lshin_g', this.lLeg.knee], ['lshin_g', this.lLeg.knee, 'lfoot_g', this.lLeg.foot], ['lfoot_g', this.lLeg.foot],
     ];
     const model = new KModel(m.body, m.head || null); // head: body + head models (Czerka officers)
+    model.retexture(m.tex); // skin variant (Sith patrol leader's red armour, Gamorrean / commoner variations)
     root.add(model.root);
     const rt = new Retarget(model, map, src, { node: 'rootdummy', src: this.hips });
     // rifle sits on the KOTOR right-hand hook in KOTOR axes (cancel makeProp's conversion)

@@ -1,5 +1,8 @@
 # KOTOR × DMC: an unofficial fan mod
 
+![Revan facing Darth Malak on the Star Forge with Vergil's Force Edge style: purple and blue sabers](docs/banner.png)
+<sub>Revan against Darth Malak on the Star Forge, in Vergil's Force Edge style (Form VII, Juyo): a lightsaber in each hand, purple right, blue left.</sub>
+
 Play as Revan with Devil May Cry movesets (Nero, Dante, Vergil) against Knights of the Old
 Republic enemies, in KOTOR's own areas, in your browser.
 
@@ -7,7 +10,7 @@ Republic enemies, in KOTOR's own areas, in your browser.
 > Lucasfilm, Disney, Aspyr, BioWare, or Capcom. *Star Wars: Knights of the Old Republic* and
 > *Devil May Cry* are trademarks of their respective owners.
 >
-> **No game content is included.** This download contains only original code and conversion
+> **No game content is included** (the screenshot above is from a local build). This download contains only original code and conversion
 > tools. The setup step builds the models, maps, textures, animations and audio on your own
 > computer from **your own legally owned copies** of the games. Never share the files it
 > generates (`game/assets/`, `extracted/`).

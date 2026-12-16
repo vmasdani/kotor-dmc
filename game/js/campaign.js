@@ -4,32 +4,70 @@
 // A campaign has parts (one KOTOR module each; the next part loads with a page reload, run stats
 // carry over in sessionStorage). A part has:
 //   doors:  { key: [kotorX, kotorY, bearing] } from the module's .git Door List
-//   locked: door keys shut for good (red force field): side rooms and dead ends, so the way on is obvious
+//   locked: door keys shut for good (red force field). Only the doors KOTOR itself locks (the module's
+//           door 'locked' flag; user: too many locked doors), plus story gates a later step opens
 //   steps:  run in order. Every door named in a step's `opens` is shut until that step is done.
 // Step fields (KOTOR coordinates):
 //   type  'interact' (stand in the yellow ring), 'reach', 'clear' (kill what it spawns),
 //         'boss' (one Fighter), 'exit' (reach, then the next part or the results)
 //   obj   objective text          at / r   goal spot + radius (interact / reach / exit / boss spawn)
-//   trigger [x, y, r]            clear: spawn when the player walks in (default: at once)
+//   trigger [x, y, r]            clear: fight when the player walks in (default: at once). Its `spawn`
+//                                 enemies stand at their spots before that, at ease (dormant: no AI, not
+//                                 targets) and turn on the player there (user: there before the objective)
 //   spawn [[kind, x, y], ...]     clear: ENEMY_KINDS ids at KOTOR spots (the module's own spawns)
-//   say / then                    dialogue lines [speaker, text] before the step starts / after it ends
+//   say / then                    dialogue before the step starts / after it ends: [speaker, text] lines, or
+//                                 KOTOR conversation nodes { d: dlg, who: speaker, e: [entry numbers] } whose
+//                                 words and voice-over setup builds from your install (tools/kotor_dlg.py)
 //   opens [door keys]             gates opened when it is done
 //   join [[fighterId, x, y]]      teammates who join when the step starts; leave: [fighterId] after it
+//   from [[kind, npc], ...]       clear: these ambient NPCs (resref / tag) turn into enemies where they stand
+//   fromNpc  npc                  boss: the boss is this NPC, where it stands (its spot replaces `at`)
+//   type 'scene': `actions`, run in order (see Campaign._act): NPCs walk, shoot, duel, die; lines
+//         are said; a blast door seals. The step ends after the last action.
+// Part fields: people (true = the module's neutral NPCs walk around, life.js), skip [resref / tag]
+// (NPCs not placed at the start: scene actors, party members, the ones a step turns hostile),
+// outfit (forced player body, e.g. the Sith armour disguise: n_sithsoldier, no head).
 // Death: back to the last checkpoint (the start of the current step), its enemies reset.
+// Save (localStorage SAVE_KEY): written at every checkpoint and part change; ?resume=1 picks it up.
 import * as THREE from 'three';
 import { Fighter, FIGHTERS } from './boss.js';
 import { Minimap } from './minimap.js';
+import { Life } from './life.js';
 
 const FORCE_FIELDS = false; // red force fields on locked doors / gates (doors + opens data kept)
 
 // campaign-only fighters
+// Republic soldiers fighting beside you (n_repsold + rep_soldier helmet, blaster pistols)
+FIGHTERS.repSoldier = { name: 'Republic Soldier', body: 'n_repsold', head: 'rep_soldier', anim: 'anim_male', weapon: 'w_blstrrfl_001',
+  ally: true, walk: 2.4, allyDmg: 7, cool: 0.7,
+  ranged: { range: 13, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.1 }, { clip: 'b5a2', hit: 0.45, speed: 1.1 }] } };
+// tar_m09ab: the Dark Jedi apprentice meditating at the top of the Sith base (tar09_darkjed001)
+FIGHTERS.darkJediAp = { ...FIGHTERS.sithAppren, name: 'DARK JEDI', hp: 420, boss: true, armor: true, dmgMul: 0.85 };
 FIGHTERS.darkJediBoss = { ...FIGHTERS.darkJedi, name: 'DARK JEDI', hp: 420, boss: true, dmgMul: 0.85, cool: 0.6 };
 FIGHTERS.bastilaBoss = { ...FIGHTERS.bastila, ally: false, allyDmg: undefined, name: 'BASTILA SHAN', hp: 650, boss: true, armor: true,
   dmgMul: 0.95, cool: 0.5, walk: 2.4 };
+// Lehon Temple: the Sith Master who trains on droids (unk44_darkjed443, red saber) and the fallen
+// Bastila at the summit (unk44_evilbast: p_bastilaba body, red double-bladed saber)
+FIGHTERS.templeMaster = { ...FIGHTERS.sithAppren, name: 'SITH MASTER', weapon: 'w_lghtsbr_001', saber: 'red', hp: 450, boss: true,
+  armor: true, dmgMul: 0.9, cool: 0.55, walk: 2.5 };
+FIGHTERS.bastilaFallen = { ...FIGHTERS.bastilaBoss, body: 'p_bastilaba', saber: 'red' };
 
 // Dantooine: Sherruk, the Mandalorian raiders' leader (dan14_sherruk: two vibroswords, 156 hp in KOTOR)
 FIGHTERS.sherruk = { ...FIGHTERS.mandoBlade, name: 'SHERRUK', weapon: 'w_vbroswrd_001', hp: 500, boss: true, armor: true,
   dmgMul: 0.95, cool: 0.55, walk: 2.4 };
+// Jedi Enclave: the training master the Padawan spars with in the hangar (a Jedi robe, blue saber,
+// pulls the blows: low damage)
+FIGHTERS.jediSpar = { name: 'JEDI TRAINING MASTER', body: 'pmbim', head: 'pmhc01', anim: 'anim_male', weapon: 'w_lghtsbr_001', saber: 'blue',
+  hp: 380, walk: 2.5, boss: true, armor: true, dmgMul: 0.55, cool: 0.55 };
+// Crystal Cave (danm14ae): the kinrath brood around the eggs, and the big one guarding them
+FIGHTERS.kinrathQueen = { ...FIGHTERS.kinrath, name: 'KINRATH MATRIARCH', scale: 1.6, hp: 520, boss: true, armor: true, dmgMul: 0.85, cool: 0.6,
+  reach: 2.6, chest: 1.2, radius: 1.1, attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 12, speed: 1 }, { clip: 'g0a2', hit: 0.45, dmg: 12, speed: 1 }] };
+// Star Map ruins (danm15): the Builders' guardian droids (dan15_guarda / guardb, Droid_Spyder:
+// c_drdspyder rig + anim_drdspyder, claws up close, a blaster at range)
+FIGHTERS.spyderDroid = { name: 'Guardian Droid', body: 'c_drdspyder', anim: 'anim_drdspyder', hp: 130, walk: 2.2, armor: true, dmgMul: 0.7, cool: 0.9,
+  reach: 2.0, chest: 0.9, radius: 0.9,
+  attacks: [{ clip: 'g0a1', hit: 0.5, dmg: 9, speed: 1 }, { clip: 'g0a2', hit: 0.5, dmg: 9, speed: 1 }],
+  ranged: { range: 13, shots: 1, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1 }, { clip: 'b0a2', hit: 0.5, speed: 1 }] } };
 
 // Manaan Sith base: the Sith master training the Selkath (man27_sithmas: Dark Jedi Master, double saber)
 FIGHTERS.sithMaster = { ...FIGHTERS.darkJediDbl, name: 'SITH MASTER', hp: 650, boss: true, armor: true,
@@ -43,7 +81,11 @@ FIGHTERS.bandon = { name: 'DARTH BANDON', body: 'n_darthband', head: 'darthband_
   hp: 750, walk: 2.6, boss: true, armor: true, dmgMul: 1, cool: 0.45 };
 
 // Tatooine: the Sand People chieftain (tat20_09chief: Alien_Sand_People_Chief, gaffi stick)
-FIGHTERS.tuskenChief = { ...FIGHTERS.tusken, name: 'SAND PEOPLE CHIEFTAIN', scale: 1.08, hp: 600, boss: true, armor: true,
+// Tatooine: HK-47, bought at Yuka Laka's (tat17_08hk47_01): his own rig and clips (anim_hk47, no
+// supermodel), a blaster rifle
+FIGHTERS.hk47 = { name: 'HK-47', body: 'p_hk47', anim: 'anim_hk47', weapon: 'w_blstrrfl_001', ally: true, walk: 2.4, allyDmg: 12, cool: 0.45,
+  ranged: { range: 15, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.2 }, { clip: 'b5a2', hit: 0.45, speed: 1.2 }] } };
+FIGHTERS.tuskenChief = { ...FIGHTERS.tusken, name: 'SAND PEOPLE CHIEFTAIN', tex: 'n_tusken05', scale: 1.08, hp: 600, boss: true, armor: true,
   dmgMul: 0.95, cool: 0.5, walk: 2.6 };
 
 // Kashyyyk Lower Shadowlands: the Mandalorian raiders' commander (kas25_mandcomm) and the
@@ -73,6 +115,122 @@ FIGHTERS.tukata = { name: "Tuk'ata", body: 'c_tukata', anim: 'anim_tukata', hp: 
 FIGHTERS.tukataQueen = { ...FIGHTERS.tukata, name: "Tuk'ata Queen", scale: 1.3, hp: 200, armor: true, dmgMul: 0.8, cool: 0.8 };
 FIGHTERS.terentatekS = { ...FIGHTERS.terentatek, name: 'Terentatek', hp: 550, boss: false, scale: 0.9 };
 
+// Taris creatures (own rigs: anim_rakghoul / anim_gammorean / anim_drdprobe, tools setup creature loop)
+FIGHTERS.rakghoul = { name: 'Rakghoul', body: 'c_rakghoul', anim: 'anim_rakghoul', hp: 70, walk: 3.0, dmgMul: 0.55, cool: 0.7,
+  reach: 1.9, chest: 1.2, radius: 0.6,
+  attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 8, speed: 1.1 }, { clip: 'g0a2', hit: 0.45, dmg: 8, speed: 1.1 }] };
+FIGHTERS.rakghoulA = { ...FIGHTERS.rakghoul, name: 'Rakghoul', scale: 1.15, hp: 130, armor: true, dmgMul: 0.75 };
+FIGHTERS.gamorrean = { name: 'Gamorrean', body: 'c_gammorean', anim: 'anim_gammorean', hp: 120, walk: 2.2, armor: true, dmgMul: 0.75, cool: 0.9,
+  reach: 2.2, chest: 1.4, radius: 0.8,
+  attacks: [{ clip: 'g0a1', hit: 0.5, dmg: 10, speed: 1 }, { clip: 'g0a2', hit: 0.5, dmg: 10, speed: 1 }] };
+FIGHTERS.gamorreanB = { ...FIGHTERS.gamorrean, tex: 'c_gammorean02' };
+FIGHTERS.gamorreanC = { ...FIGHTERS.gamorrean, tex: 'c_gammorean03' };
+FIGHTERS.gamorreanD = { ...FIGHTERS.gamorrean, tex: 'c_gammorean04' };
+FIGHTERS.gamorreanBoss = { ...FIGHTERS.gamorrean, name: 'GAMORREAN SLAVER CHIEF', tex: 'c_gammorean04', scale: 1.15, hp: 380, boss: true, dmgMul: 0.9, cool: 0.7 };
+FIGHTERS.probeDroid = { name: 'Assault Probe Droid', body: 'c_drdprobe', anim: 'anim_drdprobe', hp: 110, walk: 2.0, dmgMul: 0.7, cool: 0.9,
+  chest: 1.3, ranged: { range: 15, shots: 2, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1 }, { clip: 'b0a2', hit: 0.5, speed: 1 }] } };
+
+// Manaan sea floor and Hrakert Rift: the firaxa sharks (man28_firixa*, Creature_Firixa: c_firixa rig +
+// anim_firixa, jaws only). The big one in the Rift is the mod's: the brood KOTOR's survivors talk
+// about (man28_sur3: "children coming to protect their mother")
+FIGHTERS.firaxa = { name: 'Firaxa Shark', body: 'c_firixa', anim: 'anim_firixa', hp: 110, walk: 3.0, dmgMul: 0.65, cool: 0.8,
+  reach: 2.5, chest: 1.3, radius: 1.1,
+  attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 9, speed: 1 }, { clip: 'g0a2', hit: 0.45, dmg: 9, speed: 1 }] };
+FIGHTERS.firaxaBull = { ...FIGHTERS.firaxa, name: 'Firaxa Bull', scale: 1.4, hp: 260, armor: true, dmgMul: 0.85, cool: 0.75, reach: 3.0, radius: 1.4 };
+
+// Kashyyyk, Chieftain's hall (kas_m23ad): Freyyr, back from exile with Bacca's blade, fights his son
+// beside you (KOTOR: kas23_chuunda_01 E124, the Freyyr path); Rwookrrorro's warriors who rise against
+// Czerka at the landing port afterwards (kas22_wookfht_01: "Death to all slavers!")
+FIGHTERS.freyyr = { ...FIGHTERS.wookie, name: 'Freyyr', ally: true,
+  walk: 2.3, allyDmg: 16, cool: 0.6 };
+FIGHTERS.wookieAlly = { ...FIGHTERS.wookie, name: 'Wookiee Warrior', ally: true,
+  walk: 2.4, allyDmg: 10, cool: 0.7 };
+
+// Korriban, Dreshdae (korr_m33aa): Xor, the slaver who hunts Juhani (kas_xor1: Unique_Xor, n_commm +
+// n_xorh, a blaster pistol), the Sith students who pick fights in the colony (k33b_siththug2: N_SithComF
+// + comm_b_f, k33b_siththug3: a Twi'lek head)
+FIGHTERS.xor = { name: 'XOR', body: 'n_commm', head: 'n_xorh', anim: 'anim_male', weapon: 'w_blstrpstl_001',
+  hp: 480, walk: 2.4, boss: true, armor: true, dmgMul: 0.9, cool: 0.5,
+  ranged: { range: 14, shots: 2, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.2 }, { clip: 'b5a2', hit: 0.45, speed: 1.2 }] } };
+FIGHTERS.sithStudentF2 = { ...FIGHTERS.sithStudentF, head: 'comm_b_f' };
+FIGHTERS.sithStudentT = { ...FIGHTERS.sithStudent, head: 'twilek_m' };
+// the Shyrack cave (korr_m34aa): shyracks (Creature_Shyrack_01 / 02 = the c_verkaal rig with the
+// c_shyrack01 / 02 skins, own clips: anim_verkaal), the dire tuk'ata (k34_enc_dire), Thalia May and
+// her two renegades (kor34_thaliamay: N_SithComF + comm_b_f, a red saber; kor34_sithrebel1 / 2:
+// Twi'lek Sith with blaster pistols) fighting beside you
+FIGHTERS.shyrack = { name: 'Shyrack', body: 'c_verkaal', tex: 'c_shyrack01', anim: 'anim_verkaal', hp: 60, walk: 3.0, dmgMul: 0.55, cool: 0.75,
+  reach: 1.8, chest: 0.8, radius: 0.6,
+  attacks: [{ clip: 'g0a1', hit: 0.45, dmg: 7, speed: 1.1 }, { clip: 'g0a2', hit: 0.45, dmg: 7, speed: 1.1 }] };
+FIGHTERS.shyrackAlpha = { ...FIGHTERS.shyrack, name: 'Shyrack Alpha', tex: 'c_shyrack02', scale: 1.3, hp: 170, armor: true, dmgMul: 0.75 };
+FIGHTERS.tukataDire = { ...FIGHTERS.tukata, name: "Dire Tuk'ata", scale: 1.15, hp: 140, armor: true, dmgMul: 0.75 };
+FIGHTERS.thaliaAlly = { name: 'Thalia May', body: 'n_sithcomf', tex: 'n_sithcomf01', head: 'comm_b_f', anim: 'anim_female',
+  weapon: 'w_lghtsbr_001', saber: 'red', ally: true, walk: 2.4, allyDmg: 11, cool: 0.6 };
+FIGHTERS.rebelAlly = { name: 'Renegade Sith', body: 'n_sithcomm', head: 'twilek_m', anim: 'anim_male', weapon: 'w_blstrpstl_001',
+  ally: true, walk: 2.4, allyDmg: 8, cool: 0.5,
+  ranged: { range: 13, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.2 }, { clip: 'b5a2', hit: 0.45, speed: 1.2 }] } };
+// the Valley tombs. Ajunta Pall's (korr_m37aa): the Mark I droids on the bridge (kor37_bridge1-4,
+// Droid_Mark_One: c_drdmkone + anim_drdmkone, a blaster and claws) and Shaardan, who waits at the
+// entrance for the sword (kor37_shaardan: Unique_Shaardan, n_sithcomm + n_shaardanh; the module's
+// Shaardan carries no weapon, the mod gives him a student's red saber)
+FIGHTERS.mkOne = { name: 'Mark I Droid', body: 'c_drdmkone', anim: 'anim_drdmkone', hp: 90, walk: 2.0, armor: true, dmgMul: 0.65, cool: 0.9,
+  reach: 1.9, chest: 0.9, radius: 0.7,
+  attacks: [{ clip: 'g0a1', hit: 0.5, dmg: 8, speed: 1 }, { clip: 'g0a2', hit: 0.5, dmg: 8, speed: 1 }],
+  ranged: { range: 13, shots: 1, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1 }, { clip: 'b0a2', hit: 0.5, speed: 1 }] } };
+FIGHTERS.shaardan = { ...FIGHTERS.sithStudent, name: 'SHAARDAN', tex: 'n_sithcomm01', head: 'n_shaardanh', hp: 420, boss: true, armor: true,
+  dmgMul: 0.9, cool: 0.5, walk: 2.6 };
+// Tulak Hord's (korr_m38aa area): Jorak Uln, the academy's old headmaster (kor38b_jorakuln: Unique_Jorak,
+// n_sithcomm + n_jorakh, a double-bladed saber), and Mekel, his last student (kor38b_mekel:
+// Unique_MekelH, n_sithcomm + n_mekelh, a red saber), who turns on him with you
+FIGHTERS.jorak = { name: 'JORAK ULN', body: 'n_sithcomm', head: 'n_jorakh', anim: 'anim_male', weapon: 'w_dblsbr_001', saber: 'red',
+  hp: 700, walk: 2.4, boss: true, armor: true, dmgMul: 0.95, cool: 0.5 };
+FIGHTERS.mekelAlly = { name: 'Mekel', body: 'n_sithcomm', tex: 'n_sithcomm01', head: 'n_mekelh', anim: 'anim_male',
+  weapon: 'w_lghtsbr_001', saber: 'red', ally: true, walk: 2.4, allyDmg: 10, cool: 0.6 };
+// Marka Ragnos's (korr_m38ab area): the war droids on the stairs (kor38a_wardroid / 4 / 5: Droid_War_03 /
+// 04 / 05, c_drdwar with the c_drdwar03-05 skins), the Mark II droids it built (kor38a_wardroid2 / 3:
+// c_drdmktwo + anim_drdmktwo, claws only) and the Mark VII prototype assassin droid itself
+FIGHTERS.warDroid3 = { ...FIGHTERS.warDroid, tex: 'c_drdwar03' };
+FIGHTERS.warDroid4 = { ...FIGHTERS.warDroid, tex: 'c_drdwar04', hp: 160 };
+FIGHTERS.warDroid5 = { ...FIGHTERS.warDroid, tex: 'c_drdwar05', hp: 180, armor: true };
+FIGHTERS.mkTwo = { name: 'Mark II Droid', body: 'c_drdmktwo', anim: 'anim_drdmktwo', hp: 120, walk: 2.2, armor: true, dmgMul: 0.7, cool: 0.85,
+  reach: 2.0, chest: 1.0, radius: 0.7,
+  attacks: [{ clip: 'g0a1', hit: 0.5, dmg: 9, speed: 1 }, { clip: 'g0a2', hit: 0.5, dmg: 9, speed: 1 }] };
+FIGHTERS.ragnosDroid = { ...FIGHTERS.assassinDroid, name: 'MARK VII ASSASSIN DROID', scale: 1.1, hp: 650, boss: true, armor: true,
+  dmgMul: 0.95, cool: 0.55, ranged: { ...FIGHTERS.assassinDroid.ranged, shots: 2 } };
+
+// Leviathan hangar: Malak meets Revan before the Ebon Hawk (lev40_darthmalak). KOTOR doesn't let
+// you beat him there; here "beaten" is the moment Bastila steps in (lev40_carth), so a lighter fight
+FIGHTERS.malakLev = { ...FIGHTERS.malak, hp: 600, respawn: false, dmgMul: 0.9 };
+
+FIGHTERS.rakataBlack = { ...FIGHTERS.rakata, name: 'Black Rakata', tex: 'n_rakata03' };
+FIGHTERS.theOne = { ...FIGHTERS.rakata, name: 'THE ONE', scale: 1.1, hp: 700, boss: true, armor: true, dmgMul: 1, cool: 0.5, walk: 2.5 };
+
+// who says a conversation node, by the speaker tag in the .dlg (an item's `who` overrides it)
+const SPEAKERS = {
+  unk41_blk1: 'Black Rakata', unk41_holo: 'Elder Sentry', unk43_theone: 'The One',
+  darthmalak400: 'Darth Malak', sta_bastila: 'Bastila Shan', sta45c_malak: 'Darth Malak',
+  man26_sithsolar: 'Sith Soldier', man26_repsolar: 'Republic Soldier', man28_sur3: 'Kono Nolan', man28_sur4: 'Sami',
+  kas22_czguard_01: 'Czerka Guard', kas22_czguard_02: 'Czerka Guard', kas23_freyyr_01: 'Freyyr',
+  k33_shastudent1: 'Hopeful', k33_shastudent2: 'Hopeful', k33_shastudent3: 'Hopeful',
+  kor33_lasfriend1: "Lashowe's Friend", kor33_lasfriend2: "Lashowe's Friend",
+  k33b_siththug2: 'Sith Student', k33b_siththug3: 'Sith Student',
+  kor33b_victim1: 'Hopeful', kor33b_murdered: 'Hopeful', kas_xor1: 'Xor',
+  kor38b_mekel: 'Mekel', kor38b_gastrig: 'Nerve Toxin', end_trask: 'Trask Ulgo', carth: 'Carth Onasi', trooper1: 'Sith Soldier', bith: 'Ixgil',
+  bountyhunt022: 'Bounty Hunter', bountyhunt023: 'Bounty Hunter', bulliedmer021: 'Indebted Man',
+  tar03_vulkcut0: 'Black Vulkar', tar03_bekcs0: 'Hidden Bek', republicso: 'Republic Soldier',
+  mission: 'Mission Vao', bastila: 'Bastila Shan', cand: 'Canderous Ordo', kandonark101: 'Kandon Ark', kandonark102: "Kandon's Bodyguard",
+  vulkarmech01: 'Vulkar Mechanic', raceannoun031: 'Race Announcer', brejik031: 'Brejik', bastilla03: 'Bastila Shan',
+  sithcommander: 'Sith Commander', sithtrooper1: 'Sith Soldier', saulkarath402: 'Saul Karath',
+  jolee: 'Jolee Bindo', sithmaster: 'Sith Master', sta45a_malak: 'Darth Malak', sta45b_malak: 'Darth Malak',
+  k_sta_darkjedi1: 'Dark Jedi',
+  man27_sithdip: 'Sith Diplomat', man27_shasa: 'Shasa', man27_seljed1: 'Selkath Apprentice', man27_seljed2: 'Selkath Apprentice',
+  man27_seljed3: 'Selkath Apprentice', man27_seljed4: 'Selkath Apprentice', man27_sithmas: 'Dark Jedi Master',
+  g_bandon: 'Darth Bandon', zaalbar: 'Zaalbar', kas25_mandcomm: 'Mandalorian Commander', kas25_wraid: 'Ritual Beast',
+  receptioni091: 'Receptionist', darkjediap091: 'Dark Jedi', calo081: 'Calo Nord', calo082: 'Calo Nord', hudrow081: 'Hudrow',
+  dan13_vandar: 'Vandar Tokare', dan13_dorak: 'Dorak', dan13_vrook: 'Vrook Lamar', dan13_zhar: 'Zhar Lestin',
+  dan14ab_mand01: 'Mandalorian Raider', dan14_victim: 'Settler', dan14_ahlan: 'Ahlan Matale', juhani: 'Juhani',
+  dan16_rahasia: 'Rahasia Sandral', dan16_nurik: 'Nurik Sandral', dan16_shen: 'Shen Matale',
+  hk47: 'HK-47', tat17_darkjedi01: 'Dark Jedi' };
+
 const T = 'Trask Ulgo', C = 'Carth Onasi', CC = 'Carth Onasi (comm)', M = 'Mission Vao', B = 'Bastila Shan',
   K = 'Canderous Ordo', DK = 'Davik Kang', CN = 'Calo Nord';
 
@@ -91,42 +249,60 @@ export const CAMPAIGNS = {
     outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_sithbs.mp3', par: 540,
     parts: [
       {
+        // end_m01aa as KOTOR plays it: Republic soldiers fighting boarders all over the ship, a
+        // Jedi killed by a Dark Jedi at the bridge corridor (the fight is with him), the bridge
+        // crew holding out, and Darth Bandon at the starboard airlock: Trask holds him off behind
+        // a blast door, nobody fights Bandon here
         map: 'm01aa', title: 'Endar Spire: Command Module', at: [17, 20.5], face: [1, 0], allies: ['trask'],
+        people: ['end_weld'],
         doors: {
           d0: [46.57, 50.81, 0], d1: [29.18, 67.02, -3.14], d2: [14.51, 101.27, 0], d3: [18.6, 115.24, -3.14],
           d4: [40.8, 20.71, 1.57], d5: [21.12, 20.71, 1.57], d6: [42.28, 109.23, 0], d7: [29.18, 135.62, 0],
           d8: [47.42, 120.13, -1.57], d9: [42.28, 99.06, -3.14], d10: [49.43, 120.13, -1.57], d11: [39.56, 135.62, -3.14],
           d12: [29.18, 106.03, 0], d13: [43.86, 66.96, 0], d14: [39.56, 125.38, -3.14],
         },
-        locked: ['d1', 'd2', 'd3', 'd9'],
+        // d6: shut until Trask's "something behind here" (end_cut01 opens it on Bandon)
+        locked: ['d1', 'd2', 'd3', 'd9', 'd6'],
         steps: [
           { type: 'interact', obj: 'Grab your gear from the footlocker', at: [10.8, 21.87], r: 2.2, label: 'FOOTLOCKER',
-            say: [[T, "You're awake. Good. The Sith are boarding the Endar Spire."],
-              [T, "Get your gear from the footlocker. Bastila is on the bridge, and we have to reach her."]],
+            say: [{ d: 'end_trask01', who: T, e: [55, 73] }],
             opens: ['d5'] },
           { type: 'clear', obj: 'Fight past the boarding party', trigger: [29, 21, 4.5],
-            say: [[T, 'Sith troopers! Take them down!']],
+            say: [{ d: 'end_room3', who: T, e: [4, 5] }],
             spawn: [['trooper', 37.1, 21.3], ['sithBlade', 39.0, 19.8]], opens: ['d4'] },
-          { type: 'clear', obj: 'Clear the starboard hall', trigger: [46, 23, 5],
-            spawn: [['trooper', 46.78, 33.27], ['trooper', 45.2, 40], ['sithBlade', 53.7, 38.0]], opens: ['d0'] },
+          { type: 'clear', obj: 'Clear the starboard hall', trigger: [46, 23, 5], join: [['repSoldier', 47.06, 21.08]],
+            spawn: [['trooper', 46.78, 33.27], ['trooper', 45.2, 40], ['sithBlade', 53.7, 38.0]], opens: ['d0'], leave: ['repSoldier'] },
           { type: 'clear', obj: 'Clear the storage bay', trigger: [46, 54, 4],
+            say: [{ d: 'end_trask01', who: CC, e: [32] }, { d: 'end_trask01', who: T, e: [33, 34] }],
             spawn: [['sithBlade', 43.96, 62.92], ['sithBlade', 47.56, 60.54], ['trooper', 48.4, 63.5]], opens: ['d13'] },
           { type: 'clear', obj: 'Fight through the crew deck', trigger: [38, 83, 4.5],
-            say: [[T, "They've got the crew deck pinned down. Push through!"]],
+            say: [{ d: 'end_trask01', who: T, e: [0] }],
+            join: [['repSoldier', 37.1, 79.84], ['repSoldier', 37.54, 81.46], ['repSoldier', 28.01, 71.64]],
             spawn: [['trooper', 27.4, 73.6], ['sithBlade', 29.3, 92], ['trooper', 16.6, 84.5], ['sithBlade', 15.4, 94], ['trooper', 30, 96]],
-            opens: ['d12'] },
-          { type: 'clear', obj: 'Break through to the bridge corridor', trigger: [29, 110, 3.5],
-            spawn: [['sithBlade', 29, 121.5], ['sithBlade', 30.55, 119.76], ['trooper', 18.33, 121.69], ['trooper', 17.52, 119.33]],
-            opens: ['d7'] },
-          { type: 'clear', obj: 'Retake the bridge', trigger: [29, 139, 3],
+            opens: ['d12'], leave: ['repSoldier'] },
+          { type: 'scene', obj: 'Reach the bridge corridor', trigger: [29, 110, 3.5],
+            actions: [['spawn', 'end_jedi01'], ['spawn', 'end_darkjedi01'], ['arm', 'end_jedi01', 'w_lghtsbr_001', 'blue'], ['arm', 'end_darkjedi01', 'w_lghtsbr_001', 'red'],
+              // KOTOR (end_cut04): the two cut each other down; Trask keeps you out of it
+              ['say', [{ d: 'end_cut04', who: T, e: [0] }]],
+              ['duel', 'end_darkjedi01', 'end_jedi01', 4.5], ['strike', 'end_jedi01', 'end_darkjedi01'], ['die', 'end_jedi01'], ['wait', 1.2],
+              ['say', [{ d: 'end_cut04', who: T, e: [4] }]]] },
+          { type: 'clear', obj: 'Clear the bridge corridor', trigger: [26, 120, 4],
+            spawn: [['sithBlade', 18.33, 121.69], ['trooper', 17.52, 119.33], ['trooper', 20.5, 123]], opens: ['d7'] },
+          { type: 'clear', obj: 'Reach the bridge', trigger: [29, 139, 3],
+            join: [['repSoldier', 33.14, 155.82], ['repSoldier', 35.77, 159.22]],
             spawn: [['trooper', 29.74, 145.5], ['trooper', 31.86, 143], ['sithBlade', 32.4, 156.54], ['trooper', 35.41, 160.49], ['sithBlade', 41.37, 144]],
-            then: [[T, "Bastila got off the bridge. The escape pods are past the starboard airlock. This way!"]],
-            opens: ['d11', 'd14'] },
+            then: [{ d: 'end_trask01', who: T, e: [1, 2] }],
+            opens: ['d11', 'd14'], leave: ['repSoldier'] },
           { type: 'reach', obj: 'Get to the starboard airlock', at: [43.3, 118.3], r: 3 },
-          { type: 'boss', obj: 'Defeat the Dark Jedi', boss: 'darkJediBoss', at: [42.22, 104.5], face: [0, 1],
-            say: [[T, 'A Dark Jedi! Stay together and we can take him.']],
-            then: [[T, "The blast doors are sealing! Go. I'll hold the corridor behind you."], [T, 'Find Carth Onasi. Good luck.']],
-            leave: ['trask'], opens: ['d8', 'd10'] }, // d6 stays open: he walks in through it
+          { type: 'scene', obj: 'Get to the starboard airlock',
+            // KOTOR (end_cut01): Bandon behind the door, Trask holds him off
+            actions: [['spawn', 'end_bandon'], ['arm', 'end_bandon', 'w_lghtsbr_001', 'red'],
+              ['say', [{ d: 'end_cut01', who: T, e: [1] }]],
+              ['door', 'd6', 'open'], ['wait', 0.8], ['walk', 'end_bandon', 42.22, 104.8, 1.1],
+              ['say', [{ d: 'end_cut01', who: T, e: [3] }]],
+              ['swap', 'trask', 'trask_actor'], ['walk', 'trask_actor', 42.22, 107.2, 4.5], ['seal', 'd6'],
+              ['remove', 'trask_actor'], ['remove', 'end_bandon'], ['popup', 'TRASK HOLDS THE CORRIDOR'], ['wait', 0.6]],
+            opens: ['d8', 'd10'] },
           { type: 'exit', obj: 'Through the airlock', at: [48.6, 120.13], r: 1.6 },
         ],
       },
@@ -136,73 +312,165 @@ export const CAMPAIGNS = {
         locked: ['e2', 'e3'],
         steps: [
           { type: 'clear', obj: 'Find the escape pods', trigger: [60, 110, 5],
-            say: [[CC, "This is Carth Onasi. I'm the last officer on board. Bastila's pod is already away."],
-              [CC, "I'm at the escape pods, starboard side. Hurry, this ship won't hold together much longer."]],
-            spawn: [['trooper', 65.34, 92.95], ['sithBlade', 60.3, 99.3], ['trooper', 72, 93]], opens: ['e4'] },
+            say: [{ d: 'end_carth001', who: CC, e: [6, 7] }],
+            spawn: [['trooper', 65.34, 92.95], ['sithBlade', 60.3, 99.3], ['trooper', 73.1, 94.8]], opens: ['e4'] },
           { type: 'clear', obj: 'Clear the maintenance bay', trigger: [77.5, 78.5, 3.5],
             spawn: [['trooper', 75.95, 74.15], ['trooper', 80.32, 73.01], ['sithBlade', 78, 69.5]], opens: ['e1'] },
           { type: 'clear', obj: 'Break the Sith squad', trigger: [80, 62.5, 3],
-            say: [[CC, 'Sith squad between you and me. Watch yourself.']],
+            say: [{ d: 'end_carth001', who: CC, e: [3] }],
             spawn: [['trooper', 83.06, 50.66], ['trooper', 77.86, 51.47], ['sithBlade', 83.49, 55.52], ['sithBlade', 78.47, 55.64], ['trooper', 80.63, 52.12]],
             opens: ['e0'] },
           { type: 'exit', obj: 'Reach the escape pod', at: [84.4, 42.8], r: 2, join: [['carth', 80.33, 44.73]],
-            then: [[C, 'There you are! Get in. Taris is the only world in range.'], [C, 'Hang on. This is going to be a rough landing.']] },
+            then: [{ d: 'end_carth001', who: C, e: [1, 0] }] },
         ],
       },
     ],
   },
-  tarisSith: {
-    name: 'Taris: Sith Base', blurb: 'Droid halls, the security control room, the Sith Governor',
-    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_sithbs.mp3', par: 600,
+  // Taris as KOTOR plays it, chained by the save: Upper City -> Lower City & Undercity -> Sewers ->
+  // Black Vulkar Base -> Swoop Platform -> Sith Base -> Davik's Estate. Fights only where KOTOR has
+  // them; the rest is the city going about its day (people: the modules' own NPCs). Lines are
+  // KOTOR's own conversation nodes (setup builds words + voices from your install).
+  tarisUpper: {
+    name: 'Taris: Upper City', blurb: 'Wake up in the hideout, the Sith raid next door, Davik\'s bounty hunters, the elevator down',
+    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_tarisup.mp3', par: 420,
     parts: [
       {
-        map: 'm09aa', title: 'Taris: Sith Base', at: [0.65, -19.5], face: [0, 1], allies: ['carth', 'mission'],
-        doors: {
-          b0: [0.67, -22.27, 0], b1: [-8.67, -9.97, 1.57], b2: [0.67, -3.61, -3.14], b3: [4.97, 15.87, -1.57], b4: [-3.62, 4.63, 1.57],
-          b5: [0.67, 28.63, 0], b6: [-10.72, 39.66, -2.71], b7: [-18.57, 32.01, 1.57], b8: [-42.33, 33.28, 2.46], b9: [-39.62, 18.03, 1.57],
-          b10: [-31.01, 11.28, -1.57], b11: [32.36, 11.28, 1.57], b12: [36.65, -13.88, 0], b13: [10.01, -9.97, 1.57], b14: [19.91, 32.0, 1.57],
-          b15: [36.66, -1.46, -3.14], b16: [-35.32, -1.46, -3.14], b17: [0.67, 42.78, -3.14],
-        },
-        locked: ['b0', 'b1', 'b3', 'b4', 'b6', 'b8', 'b10', 'b11', 'b13', 'b16', 'b17'],
+        // tar_m02af, the hideout: Carth (tar02_carth022) fills you in
+        map: 'm02af', title: 'Taris: The Hideout', at: [83.5, 141.5], face: [0.85, 0.5], allies: ['carth'],
         steps: [
-          { type: 'clear', obj: 'Secure the reception',
-            say: [[C, "We're in. The governor's quarters are up the elevator, but the whole base is locked down."],
-              [M, "Security control can lift the lockdown. It's on the west side, past the droid halls."]],
-            spawn: [['sithOfficer', 0.6, -6.5], ['trooper', -4.5, -10], ['trooper', 5.5, -10]], opens: ['b2'] },
-          { type: 'clear', obj: 'Fight through the droid corridor', trigger: [0.67, 0, 3],
-            say: [[M, 'War droids! Aim for the joints!']],
-            spawn: [['warDroid', 0.6, 20], ['trooper', 0.6, 25.5], ['sithBlade', 0.6, 13]], opens: ['b5'] },
-          { type: 'clear', obj: 'Clear the north hall', trigger: [0.67, 31.5, 3],
-            spawn: [['warDroid', -1.6, 35.44], ['warDroid', 3.66, 35.79], ['trooper', 12.55, 36.8], ['sithBlade', -10, 36]], opens: ['b7'] },
-          { type: 'clear', obj: 'Find the security control room', trigger: [-24, 30, 4],
-            spawn: [['warDroid', -33.92, 24.46], ['trooper', -31, 16], ['sithBlade', -31, 6]], opens: ['b9'] },
-          { type: 'clear', obj: 'Take the security control room', trigger: [-43, 18, 3.5],
-            spawn: [['sithOfficerF', -49.94, 20.15], ['sithOfficerF', -49.78, 15.99], ['sithOfficer', -55, 17.5], ['trooper', -57, 6],
-              ['trooper', -56.97, 30.38], ['warDroid', -45.76, 29.37]] },
-          { type: 'interact', obj: 'Lift the lockdown at the security console', at: [-50.25, 17.61], r: 2, label: 'SECURITY CONSOLE',
-            then: [[M, "Got it! Lockdown's off. The east trapdoor is open, and the elevator is past it."], [C, "That'll have tripped every alarm in the base. Move."]],
-            opens: ['b14'] },
-          { type: 'clear', obj: 'Break the alarm response', trigger: [0.67, 33, 6],
-            spawn: [['warDroid', 8, 38], ['trooper', -5, 38.5], ['sithBlade', 3, 40], ['sithOfficer', 12, 34]] },
-          { type: 'clear', obj: 'Push down the east wing', trigger: [28, 30, 4],
-            spawn: [['warDroid', 34, 27.51], ['trooper', 36, 18], ['sithBlade', 36, 8]], opens: ['b15'] },
-          { type: 'clear', obj: 'Take the elevator lobby', trigger: [36.66, -3.5, 2.5],
-            spawn: [['sithOfficer', 36.54, -8], ['trooper', 31.97, -10.2], ['trooper', 41.33, -10.2], ['sithBlade', 34, -6]], opens: ['b12'] },
-          { type: 'exit', obj: 'Take the elevator up', at: [36.6, -16.6], r: 1.5 },
+          { type: 'scene', obj: 'Talk to Carth',
+            actions: [['say', [{ d: 'tar02_carth022', who: C, e: [12, 13, 15, 17, 22, 40, 44] }]]] },
+          { type: 'exit', obj: 'Leave the apartment', at: [89.6, 135.4], r: 1.6 },
         ],
       },
       {
-        map: 'm09ab', title: "Taris: Governor's Quarters", at: [66.6, -9.5], face: [0, 1], allies: ['carth', 'mission'],
-        doors: { g0: [66.57, -1.9, 0], g1: [66.57, -11.68, 0] },
-        locked: ['g1'],
+        // tar_m02aa, the apartment block: a Sith officer (trooper1) and two war droids raid the
+        // aliens hiding next door (tar02_preraid), shoot Ixgil and turn on you; the Duros thanks
+        // you (tar02_postraid). A Sith soldier's armour is your disguise for the rest of the Upper
+        // City (user: the regular Sith trooper armour, helmet on)
+        map: 'm02aa', title: 'Taris: Upper City Apartments', at: [92.2, 132.4], face: [-0.3, -1], allies: ['carth'], people: true,
         steps: [
-          { type: 'reach', obj: 'Confront the governor', at: [66.6, -4], r: 2, opens: ['g0'] },
-          { type: 'boss', obj: 'Defeat the Sith Governor', boss: 'governor', at: [66.59, 6.5], face: [0, -1],
-            spawn: [['sithAppren', 63, 4], ['sithAppren', 70, 4]],
-            say: [['Sith Governor', 'Republic strays, in my own quarters. Apprentices, cut them down.']],
-            then: [[C, "That's the governor finished. His datapad should have the launch codes."]] },
-          { type: 'interact', obj: 'Take the launch codes', at: [66.59, 8], r: 2, label: 'DATAPAD', exit: true,
-            then: [[C, 'Launch codes. With these, we get through the blockade.'], [M, "Let's get out of here before the whole city comes looking for us."]] },
+          { type: 'scene', obj: 'Leave the apartment block', trigger: [90.5, 128.5, 5],
+            actions: [['face', 'g_sithtroop002', 'n_bith001'], ['say', [{ d: 'tar02_preraid', e: [0, 1] }]], ['shoot', 'g_sithtroop002', 'n_bith001'],
+              ['wait', 0.6], ['say', [{ d: 'tar02_preraid', e: [3] }]], ['face', 'g_sithtroop002', 'player'], ['say', [{ d: 'tar02_preraid', e: [5, 6] }]]] },
+          { type: 'clear', obj: 'Fight the Sith raiders',
+            from: [['sithPatrolOfc', 'g_sithtroop002'], ['warDroid', 'g_wardroid002'], ['warDroid', 'g_wardroid003']],
+            then: [{ d: 'tar02_postraid', who: 'Duros', e: [1, 4] }] },
+          { type: 'interact', obj: 'Take the Sith armour', at: [89, 124.2], r: 2, label: 'SITH ARMOUR' },
+          { type: 'exit', obj: 'Head out into the Upper City', at: [112.5, 83.6], r: 2 },
+        ],
+      },
+      {
+        // tar_m02ac, Upper City South: Davik's bounty hunters dragging off a man who missed a
+        // payment (tar02_bountyh022). In a Sith uniform they still won't back down (node 12)
+        map: 'm02ac', title: 'Taris: Upper City South', at: [90, 126.5], face: [0, -1], allies: ['carth'], people: true, outfit: 'n_sithsoldier',
+        steps: [
+          { type: 'scene', obj: 'Cross to the north side', trigger: [186, 104, 9],
+            actions: [['say', [{ d: 'tar02_bountyh022', e: [0, 1, 2, 3, 4, 5, 6, 7, 12, 13] }]]] },
+          { type: 'clear', obj: 'Stop the bounty hunters', from: [['bountyHunter', 'tar02_bountyh022'], ['walrus', 'tar02_bountyh023']],
+            then: [{ d: 'tar02_bullmerc21', who: 'Indebted Man', e: [1, 10] }] },
+          { type: 'exit', obj: 'Go to the Upper City North', at: [187.5, 116], r: 2 },
+        ],
+      },
+      {
+        // tar_m02ab, Upper City North: the uniform gets you past the elevator guard (tar02_sithguard)
+        map: 'm02ab', title: 'Taris: Upper City North', at: [221.25, 64], face: [0, 1], allies: ['carth'], people: true, outfit: 'n_sithsoldier',
+        steps: [
+          { type: 'reach', obj: 'Find the elevator to the Lower City', at: [118, 128], r: 3 },
+          { type: 'scene', obj: 'Find the elevator to the Lower City',
+            actions: [['face', 'tar02_sithguard', 'player'], ['say', [{ d: 'tar02_sithguard', who: 'Sith Guard', e: [10] }]]] },
+          { type: 'exit', obj: 'Take the elevator down', at: [128.8, 131.25], r: 1.6 },
+        ],
+      },
+    ],
+  },
+  tarisLower: {
+    name: 'Taris: Lower City & Undercity', blurb: 'The swoop gang war, Canderous\' salvage crew, the crashed pod, the Sith search party',
+    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_gang.mp3', par: 600,
+    parts: [
+      {
+        // tar_m03aa: Black Vulkars gunning down Hidden Beks by the elevator (tar03_cutdlg), then
+        // Vulkars on the way to the Undercity elevator (tar03_vulkar031)
+        map: 'm03aa', title: 'Taris: Lower City', at: [402.6, 138.5], face: [0, 1], allies: ['carth'], people: true, skip: ['tar03_davagent'],
+        steps: [
+          { type: 'scene', obj: 'Find the way to the Undercity', trigger: [397, 150, 9],
+            actions: [['say', [{ d: 'tar03_cutdlg', e: [1, 2] }]], ['shoot', 'tar03_vulkar031', 'tar03_hidden031'], ['wait', 0.3],
+              ['shoot', 'tar03_vulkar032', 'tar03_hidden032'], ['wait', 0.3], ['shoot', 'tar03_vulkar035', 'tar03_hidden033'], ['wait', 0.5],
+              ['face', 'tar03_vulkar031', 'player'], ['say', [{ d: 'tar03_cutdlg', e: [6] }]]] },
+          { type: 'clear', obj: 'Fight off the Black Vulkars',
+            from: [['vulkar', 'tar03_vulkar031'], ['vulkarGun', 'tar03_vulkar032'], ['vulkar', 'tar03_vulkar035']] },
+          { type: 'clear', obj: 'Head for the Undercity elevator', trigger: [314, 218, 9],
+            say: [{ d: 'tar03_vulkar031', who: 'Black Vulkar', e: [0] }],
+            from: [['vulkar', 'tar03_blackv034'], ['vulkarGun', 'tar03_blackv035']], spawn: [['vulkar', 300, 222]] },
+          { type: 'exit', obj: 'Take the elevator to the Undercity', at: [192.5, 221.2], r: 2 },
+        ],
+      },
+      {
+        // tar_m04aa, the Undercity: rakghouls on Canderous' salvage crew (tar04_cand043), out the
+        // main gate to a crashed Republic pod and its last survivor (tar04_republicso), a Sith
+        // search party (tar04_sithpatrol), a rakghoul nest, and Mission at the sewer gate (tar04_mission)
+        map: 'm04aa', title: 'Taris: The Undercity', at: [183.5, 166.4], face: [1, 0], allies: ['carth'], people: true,
+        steps: [
+          { type: 'clear', obj: 'Help the salvage team', trigger: [172, 222, 13],
+            spawn: [['rakghoulA', 173.68, 202.61], ['rakghoul', 174.47, 211.96], ['rakghoul', 181.04, 206.77], ['rakghoul', 153.56, 207.32],
+              ['rakghoulA', 146.03, 201.44], ['rakghoul', 146.57, 209.26]],
+            help: ['canderous043', 'daviktroop041', 'daviktroop042', 'daviktroop043'],
+            then: [{ d: 'tar04_cand043', who: K, e: [0, 1, 2, 4] }] },
+          { type: 'reach', obj: 'Go out through the main gate', at: [253, 201], r: 3 },
+          { type: 'scene', obj: 'Find the crashed escape pod', trigger: [316, 238, 8],
+            actions: [['face', 'tar04_republicso', 'player'], ['say', [{ d: 'tar04_republicso', who: 'Republic Soldier', e: [0, 4, 5, 6, 7] }]],
+              ['die', 'tar04_republicso']] },
+          { type: 'clear', obj: 'Fight off the rakghouls',
+            spawn: [['rakghoulA', 327.1, 247.3], ['rakghoul', 318.9, 249.6], ['rakghoul', 318.7, 231.5], ['rakghoul', 316.4, 248.5]] }, // on the walkmesh
+          { type: 'clear', obj: 'Deal with the Sith search party', trigger: [311.2, 176.7, 11],
+            say: [{ d: 'tar04_sithpatrol', who: 'Sith Patrol Leader', e: [0, 2, 3] }],
+            from: [['trooperLead', 'tar04_sithpatlea'], ['trooper', 'g_sithtroop002'], ['trooper', 'g_sithtroop002']],
+            spawn: [['sithBlade', 306, 170], ['trooper', 315.7, 183.8]] },
+          { type: 'clear', obj: 'Clear the rakghoul nest', trigger: [276, 122, 11],
+            spawn: [['rakghoulA', 268.14, 114.48], ['rakghoul', 267, 133.92], ['rakghoul', 270.86, 126.39], ['rakghoul', 280.5, 124.67], ['rakghoul', 279.7, 112.2],
+              ['rakghoul', 317.77, 139.78], ['rakghoul', 323.09, 138.49]] },
+          { type: 'scene', obj: 'Reach the sewer gate', join: [['mission', 286, 119]],
+            actions: [['say', [{ d: 'tar04_mission', who: M, e: [11, 14, 15, 16, 6] }]]] },
+          { type: 'exit', obj: 'Into the sewers', at: [288.8, 116.7], r: 1.8 },
+        ],
+      },
+    ],
+  },
+  tarisSewers: {
+    name: 'Taris: The Sewers', blurb: 'Gamorrean slavers, rakghoul dens, Zaalbar, the sewer rancor, the way into the Vulkar base',
+    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_gang.mp3', par: 540,
+    parts: [
+      {
+        // tar_m05aa, the lower sewers: Gamorrean raiders, the rakghoul den, the slavers' camp, Zaalbar's cell
+        // pass: the force field door (KOTOR links it to tar_m05ab) is the way on into the sewers
+        pass: ['tar05_forcefield'],
+        map: 'm05aa', title: 'Taris: Lower Sewers', at: [295, 128.5], face: [-1, 0], allies: ['carth', 'mission'], people: ['c_drdmktwo002'],
+        steps: [
+          { type: 'clear', obj: 'Fight into the sewers', trigger: [258, 116, 11],
+            spawn: [['gamorreanD', 260.99, 123.97], ['gamorrean', 266.92, 118.64], ['gamorreanD', 243.19, 118.99], ['gamorrean', 248.41, 124.33]] },
+          { type: 'clear', obj: 'Push through the rakghoul den', trigger: [205, 166, 10],
+            spawn: [['rakghoulA', 200.51, 171.74], ['rakghoul', 202.59, 166.97], ['rakghoul', 202.34, 177.1], ['rakghoul', 201.85, 174.02], ['rakghoul', 199.85, 168.84]] },
+          { type: 'clear', obj: "Break the slavers' camp", trigger: [233, 180, 9],
+            spawn: [['gamorreanBoss', 245.34, 191.29], ['gamorrean', 237.86, 192.55], ['gamorreanB', 237.75, 182.18], ['gamorreanB', 245.29, 180.71], ['gamorreanB', 230.44, 172.11]] },
+          { type: 'interact', obj: 'Free Zaalbar', at: [228, 192.5], r: 2, label: 'CELL' },
+          { type: 'exit', obj: 'Head for the upper sewers', at: [281.76, 130.82], r: 2, join: [['zaalbar', 226, 191]] },
+        ],
+      },
+      {
+        // tar_m05ab, the upper sewers: rakghouls, Gamorreans, an assault probe droid, the rancor
+        // (tar05_stampy), two Vulkar sentries at the base elevator
+        map: 'm05ab', title: 'Taris: Upper Sewers', at: [71, 370], face: [1, 0], allies: ['carth', 'mission', 'zaalbar'],
+        steps: [
+          { type: 'clear', obj: 'Clear the sewer junction', trigger: [95, 370, 10],
+            spawn: [['rakghoul', 87.35, 362.19], ['rakghoul', 88.93, 363.32], ['rakghoul', 100.8, 378.11], ['gamorreanD', 89.82, 360.72], ['gamorreanD', 102.83, 376.33]] },
+          { type: 'clear', obj: 'Fight down the long tunnel', trigger: [145, 390, 10],
+            spawn: [['gamorreanC', 125.12, 390.67], ['gamorreanC', 164.8, 390.97], ['probeDroid', 187.5, 383.34]] },
+          { type: 'clear', obj: 'Beat the Gamorrean raiders', trigger: [206, 396, 9],
+            spawn: [['gamorreanB', 219.57, 414.7], ['gamorrean', 216.93, 413.52], ['gamorreanD', 216.29, 410.87]] },
+          { type: 'boss', obj: 'Defeat the rancor', boss: 'rancor', at: [247.18, 310.71], face: [-1, 0], trigger: [222, 320, 10] },
+          { type: 'clear', obj: 'Take out the Vulkar sentries', trigger: [272, 310.6, 7],
+            spawn: [['vulkar', 285.53, 312.01], ['vulkarGun', 285.72, 309.44]] },
+          { type: 'exit', obj: 'Into the Black Vulkar base', at: [287.5, 310.6], r: 1.8 },
         ],
       },
     ],
@@ -212,143 +480,192 @@ export const CAMPAIGNS = {
     outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_gang.mp3', par: 780,
     parts: [
       {
-        map: 'm10aa', title: 'Black Vulkar Base: Main Level', at: [153.2, 64], face: [0, 1], allies: ['carth', 'mission'],
+        // tar_m10aa as KOTOR has it: Vulkar patrols and guard droids, the cantina (waitress, bar
+        // droid: neutral) with its bouncer droids, the pool hall gang, and a Vulkar from the old days
+        // cowering at the back (tar10_vulkcoward2, tar10_vulksur2) who tells how to reach the garage
+        map: 'm10aa', title: 'Black Vulkar Base: Main Level', at: [153.2, 64], face: [0, 1], allies: ['carth', 'mission'], people: true,
         doors: VK_MAIN,
-        locked: ['v0', 'v23', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13', 'v14', 'v15', 'v16', 'v17', 'v18', 'v20', 'v21', 'v22'],
+        locked: ['v10', 'v12', 'v15', 'v20'], // v10 / v12 / v15: the Garage Lift part's gates (opened there)
         steps: [
           { type: 'clear', obj: 'Fight into the main hall', trigger: [153.2, 74, 3],
-            say: [[C, "The Black Vulkar base. Kandon Ark keeps the prototype swoop accelerator in his garage."],
-              [M, "The garage lift is sealed tight. We need a passcard, and they keep those on the lower level."]],
-            spawn: [['vulkarGun', 154, 82], ['vulkar', 146, 86], ['vulkar', 161, 86], ['vulkarGun', 140.5, 97.7]] },
-          { type: 'clear', obj: 'Raid the pool hall for the lift code', trigger: [124, 98, 4],
-            say: [[M, "The lieutenants in the pool hall carry the code for the central lift."]],
-            spawn: [['twilekGunner', 101.56, 103.13], ['twilekGunner', 111.36, 90.51], ['vulkar', 106.6, 105.2], ['vulkar', 109.2, 88.3], ['vulkarGun', 103.7, 101.4]],
-            then: [[M, "Got the lift code! The central lift goes down to the lower level."]] },
+            spawn: [['vulkarGun', 154.2, 78.4], ['vulkarGun', 140.5, 97.7]] },
+          // he has locked himself in behind the security door (ptar_security, locked in KOTOR too)
+          { type: 'interact', obj: 'Slice the security door at the back', at: [130.74, 92.82], r: 2.6, label: 'SECURITY DOOR', opens: ['v20'] },
+          { type: 'scene', obj: 'Find the Vulkar hiding at the back', trigger: [130, 84, 4],
+            actions: [['spawn', 'tar10_vulkcoward2'], ['face', 'tar10_vulkcoward2', 'player'],
+              ['say', [{ d: 'tar10_vulksur2', who: 'Cowering Vulkar', e: [0, 1, 2, 3, 8, 9, 11] }]]] },
+          { type: 'clear', obj: 'Raid the pool hall', trigger: [118, 97, 5],
+            spawn: [['twilekGunner', 101.56, 103.13], ['twilekGunner', 111.36, 90.51], ['vulkar', 106.6, 105.2], ['vulkar', 109.2, 88.3], ['vulkarGun', 103.7, 101.4],
+              ['vulkar', 106.6, 92.5], ['vulkarGun', 103.6, 105]] },
           { type: 'clear', obj: 'Take the central lift', trigger: [153, 100, 5],
-            spawn: [['assassinDroid', 151.1, 96], ['assassinDroid', 155.87, 96], ['vulkarGun', 165, 105]], opens: ['v19'] },
+            spawn: [['assassinDroid', 151.1, 94], ['assassinDroid', 155.9, 94.1]], opens: ['v19'] },
           { type: 'exit', obj: 'Ride down to the lower level', at: [153.2, 89.5], r: 1.5 },
         ],
       },
       {
-        map: 'm10ab', title: 'Black Vulkar Base: Lower Level', at: [91.8, 102.5], face: [0, 1], allies: ['carth', 'mission'],
+        // tar_m10ab: the mechanics' side (north) and the spice labs; mechanics and lab techs are no
+        // fighters. The mechanics keep their authorization cards in the locker room (tar10_vulkmech01)
+        // start just outside the lift: its door (tar10_elevator) links to tar_m10aa, so it stays shut
+        // and the player started inside it, trapped (user: the first door never opened)
+        map: 'm10ab', title: 'Black Vulkar Base: Lower Level', at: [91.8, 107], face: [0, 1], allies: ['carth', 'mission'], people: true,
         doors: {
           w0: [46.47, 77.89, 1.57], w1: [67.22, 80.88, 0], w2: [78.47, 80.88, 0], w3: [89.72, 80.88, 0], w4: [100.97, 80.88, 0], w5: [112.22, 80.88, 0],
           w6: [125.35, 94.01, -1.57], w7: [125.55, 115.01, 0], w8: [114.3, 115.01, 0], w9: [103.05, 115.01, 0], w10: [91.79, 115.01, 0],
           w11: [64.39, 121.01, 0], w13: [56.16, 126.06, 1.57], w14: [114.29, 104.89, 0],
         },
-        locked: ['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w7', 'w8', 'w9', 'w10', 'w11', 'w13'],
+        locked: ['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w8', 'w9', 'w10', 'w11'],
         steps: [
-          { type: 'clear', obj: 'Fight through the lower corridor', trigger: [100, 111, 4],
-            say: [[M, "Lower level. The guard barracks at the east end should have a garage passcard."]],
-            spawn: [['vulkar', 110, 112], ['vulkar', 118, 111], ['vulkarGun', 80, 111]], opens: ['w14'] },
+          { type: 'scene', obj: 'Ask the mechanic about the garage', trigger: [100, 116, 4],
+            actions: [['face', 'vulkarmech01', 'player'], ['say', [{ d: 'tar10_vulkmech01', e: [1, 7, 8, 9, 13] }]]], opens: ['w14'] },
           { type: 'clear', obj: 'Clear the guard post', trigger: [116, 99, 4],
             spawn: [['vulkarGun', 120, 95], ['vulkar', 112, 92], ['assassinDroid', 118.8, 100.41]], opens: ['w6'] },
           { type: 'clear', obj: 'Storm the barracks', trigger: [129, 94, 3],
             spawn: [['vulkarGun', 132.45, 97.39], ['vulkarGun', 143.31, 97.39], ['vulkarGun', 138.29, 90.29],
               ['vulkar', 137.94, 97.41], ['vulkar', 132.61, 90.49], ['vulkar', 143.35, 90.41]] },
-          { type: 'interact', obj: 'Search the guard lockers for a passcard', at: [141, 94], r: 2, label: 'GUARD LOCKER',
-            then: [[M, "Garage passcard! Now back up the lift."], [C, "Quickly. Somebody will have heard that."]] },
-          { type: 'clear', obj: 'Beat the reinforcements back to the lift', trigger: [104, 111, 5],
-            spawn: [['vulkar', 80, 111], ['vulkarGun', 85, 112], ['vulkar', 76, 110], ['twilekGunner', 118, 111]] },
-          { type: 'exit', obj: 'Ride the lift back up', at: [91.8, 102.5], r: 1.5 },
+          { type: 'interact', obj: 'Search the lockers for an authorization card', at: [141, 94], r: 2, label: 'LOCKER' },
+          { type: 'clear', obj: 'Get past the guards at the corridor', trigger: [126, 116, 5],
+            spawn: [['vulkarGun', 126.1, 118], ['vulkar', 126.1, 120.8]] },
+          { type: 'exit', obj: 'Ride the lift back up', at: [91.8, 106.4], r: 1.5 }, // at the shut lift door
         ],
       },
       {
         map: 'm10aa', title: 'Black Vulkar Base: The Garage Lift', at: [153.2, 89.5], face: [0, 1], allies: ['carth', 'mission'],
         doors: VK_MAIN,
-        locked: ['v0', 'v23', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v11', 'v13', 'v14', 'v16', 'v17', 'v18', 'v20', 'v21', 'v22'],
+        locked: ['v20'],
         steps: [
-          { type: 'clear', obj: 'Break the ambush in the main hall', trigger: [153, 97, 4],
-            say: [[C, "Turrets and guards on the garage lift. We go around through the north wing."]],
-            spawn: [['vulkar', 145, 100], ['vulkarGun', 160, 104], ['vulkarGun', 170, 84], ['vulkar', 185, 84]], opens: ['v10'] },
+          // the cantina's bouncer droids and cook turn on you, the patrol droids in the north wing,
+          // then the authorization card switches off the garage lift's laser turrets
+          { type: 'clear', obj: 'Fight through the cantina', trigger: [176, 98, 5],
+            spawn: [['assassinDroid', 181.9, 93.8], ['assassinDroid', 176.5, 100], ['vulkarGun', 176.2, 108], ['assassinDroid', 181.9, 113.6]], opens: ['v10'] },
           { type: 'clear', obj: 'Push through the north wing', trigger: [197, 117, 3],
-            spawn: [['assassinDroid', 196.58, 120.5], ['vulkarGun', 180, 119], ['vulkar', 170, 118], ['vulkar', 160, 120]], opens: ['v12'] },
-          { type: 'clear', obj: 'Take out the garage lift guard', trigger: [151, 135, 3],
-            spawn: [['twilekGunner', 135, 131.6], ['twilekGunner', 135, 137.55], ['assassinDroid', 135, 134.6]], opens: ['v15'] },
+            spawn: [['assassinDroid', 197.1, 113.6], ['assassinDroid', 196.6, 120.1]], opens: ['v12'] },
+          { type: 'interact', obj: 'Use the authorization card on the lift turrets', at: [151, 135], r: 2, label: 'SECURITY PANEL',
+            then: [{ d: 'tar10_vulkelev', who: 'Security System', e: [0, 3] }], opens: ['v15'] },
           { type: 'exit', obj: 'Take the garage lift', at: [137.83, 142], r: 1.3 },
         ],
       },
       {
-        map: 'm10ac', title: "Black Vulkar Base: Kandon's Garage", at: [65.4, 99.5], face: [0, -1], allies: ['carth', 'mission'],
+        // tar_m10ac: the garage gang and patrol droids, junk droids (neutral), and Kandon Ark with his
+        // bodyguard and two guards at the accelerator; he talks (tar10_kandon01) before the fight
+        // start outside the lift (its door links to tar_m10aa and stays shut; user: trapped inside it)
+        map: 'm10ac', title: "Black Vulkar Base: Kandon's Garage", at: [65.4, 93.6], face: [0, -1], allies: ['carth', 'mission'], people: true,
         doors: {
           x0: [58.45, 46.15, 0], x1: [69.7, 46.15, 0], x2: [92.57, 46.15, 0], x3: [99.16, 96.4, 0], x4: [41.39, 94.6, -1.57], x5: [50.31, 99.54, 0],
           x6: [41.39, 105.85, -1.57], x7: [105.14, 81.4, -1.57], x8: [117.89, 81.4, -1.57], x9: [106.07, 46.15, 0], x11: [101.5, 50.16, -1.57],
         },
-        locked: ['x0', 'x1', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8', 'x9'],
+        locked: ['x9'],
         steps: [
-          { type: 'clear', obj: 'Clear the garage floor',
-            say: [[C, "Kandon's garage. The accelerator will be wherever he is."]],
-            spawn: [['warDroid', 72, 90], ['vulkar', 80, 85], ['vulkarGun', 90, 88], ['vulkar', 75, 78]] },
-          { type: 'clear', obj: 'Fight down to the lower garage', trigger: [78, 60, 4],
-            spawn: [['vulkarGun', 60, 43], ['vulkar', 70, 43], ['vulkar', 90, 43], ['vulkarGun', 100, 43]], opens: ['x2'] },
-          { type: 'clear', obj: "Break Kandon's guard", trigger: [96, 48, 3],
-            spawn: [['vulkarGun', 98.71, 51], ['vulkarGun', 94.2, 51.5], ['vulkar', 98.52, 48.25], ['vulkar', 93.57, 48.38]], opens: ['x11'] },
-          { type: 'boss', obj: 'Defeat Kandon Ark', boss: 'kandon', at: [107.66, 54.52], face: [-1, 0],
-            spawn: [['twilekGuard', 105.86, 58], ['vulkarGun', 108.09, 61.67], ['vulkarGun', 103.31, 61.76]],
-            say: [['Kandon Ark', "Brejik's errand boys? Doesn't matter. Nobody walks out of my garage."]] },
-          { type: 'interact', obj: 'Take the prototype accelerator', at: [107.66, 56], r: 2, label: 'ACCELERATOR', exit: true,
-            then: [[M, "The prototype accelerator! With this, the Hidden Beks can win the swoop race."], [C, "And winning the race is how we get Bastila back. Let's go."]] },
+          { type: 'clear', obj: 'Clear the garage floor', trigger: [75, 88, 8],
+            spawn: [['vulkar', 43.3, 88.3], ['vulkarGun', 48, 88.3], ['mkFour', 102, 86.6], ['warDroid', 111.4, 93]] },
+          { type: 'clear', obj: 'Fight down to the lower garage', trigger: [65, 55, 6],
+            spawn: [['vulkarGun', 71.6, 49.9], ['vulkarGun', 57.6, 50.7], ['vulkar', 61.6, 50.6]], opens: ['x2'] },
+          { type: 'clear', obj: "Break the accelerator's guard", trigger: [92, 50, 4],
+            spawn: [['vulkarGun', 98.7, 51], ['vulkar', 98.5, 48.3], ['vulkarGun', 94.2, 51.5], ['vulkar', 93.6, 48.4]], opens: ['x11'] },
+          { type: 'boss', obj: 'Defeat Kandon Ark', boss: 'kandon', fromNpc: 'kandonark101', at: [107.66, 54.52], face: [-1, 0], trigger: [103, 54, 5],
+            from: [['twilekGuard', 'kandonark102'], ['vulkarGun', 'kandonguard02'], ['vulkarGun', 'kandonguard02']],
+            say: [{ d: 'tar10_kandon01', e: [0] }, { d: 'tar10_kandon01', e: [30] }, { d: 'tar10_kandon01', e: [1, 2, 3, 10, 11, 12] }] },
+          { type: 'interact', obj: 'Take the prototype accelerator', at: [107.66, 56], r: 2, label: 'ACCELERATOR', exit: true },
         ],
       },
     ],
   },
-  // planned (shown in the menu, not playable yet)
   swoop: {
-    name: 'Taris: Swoop Platform', blurb: 'Bring the accelerator to the Beks, win Bastila, then Brejik',
+    name: 'Taris: Swoop Platform', blurb: 'Bring the accelerator to the Beks, win the race, then Brejik',
     outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_gang.mp3', par: 480,
     parts: [
       {
-        // tar_m03aa: out of the Black Vulkar base door, the crossroads, the Hidden Bek base on the
-        // curve, then west along the top street to the swoop platform door
-        map: 'm03aa', title: 'Taris Lower City', at: [452, 150], face: [-1, 0], allies: ['carth', 'mission'],
+        // tar_m03aa: out of the Black Vulkar base door (its two guards, tar03_vulkguard: "This is Black
+        // Vulkar turf!"), east to the Hidden Bek base, then west to the swoop track. The Lower City
+        // has no other fights (KOTOR: the gangs only shoot it out in the cutscene)
+        map: 'm03aa', title: 'Taris Lower City', at: [452, 150], face: [-1, 0], allies: ['carth', 'mission'], people: true,
         doors: {
           L0: [189.25, 221.2, 1.57], L1: [402.58, 134.82, -3.14], L2: [464.05, 150.07, -1.57], L3: [199.7, 221.2, 1.57],
           L4: [359.02, 197.55, -1.48], L5: [402.58, 164.97, 0], L6: [307.12, 208.67, -3.14], L7: [350.68, 173.57, 1.66],
           L8: [346.7, 173.19, 1.66], L9: [307.12, 203.74, 0], L10: [402.58, 172.45, 0], L11: [471.46, 150.07, -1.57], L12: [364.32, 198.0, -1.48],
         },
-        locked: ['L0', 'L1', 'L2', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12'],
+        locked: ['L2', 'L7'],
         steps: [
-          { type: 'clear', obj: 'Break the Vulkar ambush',
-            say: [[M, "We've got the accelerator! Now we just have to get it to Gadon in one piece."],
-              [C, "The Vulkars know exactly what we took. Here they come."]],
-            spawn: [['vulkarGun', 440, 153], ['vulkar', 436, 147], ['vulkar', 444, 146], ['twilekGunner', 430, 151]] },
-          { type: 'clear', obj: 'Clear the crossroads', trigger: [405, 150, 5],
-            say: [[M, "The Vulkars are hitting the Beks at the crossroads!"]],
-            spawn: [['vulkar', 390.69, 150], ['vulkarGun', 390.36, 152.29], ['vulkar', 388, 148], ['vulkarGun', 395, 155]] },
-          { type: 'clear', obj: 'Fight up the street to the Hidden Bek base', trigger: [360, 160, 5],
-            spawn: [['vulkar', 355, 165], ['vulkarGun', 348, 180], ['vulkar', 352, 188]] },
-          { type: 'interact', obj: "Hand the accelerator to Gadon's mechanics", at: [353.5, 197.6], r: 2, label: 'HIDDEN BEK BASE',
-            then: [[M, "Done! Gadon says the bike's ready. The race is at the swoop platform, west end of the Lower City."],
-              [C, "And Brejik's offering Bastila as the prize. Let's not keep him waiting."]] },
-          { type: 'clear', obj: 'Push through the upper street', trigger: [330, 218, 5],
-            spawn: [['vulkar', 308.3, 218.71], ['vulkar', 305.38, 218.82], ['vulkarGun', 312, 222], ['vulkarGun', 300, 216]] },
-          { type: 'clear', obj: 'Get past the Sith patrol', trigger: [235, 220, 6],
-            say: [[C, "Sith patrol by the platform. They don't need a reason."]],
-            spawn: [['trooper', 220, 222], ['trooper', 215, 218], ['sithOfficer', 210, 221]], opens: ['L3'] },
-          { type: 'exit', obj: 'Enter the swoop platform', at: [203, 221], r: 1.5 },
+          { type: 'clear', obj: 'Deal with the Vulkars at the base door',
+            say: [{ d: 'tar03_vulkar031', who: 'Black Vulkar', e: [0] }],
+            from: [['vulkar', 'tar03_vulkguard'], ['vulkarGun', 'tar03_vulkguard']] },
+          { type: 'interact', obj: 'Bring the accelerator to the Hidden Bek base', at: [357.5, 198.3], r: 2.5, label: 'HIDDEN BEK BASE',
+            then: [{ d: 'tar03_hidbek031', who: 'Hidden Bek', e: [2] }] },
+          { type: 'exit', obj: 'Head to the swoop track', at: [203, 221], r: 1.5 },
         ],
       },
       {
-        // tar_m03af: the race is won; Brejik won't hand over the prize, Bastila breaks out of the cage
-        map: 'm03af', title: 'Taris Swoop Platform', at: [203, 221.2], face: [1, 0], allies: ['carth', 'mission'],
+        // tar_m03af: the race is won. The announcer hands over to Brejik, who won't give up the prize;
+        // Bastila breaks her neural disruptor and the Vulkars attack (tar03_brejik031). You are on
+        // your own at the track in KOTOR (no party), Bastila fights beside you, then talks (tar03_bastila)
+        map: 'm03af', title: 'Taris Swoop Platform', at: [203, 221.2], face: [1, 0], allies: [], people: true, skip: ['tar03_bastila'],
         doors: { S0: [254.05, 221.2, 1.57], S1: [199.7, 221.2, 1.57] },
         locked: ['S0', 'S1'],
         steps: [
-          { type: 'reach', obj: 'Claim the prize at the swoop desk', at: [216, 220], r: 3,
-            say: [[M, "A new track record! Nobody's going to forget that race."], [C, "Good. The prize is Bastila. Let's go collect."]] },
+          { type: 'scene', obj: 'Claim the prize', trigger: [214, 220, 4],
+            actions: [['face', 'raceannoun031', 'player'], ['say', [{ d: 'tar03_brejik031', e: [0, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 19, 20, 21] }]]] },
           { type: 'clear', obj: 'Fight off the Black Vulkars',
-            say: [['Brejik', "A military prototype on a gang bike? You cheated. Nobody cheats Brejik. The Jedi stays with the Black Vulkars!"],
-              [B, "I'm afraid I have no intention of staying, Brejik!"],
-              [C, "She broke out of the cage! Get her a weapon, she's with us!"]],
             join: [['bastila', 219.75, 215.42]],
-            spawn: [['vulkar', 221.65, 216.11], ['vulkar', 225.16, 216.14], ['vulkarGun', 226.71, 214.9],
-              ['vulkarGun', 241.29, 221.68], ['vulkar', 243.52, 221.47], ['twilekGunner', 237.29, 223.52]] },
+            from: [['vulkar', 'tar03_bastguard']],
+            spawn: [['vulkar', 225.16, 216.14], ['vulkarGun', 226.71, 214.9],
+              ['vulkarGun', 241.29, 221.68], ['vulkar', 243.52, 221.47], ['twilekGunner', 237.29, 226]] },
           { type: 'boss', obj: 'Defeat Brejik', boss: 'brejik', at: [226.05, 222.77], face: [-1, 0],
-            spawn: [['vulkar', 232.73, 214.78], ['vulkarGun', 242.71, 219.22]],
-            say: [['Brejik', "Then I'll take her back myself!"]],
-            then: [[B, "So you're my rescuers. I'd have managed on my own, but... thank you."],
-              [C, "You're welcome. Now let's find a way off this planet before the Sith find us."]] },
+            spawn: [['vulkar', 232.73, 218], ['vulkarGun', 242.71, 219.22]],
+            then: [{ d: 'tar03_bastila', who: B, e: [1, 2, 5, 6, 7, 8, 9, 11, 12, 15] }] },
           { type: 'exit', obj: 'Leave the platform with Bastila', at: [242.71, 219.22], r: 1.5 },
+        ],
+      },
+    ],
+  },
+  tarisSith: {
+    name: 'Taris: Sith Base', blurb: 'Droid halls, the security control room, the Sith Governor',
+    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_sithbs.mp3', par: 600,
+    parts: [
+      {
+        // tar_m09aa as KOTOR has it: the receptionist (tar09_recept091), the patrol at the front desk,
+        // war droids in the halls, the barracks, the security room techs, the shield droid and
+        // turrets at the elevator (spawn spots = the module's own)
+        map: 'm09aa', title: 'Taris: Sith Base', at: [0.65, -19.5], face: [0, 1], allies: ['carth', 'mission'], people: true,
+        doors: {
+          b0: [0.67, -22.27, 0], b1: [-8.67, -9.97, 1.57], b2: [0.67, -3.61, -3.14], b3: [4.97, 15.87, -1.57], b4: [-3.62, 4.63, 1.57],
+          b5: [0.67, 28.63, 0], b6: [-10.72, 39.66, -2.71], b7: [-18.57, 32.01, 1.57], b8: [-42.33, 33.28, 2.46], b9: [-39.62, 18.03, 1.57],
+          b10: [-31.01, 11.28, -1.57], b11: [32.36, 11.28, 1.57], b12: [36.65, -13.88, 0], b13: [10.01, -9.97, 1.57], b14: [19.91, 32.0, 1.57],
+          b15: [36.66, -1.46, -3.14], b16: [-35.32, -1.46, -3.14], b17: [0.67, 42.78, -3.14],
+        },
+        locked: ['b16'],
+        steps: [
+          { type: 'scene', obj: 'Get past the reception', trigger: [0.67, -14, 3],
+            actions: [['face', 'receptioni091', 'player'], ['say', [{ d: 'tar09_recept091', e: [1, 2, 0] }]]] },
+          { type: 'clear', obj: 'Take out the patrol at the desk', trigger: [-6, -10, 6],
+            spawn: [['trooper', -11.4, -9], ['trooper', -14.4, -10.1], ['trooper', -12.3, -12.1], ['sithOfficer', -15.8, -7.3]], opens: ['b2'] },
+          { type: 'clear', obj: 'Fight through the droid corridor', trigger: [0.67, 2, 4],
+            spawn: [['warDroid', 12.4, 14.2], ['warDroid', 12.6, 7], ['warDroid', -6.6, 12.1], ['warDroid', -13, 1.1], ['probeDroid', -8, 16.5]], opens: ['b5'] },
+          { type: 'clear', obj: 'Clear the north hall', trigger: [0.67, 31.5, 3],
+            spawn: [['warDroid', -1.6, 35.4], ['warDroid', 3.7, 35.8]], opens: ['b7'] },
+          { type: 'clear', obj: 'Find the security control room', trigger: [-24, 30, 4],
+            spawn: [['warDroid', -33.9, 24.5], ['warDroid', -28, 13.3], ['warDroid', -25.8, 6.5], ['trooper', -27.4, 8.1], ['trooper', -26.6, 15.8],
+              ['sithOfficer', -23.3, 17.2]], opens: ['b9'] },
+          { type: 'clear', obj: 'Take the security control room', trigger: [-43, 18, 3.5],
+            spawn: [['sithOfficerF', -49.94, 20.15], ['sithOfficerF', -49.78, 15.99], ['sithOfficer', -55, 17.5], ['trooper', -57, 6],
+              ['trooper', -56.97, 30.38], ['warDroid', -45.76, 29.37]] },
+          { type: 'interact', obj: 'Lift the lockdown at the security console', at: [-50.25, 17.61], r: 2, label: 'SECURITY CONSOLE',
+            opens: ['b14'] },
+          { type: 'clear', obj: 'Push down the east wing', trigger: [28, 30, 4],
+            spawn: [['warDroid', 34, 27.5], ['trooper', 30.1, 14.3], ['trooper', 28.8, 9.3], ['sithBlade', 27.3, 8.3]], opens: ['b15'] },
+          { type: 'clear', obj: 'Destroy the shield droid at the elevator', trigger: [36.66, -3.5, 3],
+            spawn: [['mkFour', 36.5, -7.2]], opens: ['b12'] },
+          { type: 'exit', obj: 'Take the elevator up', at: [36.6, -16.6], r: 1.5 },
+        ],
+      },
+      {
+        // tar_m09ab: the Dark Jedi apprentice meditating (tar09_darkjedi91) guards the launch codes
+        map: 'm09ab', title: "Taris: Sith Base, Upper Level", at: [66.6, -9.5], face: [0, 1], allies: ['carth', 'mission'], people: true,
+        doors: { g0: [66.57, -1.9, 0], g1: [66.57, -11.68, 0] },
+        locked: [],
+        steps: [
+          { type: 'reach', obj: 'Find the launch codes', at: [66.6, -4], r: 2, opens: ['g0'] },
+          { type: 'boss', obj: 'Defeat the Dark Jedi', boss: 'darkJediAp', fromNpc: 'darkjediap091', at: [66.6, 3.9], face: [0, -1], trigger: [66.6, 0, 4],
+            say: [{ d: 'tar09_darkjedi91', e: [0, 1, 5] }] },
+          { type: 'interact', obj: 'Take the launch codes', at: [66.59, 8], r: 2, label: 'DATAPAD', exit: true },
         ],
       },
     ],
@@ -360,42 +677,104 @@ export const CAMPAIGNS = {
       {
         // tar_m08aa: guest rooms (east), throne room (centre), west hall + torture room (north),
         // south barracks with the security console, junction, hangar (south). Doors = .git Door List order
-        map: 'm08aa', title: "Davik's Estate", at: [81.4, 111], face: [0, -1], allies: ['carth', 'canderous'],
+        map: 'm08aa', title: "Davik's Estate", at: [81.4, 111], face: [0, -1], allies: ['carth', 'canderous'], people: true,
+        skip: ['calo081', 'tar08_davikguest01'],
         doors: {
           D0: [81.36, 105.09, 0], D1: [105.13, 120.84, 0], D2: [69.35, 96.25, 0], D3: [45.74, 119.87, 1.57], D4: [69.35, 123.25, 0],
           D5: [74.61, 135.35, 1.57], D6: [91.11, 135.35, 1.57], D7: [33.74, 90.81, 1.57], D8: [28.48, 78.71, 0], D9: [13.66, 102.62, 0],
           D10: [34.86, 108.62, 1.57], D11: [48.36, 137.77, 0], D12: [37.11, 69.53, 1.57], D13: [28.48, 64.08, 0], D14: [92.61, 94.21, 0],
           D15: [81.36, 94.21, 0], D16: [92.59, 105.09, 0], D17: [34.86, 132.23, 1.57], D18: [34.86, 119.89, 1.57], D19: [72.74, 99.64, 1.57],
         },
-        locked: ['D1', 'D4', 'D5', 'D6', 'D9', 'D10', 'D13', 'D14', 'D15', 'D16', 'D17', 'D18'],
+        locked: ['D14', 'D15', 'D16', 'D17'],
+        // KOTOR (tar_m08aa): Davik leaves you in the guest wing; Canderous says it's time
+        // (tar08_davik081). Davik's guards hold every hall: walrusmen and assassin droids east, the
+        // Trandoshan bounty hunter and probe droids by the torture room (Hudrow, Davik's old pilot,
+        // has the Ebon Hawk's codes: tar08_hudrow081), the Rodian / Duros guards west and south.
+        // In the hangar Davik and Calo Nord (tar08_davik082); Calo's last stand (tar08_calo082)
         steps: [
-          { type: 'clear', obj: 'Fight out of the guest wing',
-            say: [[K, "Davik's tour is over. The Ebon Hawk is in his hangar, south end of the estate. We take it tonight."],
-              [C, "And his guards are already coming down the hall. So much for sneaking."]],
-            spawn: [['rodian', 86, 100], ['duros', 95, 99], ['walrus', 100, 101]], opens: ['D19'] },
-          { type: 'clear', obj: "Storm Davik's throne room", trigger: [66, 100, 5],
-            say: [[C, "The throne room. Davik's not on his chair... but his people are."]],
-            spawn: [['rodian', 55, 104], ['duros', 50, 110], ['assassinDroid', 60, 112], ['rodian', 48, 101], ['walrus', 52, 98]], opens: ['D3'] },
-          { type: 'clear', obj: 'Fight through the west hall', trigger: [44, 120, 4],
-            say: [[K, "A Trandoshan. One of Davik's hunters. Don't let him get a clear shot."]],
-            spawn: [['trandoshan', 53.94, 132.86], ['rodian', 40, 128], ['duros', 40, 110], ['assassinDroid', 44, 135]], opens: ['D11'] },
-          { type: 'interact', obj: 'Free the prisoner in the torture room', at: [48.4, 147], r: 2, label: 'TORTURE CAGE',
-            then: [['Hudrow', "You... you're not Davik's. Thank you. Listen: the hangar door is sealed. The codes are on the security console in the south barracks."],
-              [K, "Then that's where we go. Through the throne room, south door."]],
+          { type: 'scene', obj: 'Get out of the guest wing',
+            actions: [['say', [{ d: 'tar08_davik081', e: [22, 23] }]]], opens: ['D19'] },
+          { type: 'reach', obj: "Cross Davik's throne room", at: [60, 104], r: 4, opens: ['D3'] },
+          { type: 'clear', obj: 'Fight through the west hall', trigger: [44, 120, 5],
+            spawn: [['walrus', 66.9, 126.2], ['walrus', 66, 132.5], ['walrus', 72.7, 131.4], ['assassinDroid', 77.3, 132.7]] },
+          { type: 'clear', obj: "Get past Davik's bounty hunter", trigger: [50, 134, 5],
+            spawn: [['trandoshan', 53.9, 132.9], ['probeDroid', 46, 148.8], ['probeDroid', 51.6, 144.6]], opens: ['D11'] },
+          { type: 'interact', obj: 'Free the prisoner in the torture cage', at: [48.4, 147], r: 2, label: 'TORTURE CAGE',
+            say: [{ d: 'tar08_hudrow081', e: [0, 7] }],
+            then: [{ d: 'tar08_hudrow081', e: [9, 11] }],
             opens: ['D2', 'D7'] },
-          { type: 'clear', obj: 'Break into the south barracks', trigger: [33, 92, 4],
-            spawn: [['rodian', 24.93, 92.72], ['duros', 26, 88], ['walrus', 23, 84], ['assassinDroid', 25.09, 82]] },
-          { type: 'interact', obj: 'Slice the hangar security console', at: [28.63, 94.15], r: 1.6, label: 'SECURITY CONSOLE',
-            then: [[C, "Got it. The hangar's open."], [K, "Then Davik knows too. Expect him there, and Calo Nord with him."]],
-            opens: ['D8', 'D12'] },
-          { type: 'clear', obj: 'Push through to the hangar', trigger: [30, 72, 4],
-            spawn: [['duros', 31.99, 76], ['rodian', 22, 72], ['walrus', 28, 68]] },
-          { type: 'boss', obj: 'Defeat Calo Nord', boss: 'calo', at: [73.18, 60.72], face: [-1, 0],
-            spawn: [['davik', 71.19, 58.24], ['rodian', 66, 62], ['duros', 60, 70]],
-            say: [[DK, "Going somewhere? Nobody steals from Davik Kang! Calo, kill them."], [CN, "With pleasure."]],
-            then: [[C, "The ground's shaking... the Sith fleet! They're bombarding the whole planet!"],
-              [K, "Then the Ebon Hawk is the only way off Taris. Move!"]] },
+          { type: 'clear', obj: "Fight through Davik's guards", trigger: [30, 112, 7],
+            spawn: [['rodian', 28.1, 116.9], ['rodian', 21.8, 118.9], ['assassinDroid', 32.6, 123.6], ['walrus', 26.6, 123], ['rodian', 29.5, 119.4],
+              ['rodian', 23.2, 123.3], ['rodian', 26.7, 110], ['rodian', 16.6, 105], ['rodian', 32.7, 105.5], ['rodian', 20.6, 110.8]] },
+          { type: 'clear', obj: 'Break into the south barracks', trigger: [28, 92, 5],
+            spawn: [['duros', 24.9, 92.7], ['rodian', 25.1, 80.8], ['duros', 32, 80.8]], opens: ['D8', 'D12'] },
+          { type: 'boss', obj: 'Defeat Calo Nord', boss: 'calo', at: [73.18, 60.72], face: [-1, 0], trigger: [55, 64, 7],
+            spawn: [['davik', 71.19, 58.24]],
+            say: [{ d: 'tar08_davik082', who: DK, e: [1, 3, 4, 5] }],
+            then: [{ d: 'tar08_calo082', who: CN, e: [0, 3] }] },
           { type: 'exit', obj: 'Board the Ebon Hawk', at: [62, 52], r: 2 },
+        ],
+      },
+    ],
+  },
+  dantEnclave: {
+    name: 'Dantooine: The Jedi Enclave', blurb: "The Council's verdict, a sparring trial, kath hounds on the plains, raiders on the Matale grounds",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 660,
+    parts: [
+      {
+        // danm13, the Jedi Enclave: the Council (dan13_vandar / vrook / zhar / dorak) in the chamber at
+        // the south end, where KOTOR starts the player (wp_pc_start). Their verdict on the shared
+        // vision (dan13_vandar E119 on), then Zhar's task (dan13_zhar E39-41). The sparring match is
+        // the mod's: the hangar is the one open floor. Out through the north door (from14a)
+        map: 'm13aa', title: 'Dantooine: The Jedi Enclave', at: [94.1, 43.7], face: [0.6, -0.8], allies: [], people: true,
+        doors: { h0: [215.92, 46.31, -3.14], h1: [243.03, 75.49, -1.57], h2: [215.92, 104.67, 0] },
+        locked: ['h0', 'h1', 'h2'],
+        steps: [
+          { type: 'scene', obj: 'Stand before the Jedi Council', trigger: [96, 40, 5],
+            actions: [['face', 'dan13_vandar', 'player'], ['face', 'dan13_vrook', 'player'], ['face', 'dan13_zhar', 'player'], ['face', 'dan13_dorak', 'player'],
+              ['say', [{ d: 'dan13_vandar', e: [119, 120, 136] }, { d: 'dan13_vandar', who: 'Vandar Tokare', e: [140, 146, 150] }]],
+              ['say', [{ d: 'dan13_zhar', who: 'Zhar Lestin', e: [39, 40, 41] }]]] },
+          { type: 'boss', obj: 'Spar with the training master in the hangar', boss: 'jediSpar', at: [176, 90], face: [-1, 0], trigger: [160, 78, 8] },
+          { type: 'exit', obj: 'Leave the Enclave for the plains', at: [82.1, 123.8], r: 2 },
+        ],
+      },
+      {
+        // danm14aa, the courtyard and the plains: KOTOR's two kath hound packs (g_kathhound002 / 003 /
+        // 007 at the wp_ambient spots) and the strays (g_kathhound011), then south to the Matale
+        // grounds (from14be). The ruins door (man14aa_door04) stays locked until the Star Map
+        map: 'm14aa', title: 'Dantooine: Courtyard and Plains', at: [109.8, 92.4], face: [1, 0.3], allies: ['bastila', 'carth'], people: true,
+        doors: { r0: [344.07, 73.57, -2.64] },
+        locked: ['r0'],
+        steps: [
+          { type: 'clear', obj: 'Drive off the kath hounds by the settlers', trigger: [222, 142, 10],
+            spawn: [['kathHound', 230.5, 140.3], ['kathHound', 237.0, 145.9], ['kathHound', 235.3, 142.4], ['kathHoundB', 233.1, 145.3],
+              ['kathHound', 206.3, 153.8]] },
+          { type: 'clear', obj: 'Clear the pack on the east plains', trigger: [280, 100, 10],
+            spawn: [['kathHound', 287.6, 92.6], ['kathHound', 294.1, 98.2], ['kathHound', 292.4, 94.7], ['kathHoundB', 290.2, 97.7],
+              ['kathHound', 265.7, 107.8]] },
+          { type: 'exit', obj: 'Head south to the Matale grounds', at: [287.1, 59.0], r: 2.5 },
+        ],
+      },
+      {
+        // danm14ab, the Matale grounds: KOTOR's cutscene of a Mandalorian (dan14ab_mand01) and his Duros
+        // (dan14ab_duros01-03) shaking down a settler (dan14_victim, dan14ab_cut01), the Matale gate
+        // droid (dan14_mdroid), the kath hound packs on the east pasture, out east (from14ce)
+        map: 'm14ab', title: 'Dantooine: Matale Grounds', at: [151.4, 163.8], face: [1, -0.2], allies: ['bastila', 'carth'], people: true,
+        doors: { m0: [332.77, 98.61, -1.57], m1: [349.8, 115.59, -3.14] },
+        locked: ['m0', 'm1'],
+        steps: [
+          { type: 'scene', obj: 'See what the raiders want with the settler', trigger: [186, 158, 10],
+            actions: [['face', 'dan14ab_mand01', 'dan14_victim'], ['face', 'dan14_victim', 'dan14ab_mand01'],
+              ['say', [{ d: 'dan14ab_cut01', e: [0, 1, 3] }]]] },
+          { type: 'clear', obj: 'Drive off the raiders',
+            from: [['mando', 'dan14ab_mand01'], ['duros', 'dan14ab_duros01'], ['duros', 'dan14ab_duros02'], ['duros', 'dan14ab_duros03']] },
+          { type: 'scene', obj: 'Speak to the droid at the Matale estate', trigger: [318, 104, 6],
+            actions: [['face', 'dan14_mdroid', 'player'], ['say', [{ d: 'dan14_mdroid', who: 'Matale Droid', e: [11, 15] }]]] },
+          { type: 'clear', obj: 'Save the Matale herds from the kath hounds', trigger: [468, 108, 10],
+            spawn: [['kathHound', 477.6, 112.2], ['kathHound', 472.2, 106.2], ['kathHoundB', 476.5, 107.7], ['kathHound', 458.3, 126.9]] },
+          { type: 'clear', obj: 'Clear the pack by the east trail', trigger: [468, 56, 10],
+            spawn: [['kathHound', 469.2, 49.2], ['kathHound', 465.7, 52.9], ['kathHound', 475.1, 53.1]] },
+          { type: 'exit', obj: 'Take the east trail toward the Sandral grounds', at: [512.4, 50.8], r: 2.5 },
         ],
       },
     ],
@@ -405,47 +784,190 @@ export const CAMPAIGNS = {
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 600,
     parts: [
       {
-        // dan_m14ad, Sandral Grounds: the estate (west), the plains, the Mandalorian / Duros raider
-        // camp (.git POST_dan14ad_mand / duros), kath hound packs, the trail to the Grove (east)
-        map: 'm14ad', title: 'Dantooine: Sandral Grounds', at: [336.5, 150], face: [1, 0], allies: ['carth', 'bastila'],
+        // dan_m14ad, Sandral Grounds, as KOTOR places it: the Sandral gate droid (dan14_sdroid, people)
+        // at the estate, a kath hound pack on the plains (g_kathhound002 / 004), the Mandalorian and
+        // Duros raiders' camp (dan14ad_mand01 / 02, dan14ad_duros01 / 03 / 04 at their POST_ spots,
+        // with their footlocker), a second pack on the east trail (g_kathhound002 / 003), out to the
+        // Grove (from14ce). Nobody in this module talks about the raiders: no lines
+        map: 'm14ad', title: 'Dantooine: Sandral Grounds', at: [336.5, 150], face: [1, 0], allies: ['carth', 'bastila'], people: true,
         doors: {}, locked: [],
         steps: [
           { type: 'clear', obj: 'Drive off the kath hounds on the plains', trigger: [418, 120, 8],
-            say: [['Rahasia', "Jedi! Mandalorian raiders have made camp on the plains east of the estate. Our herders can't go near them."],
-              [B, "The Council asked us to see to it. Stay close, both of you."]],
             spawn: [['kathHound', 425.78, 117.84], ['kathHound', 430.02, 113.19], ['kathHound', 437.25, 113.07], ['kathHoundB', 437.56, 106.02]] },
           { type: 'clear', obj: 'Attack the raider camp', trigger: [466, 117, 7],
-            say: [[C, "Mandalorians... and Duros mercenaries riding with them. They've seen us."]],
             spawn: [['mando', 474.7, 117.19], ['mandoBlade', 469.88, 118.87], ['duros', 480.54, 119.52], ['duros', 480.77, 117.15],
-              ['duros', 478.36, 111.72], ['mando', 470.88, 113.14]] },
-          { type: 'interact', obj: 'Burn the raider supplies', at: [476, 115], r: 2, label: 'RAIDER SUPPLIES',
-            then: [[B, "That's their food and fuel gone. They won't raid anyone from here again."],
-              [C, "The rest went north-east, to the old grove. Their leader with them, I'd bet."]] },
+              ['duros', 478.36, 111.72], ['duros', 470.88, 113.14]] },
+          { type: 'interact', obj: "Search the raiders' camp", at: [477.9, 108.4], r: 2, label: 'FOOTLOCKER' },
           { type: 'clear', obj: 'Fight through the hounds on the east trail', trigger: [505, 110, 7],
             spawn: [['kathHoundB', 505.84, 111.77], ['kathHoundB', 508.71, 111.39], ['kathHound', 505.2, 106.76]] },
           { type: 'exit', obj: 'Follow the raiders to the Grove', at: [530, 152], r: 2 },
         ],
       },
       {
-        // dan_m14ac, the Grove: Sherruk's camp right at the east entrance (.git POST_dan14_sherruk),
-        // hounds in the middle, Juhani by the old tree (dan14_juhani)
+        // dan_m14ac, the Grove: Sherruk (dan14_sherruk, spawned at POST_dan14_sherruk) holds the east
+        // entrance with the placed raiders (dan14ac_mand01 / 02, dan14ac_duros01 / 02); he speaks,
+        // then fights (dan14_sherruk). Juhani's maddened kath hounds in the middle. Juhani by the old
+        // tree attacks without a word (dan14_cutjuh is a silent cutscene); beaten, she talks
+        // (dan14_juhani from E54: the talk-down path) and leaves for the Enclave (dan14ac_wp_juhani_01)
         map: 'm14ac', title: 'Dantooine: The Grove', at: [371.28, 350.55], face: [-1, 0], allies: ['carth', 'bastila'],
         doors: {}, locked: [],
         steps: [
-          { type: 'boss', obj: 'Defeat Sherruk', boss: 'sherruk', at: [359.55, 353.89], face: [1, 0],
-            say: [['Sherruk', "Jedi! At last, a fight worth having. The Mandalorians have waited years for this."],
-              [B, "The war is over, Sherruk. Leave these people alone."], ['Sherruk', "Not while I can still hold a blade!"]],
-            spawn: [['mandoBlade', 362.33, 360.16], ['mando', 360.15, 350.8], ['duros', 357.07, 356.18], ['duros', 358.05, 351.52]],
-            then: [['Sherruk', "A good death... at last..."], [C, "That's the end of the raids. But something's wrong in this grove. Even the hounds have gone mad."]] },
+          { type: 'boss', obj: 'Defeat Sherruk', boss: 'sherruk', at: [359.55, 353.89], face: [1, 0], trigger: [363, 353, 7],
+            say: [{ d: 'dan14_sherruk', who: 'Sherruk', e: [0, 1] }],
+            spawn: [['mandoBlade', 362.33, 360.16], ['mando', 360.15, 350.8], ['duros', 357.07, 356.18], ['duros', 358.05, 351.52]] },
           { type: 'clear', obj: 'Clear the maddened hounds', trigger: [372, 400, 8],
-            spawn: [['kathHound', 373.05, 406.14], ['kathHound', 373.69, 408.75], ['kathHound', 376.51, 405.09],
-              ['kathHoundB', 370.87, 398.47], ['kathHoundB', 385.16, 397.13]] },
-          { type: 'boss', obj: 'Face the darkness in the Grove', boss: 'juhani', at: [441.39, 380.16], face: [-1, 0],
-            say: [[B, "There, by the old tree. A Cathar, wrapped in the dark side. That's what's been poisoning this place."],
-              ['Juhani', "You're Jedi. The Council sent you to finish me. I won't make it easy!"]],
-            then: [[B, "Juhani, stop. The Council hasn't abandoned you. You can still come back from this."],
-              ['Juhani', "You... would forgive me? After everything? Then I will return to the Enclave with you."]] },
+            spawn: [['kathHoundB', 373.05, 406.14], ['kathHound', 373.69, 408.75], ['kathHound', 376.51, 405.09],
+              ['kathHound', 370.87, 398.47], ['kathHound', 385.16, 397.13]] },
+          { type: 'boss', obj: 'Face the darkness in the Grove', boss: 'juhani', fromNpc: 'dan14_juhani', at: [441.39, 380.16], face: [-1, 0],
+            trigger: [434, 380, 7] },
+          // she kneels and gives up: the beaten boss fades, Juhani stands where KOTOR put her and talks
+          { type: 'scene', obj: 'Talk to Juhani',
+            actions: [['wait', 2.5], ['clearDead'], ['spawn', 'dan14_juhani'], ['face', 'dan14_juhani', 'player'],
+              ['say', [{ d: 'dan14_juhani', who: 'Juhani', e: [54, 62, 63, 3, 7, 10, 11, 21, 22, 32, 33, 44, 45, 47] }]],
+              ['walk', 'dan14_juhani', 427.14, 383.42, 1.4, false]] },
           { type: 'exit', obj: 'Return to the Enclave', at: [379.9, 384.26], r: 2 },
+        ],
+      },
+    ],
+  },
+  dantFeud: {
+    name: 'Dantooine: The Sandral Feud', blurb: "Nurik Sandral's estate: his security droids, Rahasia's plea, Shen Matale in the cell",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 540,
+    parts: [
+      {
+        // danm16, the Sandral estate as KOTOR places it: Nurik (dan16_nurik) in the entry hall, the
+        // plot door behind him (dan16_door05), Rahasia (dan16_rahasia001) in the east rooms, Shen
+        // (dan16_shen) in the locked cell (dan16_door06), the security droids (dan16_room1-4,
+        // dan16_sent1 / 2) at their own spots, Rahasia's key to the rear door (dan16_door07, E10),
+        // out the back to the Sandral grounds (from14db)
+        map: 'm16aa', title: 'Dantooine: The Sandral Estate', at: [45.4, 32.3], face: [0, 1], allies: ['bastila', 'carth'], people: true,
+        doors: { e0: [45.41, 44.05, 0], c0: [37.91, 53.24, 0], r0: [27.21, 63.94, -1.57] },
+        locked: [],
+        steps: [
+          { type: 'scene', obj: 'Speak with Nurik Sandral', trigger: [45.4, 36, 4],
+            actions: [['face', 'dan16_nurik', 'player'], ['say', [{ d: 'dan16_nurik', e: [33, 35, 36, 37, 38] }]]] },
+          { type: 'interact', obj: 'Slip into the estate', at: [45.4, 41.8], r: 1.8, label: 'ESTATE DOOR', opens: ['e0'] },
+          { type: 'clear', obj: 'The security droids turn on you', trigger: [45.4, 48, 4],
+            spawn: [['warDroid', 34.3, 48.6], ['warDroid', 56.5, 48.6], ['warDroid', 44.8, 56.1]] },
+          { type: 'scene', obj: 'Find Rahasia', trigger: [55, 58, 4],
+            actions: [['spawn', 'dan16_rahasia001'], ['face', 'dan16_rahasia001', 'player'],
+              ['say', [{ d: 'dan16_rahasia', who: 'Rahasia Sandral', e: [18, 23, 28, 30, 0, 10, 1] }]]] },
+          { type: 'clear', obj: 'Clear the droids in the east wing', trigger: [60, 66, 5],
+            spawn: [['warDroid', 58.7, 57.8], ['warDroid', 61.7, 73.0], ['warDroid', 59.1, 76.5]] },
+          { type: 'clear', obj: 'Clear the west wing', trigger: [31, 72, 6],
+            spawn: [['warDroid', 28.8, 80.4], ['warDroid', 32.0, 70.7], ['warDroid', 28.9, 75.1], ['warDroid', 30.0, 86.2], ['warDroid', 21.8, 71.5]] },
+          { type: 'interact', obj: "Open Shen's cell", at: [37.9, 51.4], r: 1.8, label: 'CELL DOOR', opens: ['c0'] },
+          { type: 'scene', obj: 'Talk to Shen Matale',
+            actions: [['spawn', 'dan16_shen'], ['face', 'dan16_shen', 'player'],
+              ['say', [{ d: 'dan16_shen', who: 'Shen Matale', e: [14, 16, 17, 18, 0, 13] }]]] },
+          { type: 'clear', obj: "Fight off Nurik's last droids", opens: ['r0'],
+            spawn: [['warDroid', 44.7, 58.2], ['warDroid', 46.7, 66.6]] },
+          { type: 'exit', obj: 'Take Shen out the rear door', at: [20.3, 64.0], r: 1.8 },
+        ],
+      },
+    ],
+  },
+  dantCave: {
+    name: 'Dantooine: Crystal Cave', blurb: "The kinrath cave north of the Enclave, its brood, and the crystals by a dead Mandalorian",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 360,
+    parts: [
+      {
+        // danm14ae, the crystal cave: KOTOR's kinrath (c_kinrath001 at the wp_ambient spots) along the
+        // tunnel and around the egg clutches, a dead Mandalorian (dan14_deadman) and the lightsaber
+        // crystals (sabercrystal*). The matriarch is the mod's
+        map: 'm14ae', title: 'Dantooine: Crystal Cave', at: [15.3, 152.9], face: [1, 0.4], allies: ['bastila'],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Push into the kinrath tunnel', trigger: [52, 165, 8],
+            spawn: [['kinrath', 61.4, 167.6], ['kinrath', 57.3, 166.5], ['kinrath', 63.5, 170.2]] },
+          { type: 'clear', obj: 'Clear the tunnel mouth', trigger: [88, 188, 8],
+            spawn: [['kinrath', 94.4, 193.4], ['kinrath', 94.8, 190.7], ['kinrath', 98.0, 191.8]] },
+          { type: 'boss', obj: 'Kill the kinrath matriarch at the nest', boss: 'kinrathQueen', at: [115, 190], face: [-1, 0], trigger: [104, 189, 7],
+            spawn: [['kinrath', 109.4, 198.1], ['kinrath', 115.3, 197.3], ['kinrath', 118.7, 183.9], ['kinrath', 113.8, 183.4]] },
+          { type: 'interact', obj: 'Take a lightsaber crystal', at: [110.0, 191.9], r: 2, label: 'LIGHTSABER CRYSTAL', exit: true,
+            then: [{ d: 'dan_crystal01', who: 'Crystal Cave', e: [0] }] },
+        ],
+      },
+    ],
+  },
+  dantRuins: {
+    name: 'Dantooine: The Star Map', blurb: "The ancient ruins: the Builders' Overseer droid, the proving grounds, the Star Map, an ambush on the way out",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 540,
+    parts: [
+      {
+        // danm15, the ruins: the Overseer (dan15_ancientdrd) in the crossroads speaks through
+        // Bastila (dan15_ancientdrd E17 on), the guardian droids (dan15_guarda / guardb) in the east
+        // and west proving grounds by their consoles (dan15_compb / compw), the sealed door
+        // (man15_door03) opens when both are done (E0), the Star Map (dan15_starmap) and what Bastila
+        // reads in it (dan15_bastila). The Dark Jedi ambush on the way out is the mod's
+        map: 'm15aa', title: 'Dantooine: The Star Map', at: [147.6, 94.8], face: [0, 1], allies: ['bastila', 'carth'], people: true,
+        doors: { s0: [147.46, 145.06, 0] },
+        locked: [],
+        steps: [
+          { type: 'scene', obj: 'Approach the ancient droid', trigger: [147.5, 129, 3],
+            actions: [['face', 'dan15_ancientdrd', 'player'],
+              ['say', [{ d: 'dan15_ancientdrd', who: 'Overseer', e: [17] }, { d: 'dan15_ancientdrd', e: [19] },
+                { d: 'dan15_ancientdrd', who: 'Overseer', e: [21, 24] }, { d: 'dan15_ancientdrd', e: [25] },
+                { d: 'dan15_ancientdrd', who: 'Overseer', e: [7, 9, 10] }]]] },
+          { type: 'clear', obj: 'Survive the west proving ground', trigger: [126, 135.5, 5],
+            spawn: [['spyderDroid', 116.3, 141.3], ['spyderDroid', 117.4, 131], ['spyderDroid', 110.5, 135.5]] },
+          { type: 'interact', obj: 'Solve the west console', at: [108.6, 135.1], r: 2, label: 'ANCIENT CONSOLE' },
+          { type: 'clear', obj: 'Survive the east proving ground', trigger: [168, 135.5, 5],
+            spawn: [['spyderDroid', 180.5, 135.2], ['spyderDroid', 177, 131], ['spyderDroid', 177, 140]] },
+          { type: 'interact', obj: 'Solve the east console', at: [184.6, 135.6], r: 2, label: 'ANCIENT CONSOLE' },
+          { type: 'scene', obj: 'Return to the Overseer', trigger: [147.5, 133, 6], opens: ['s0'],
+            actions: [['face', 'dan15_ancientdrd', 'player'], ['say', [{ d: 'dan15_ancientdrd', who: 'Overseer', e: [0] }]]] },
+          { type: 'interact', obj: 'Study the Star Map', at: [148.0, 187.5], r: 2.2, label: 'STAR MAP',
+            then: [{ d: 'dan15_bastila', e: [2, 3, 7, 8, 10, 11] }] },
+          { type: 'boss', obj: 'Dark Jedi! Fight your way out', boss: 'darkJediBoss', at: [147.5, 112], face: [0, 1], trigger: [147.5, 150, 4],
+            spawn: [['darkJedi', 144.5, 110], ['darkJediF', 150.5, 110]] },
+          { type: 'exit', obj: 'Leave the ruins', at: [147.5, 97.5], r: 2 },
+        ],
+      },
+    ],
+  },
+  manAhto: {
+    name: 'Manaan: Ahto City', blurb: "Roland Wann's bargain at the Republic Embassy, then the Sith hangar on the docks and their speeder to the base",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_ahto.mp3', par: 360,
+    parts: [
+      {
+        // man_m26ae, East Central, as KOTOR plays it: in from West Central (from26c), a Sith soldier
+        // and a Republic one trading threats on the plaza (man26_sithsolar, both squads standing by),
+        // then the Republic Embassy: Roland Wann wants the stolen droid's data back from the Sith
+        // base before he says a word about the ruins, and of his leads gives you the Sith hangar
+        // passcard (man26_repdip). Selkath law: no fighting in Ahto City
+        map: 'm26ae', title: 'Manaan: Ahto City, East Central', at: [16.2, 1.0], face: [1, 0], allies: ['bastila', 'juhaniAlly'], people: true,
+        doors: {
+          e3: [77.624, 81.942, 0], e5: [40.656, 95.815, 1.5708], e6a: [20.658, 45.0, -1.5708], e6b: [20.658, 39.0, -1.5708],
+          e6c: [5.824, 39.0, 1.5708],
+        },
+        locked: ['e3', 'e5', 'e6a', 'e6b', 'e6c'],
+        steps: [
+          { type: 'scene', obj: 'Cross the plaza', trigger: [30, 0, 5],
+            actions: [['face', 'man26_sithsolar', 'man26_repsolar'], ['face', 'man26_repsolar', 'man26_sithsolar'],
+              ['say', [{ d: 'man26_sithsolar', e: [7, 8, 9, 10, 11, 12, 13] }]]] },
+          { type: 'scene', obj: 'Find the Republic Embassy', trigger: [80.5, 71, 4],
+            // KOTOR (man26_repdip): the Star Map has a price; the droid, the Sith embassy, the hangar
+            // the visiting Sith masters use, and the spy's passcard to it
+            actions: [['face', 'man26_repdip', 'player'],
+              ['say', [{ d: 'man26_repdip', who: 'Roland Wann', e: [0, 12, 13, 17, 19, 20, 23, 73, 74, 75, 76] }]]] },
+          { type: 'exit', obj: 'Head for the docking bay', at: [10.5, -2.1], r: 2.5 },
+        ],
+      },
+      {
+        // man_m26ad, the Docking Bay: the hangar the Selkath gave the Sith (man26ad_door01 / door02,
+        // the second locked: the spy's passcard), its guards (g_darkjedi01 and the g_sithtroop
+        // squad, hostile in the module), the landspeeder over the water to the Sith base
+        // (lndspdr1, man26_speed). Next: the base itself (manaan)
+        map: 'm26ad', title: 'Manaan: Docking Bay', at: [339, 201], face: [0, -1], allies: ['bastila', 'juhaniAlly'], people: true,
+        doors: { h1: [424.078, 178.325, 2.8797], h2: [421.356, 168.169, 2.8797] },
+        locked: [],
+        steps: [
+          { type: 'interact', obj: 'Open the Sith hangar with the passcard', at: [422.9, 174.5], r: 2, label: 'SITH HANGAR', opens: ['h2'] },
+          { type: 'boss', obj: 'Take the Sith hangar', boss: 'darkJediBoss', at: [419.6, 156.1], face: [0, 1], trigger: [421, 163, 5],
+            spawn: [['sithAgent', 407.0, 164.0], ['sithAgent', 416.3, 149.2], ['sithAgent', 402.8, 151.9], ['sithAgent', 434.7, 154.4]] },
+          { type: 'interact', obj: 'Take the speeder to the Sith base', at: [424.9, 146.5], r: 2.5, label: 'SPEEDER', exit: true,
+            then: [{ d: 'man26_speed', who: 'Speeder', e: [0, 2] }] },
         ],
       },
     ],
@@ -455,10 +977,16 @@ export const CAMPAIGNS = {
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_sithbs.mp3', par: 540,
     parts: [
       {
-        // man_m27aa, the Sith embassy base under Ahto City: entry hall (lieutenant), the Dark Jedi
-        // room, the Mark IV droid room, the long east corridor, the Selkath training wing (Shasa and
-        // the trainees), the Sith master's hall and the data room behind it (.git creature spots)
+        // man_m27aa, the Sith base under the embassy, as KOTOR plays it: the security officer at the
+        // desk sees through you and calls the diplomat over (man27_sithlieu); the alarm sends them and
+        // the lobby war droids at you. Then the module's own guards: the Dark Jedi room, the Mark IV
+        // pair behind the force field, the heavy troopers of the east corridor and barracks. Shasa and
+        // her fellow Selkath apprentices (neutral) want proof the Sith are lying (man27_shasa); the
+        // practice droids, then the Dark Jedi Master and his two loyal apprentices (man27_sithmas).
+        // His datapad in the footlocker is the proof: Shasa's group leaves to warn Ahto City, and you
+        // go back out the way you came in (the lift, to26b)
         map: 'm27aa', title: 'Manaan: Sith Base', at: [110, 35.5], face: [1, 0], allies: ['bastila', 'juhaniAlly'],
+        people: true, skip: ['man27_diesel'],
         doors: {
           d40: [101.5, 35.57, 1.57], d18: [113.8, 26.23, 0], d19: [120.15, 35.56, 1.57], d5: [135.16, 39.87, 0],
           d3: [149.14, 18.81, 0], d35: [149.14, 3.88, 0], d4: [152.39, 11.34, 1.57], d10: [164.4, 11.34, 1.57],
@@ -466,41 +994,59 @@ export const CAMPAIGNS = {
           d16: [211.04, 32.06, 1.57], d15: [231.88, 32.06, 1.57], d13: [214.86, 23.81, 0], d37: [223.11, 6.79, 1.57],
           d28: [240.13, 15.05, 0], d12: [240.13, 2.95, 0], d17: [240.14, -6.83, 0], d14: [240.14, -28, 0],
         },
-        locked: ['d40', 'd18', 'd5', 'd35', 'd36', 'd32', 'd37'],
+        locked: [],
         steps: [
-          { type: 'clear', obj: 'Take the entry hall', trigger: [114, 35.5, 5],
-            say: [['Sith Lieutenant', "Republic spies in the embassy? You've made a fatal mistake."],
-              [B, "The Sith have been breaking the Selkath's neutrality from down here. Let's find out how."]],
-            spawn: [['sithOfficerF', 118, 36], ['trooper', 117, 31], ['trooper', 118, 40]], opens: ['d19', 'd3'] },
-          { type: 'clear', obj: 'Face the Dark Jedi', trigger: [145, 14, 6],
-            say: [['Juhani', "Dark Jedi. I feel their anger from here... it is like looking at what I almost became."]],
-            spawn: [['darkJedi', 144.74, 11.57], ['darkJedi', 143.99, 8.79], ['darkJediF', 143.55, 13.93]],
+          { type: 'scene', obj: 'Get past the security desk',
+            // KOTOR (man27_sithlieu): the passcard is out of date; she calls Commander Grann, the
+            // diplomat, over from the lift (post_man27_sithdip), and he sets the droids on you
+            actions: [['face', 'man27_sthlieu', 'player'],
+              ['say', [{ d: 'man27_sithlieu', who: 'Sith Security Officer', e: [0, 12, 3] }]],
+              ['walk', 'man27_sithdip', 106.3, 36.0, 1.6], ['face', 'man27_sithdip', 'man27_sthlieu'], ['face', 'man27_sthlieu', 'man27_sithdip'],
+              ['say', [{ d: 'man27_sithlieu', who: 'Sith Security Officer', e: [7] }, { d: 'man27_sithlieu', e: [8] },
+                { d: 'man27_sithlieu', who: 'Sith Security Officer', e: [9] }, { d: 'man27_sithlieu', e: [10] }]]] },
+          { type: 'clear', obj: 'Fight off the security detail',
+            from: [['sithOfficerF', 'man27_sthlieu'], ['sithOfficer', 'man27_sithdip'], ['warDroid', 'pman_sithwara'], ['warDroid', 'pman_sithwarb'],
+              ['warDroid', 'pman_sithwarc'], ['warDroid', 'pman_sithward']],
+            then: [{ d: 'man27_alarm', who: 'Base Alarm', e: [0] }],
+            opens: ['d19', 'd3'] },
+          // the Dark Jedi room (darkjedim, g_darkjedi01, darkjedif: all Dark_Jedi_Male_01 in the .git)
+          { type: 'clear', obj: 'Face the Dark Jedi', trigger: [149, 16, 4],
+            spawn: [['darkJedi', 144.74, 11.57], ['darkJedi', 143.99, 8.79], ['darkJedi', 143.55, 13.93]],
             opens: ['d4', 'd10', 'd29'] },
-          { type: 'clear', obj: 'Destroy the Mark IV assault droids', trigger: [183, 11, 6],
+          { type: 'clear', obj: 'Destroy the Mark IV assault droids', trigger: [180, 11, 5],
             spawn: [['mkFour', 185.68, 7.49], ['mkFour', 184.78, 15.2]], opens: ['d11'] },
-          { type: 'clear', obj: 'Break out of the east corridor', trigger: [196, 11, 5],
-            say: [[B, "They're coming from both ends!"]],
-            spawn: [['trooper', 196, 24], ['sithOfficer', 196, 28], ['trooper', 196, -4], ['trooper', 196, -8]], opens: ['d16', 'd15'] },
-          { type: 'clear', obj: 'Stop the Selkath trainees', trigger: [220, 30, 6],
-            say: [['Shasa', "Off-worlders. The Sith told us the Republic would come to stop us. We are not afraid of you!"],
-              [B, "They're Selkath... young ones. The Sith are training them to fight."]],
-            spawn: [['selkath', 235.76, 28.53], ['selkathH', 238.2, 30.13], ['selkath', 238.28, 32.69], ['selkathH', 203.68, 33.05]],
-            then: [['Shasa', "Enough... enough. The Sith master promised to make us strong enough to throw both the Republic and the Sith off Manaan."],
-              ['Shasa', "He is in the training hall to the south. I see now what he really wanted from us."]],
-            opens: ['d13', 'd28'] },
-          { type: 'clear', obj: 'Clear the east wing', trigger: [236, 11, 5],
-            spawn: [['selkathH', 234.19, 8.5], ['warDroid', 239.65, 8.25], ['warDroid', 238, 11]], opens: ['d12', 'd17'] },
-          { type: 'boss', obj: 'Defeat the Sith master', boss: 'sithMaster', at: [240.55, -22.3], face: [0, 1],
-            say: [['Sith Master', "So the Jedi have finally come for my students. You are too late; they have already tasted power."],
-              ['Juhani', "I have tasted it too. It is a lie, and so are you."]],
-            spawn: [['selkath', 237.02, -22.09], ['selkathH', 243.25, -22.2]],
-            then: [[B, "It's over. The Selkath will hear what was done to their children here."]], opens: ['d14'] },
-          { type: 'interact', obj: 'Copy the base records', at: [240, -32], r: 2, label: 'SITH DATA TERMINAL',
-            then: [[B, "Everything: the training program, the embassy's orders... and a Star Map reference. The Republic will want this."],
-              ['Juhani', "Alarms. More of them are coming."]] },
-          { type: 'clear', obj: 'Fight off the reinforcements',
-            spawn: [['trooper', 237, -15], ['trooper', 243, -15], ['sithOfficer', 240, -11]] },
-          { type: 'exit', obj: 'Get out of the base', at: [240, -2], r: 2 },
+          // man27_sht03 patrols the east corridor; G_SITHTROOP03 and the grenadier hold the east barracks
+          { type: 'clear', obj: 'Break out of the east corridor', trigger: [194, 8, 5],
+            // d13 here too: the way to the Selkath runs through it
+            spawn: [['trooperLead', 193.1, -8.5], ['trooperLead', 187.0, -7.7], ['trooper', 182.5, -16.5]], opens: ['d16', 'd15', 'd13'] },
+          { type: 'scene', obj: 'Find the missing Selkath', trigger: [233.5, 33, 3],
+            // KOTOR (man27_shasa, man27aa_init01): the apprentices nearly raise the alarm, then Shasa
+            // defends the Sith; Bastila brings up Taris, and Shasa gives you time to find proof
+            actions: [['face', 'man27_shasa', 'player'], ['face', 'man27_seljed1', 'player'],
+              ['say', [{ d: 'man27_shasa', e: [2, 3, 4] }, { d: 'man27_shasa', who: 'Shasa', e: [5, 9, 10, 11, 18, 19] },
+                { d: 'man27_shasa', e: [20, 52] }, { d: 'man27_shasa', who: 'Shasa', e: [21, 37, 49, 50] }]]],
+            opens: ['d28'] },
+          // the training floor's practice droids (g_probedroid01, hostile)
+          { type: 'clear', obj: 'Get through the practice room', trigger: [240, 12, 4],
+            spawn: [['warDroid', 239.65, 8.25], ['warDroid', 239.0, 10.7]], opens: ['d12', 'd17'] },
+          // KOTOR (man27_sithmas): the master knows you from Taris; Malak wants you dead, and his two
+          // loyal apprentices (man27_seljed4 / seljed8) ask to fight beside him
+          { type: 'boss', obj: 'Defeat the Dark Jedi Master', boss: 'sithMaster', fromNpc: 'man27_sithmas', at: [240.55, -22.3], face: [0, 1],
+            trigger: [240, -12, 4],
+            say: [{ d: 'man27_sithmas', e: [2, 3, 4, 5] }],
+            from: [['selkath', 'man27_seljed4'], ['selkathH', 'man27_seljed8']], opens: ['d14'] },
+          { type: 'interact', obj: "Search the master's footlocker", at: [237.8, -35.9], r: 2, label: 'FOOTLOCKER' },
+          { type: 'scene', obj: 'Bring the datapad to Shasa', trigger: [238.5, 24, 4],
+            // KOTOR (man27_shasa): the master's own datapad convinces them; they leave the embassy
+            // to warn Ahto City
+            actions: [['face', 'man27_shasa', 'player'],
+              ['say', [{ d: 'man27_shasa', who: 'Shasa', e: [0] }, { d: 'man27_shasa', e: [22] }, { d: 'man27_shasa', who: 'Shasa', e: [23, 24] },
+                { d: 'man27_shasa', e: [25] }, { d: 'man27_shasa', who: 'Shasa', e: [26] }, { d: 'man27_shasa', e: [29] },
+                { d: 'man27_shasa', who: 'Shasa', e: [27] }]],
+              ['walk', 'man27_shasa', 231.0, 32.0, 1.6, false], ['walk', 'man27_seljed1', 231.0, 31.0, 1.6, false],
+              ['walk', 'man27_seljed2', 231.0, 33.0, 1.6, false], ['walk', 'man27_seljed3', 231.0, 32.0, 1.6], ['wait', 0.6],
+              ['remove', 'man27_shasa'], ['remove', 'man27_seljed1'], ['remove', 'man27_seljed2'], ['remove', 'man27_seljed3']] },
+          { type: 'exit', obj: 'Leave the base by the lift', at: [98.5, 34.5], r: 2.5 },
         ],
       },
     ],
@@ -510,12 +1056,19 @@ export const CAMPAIGNS = {
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_hrakert.mp3', par: 600,
     parts: [
       {
-        // man_m28aa, Hrakert Station under the sea: sub dock (north), the east corridor droids, the
-        // research wing (a dead Jedi), the labs, the shield droid's west lab, the crazed Selkath crew,
-        // the south corridor and the airlocks with the dive suits; Darth Bandon's ambush at the dock
-        // corridor on the way back (.git wp_man28_bandon / enemy01-02)
+        // man_m28aa, Hrakert Station, as KOTOR plays it: the last mercenary hiding behind the dock
+        // door tells what happened (man28_merc); the patrol droids gone rogue in the east corridor
+        // (man28_pdroid), the insane Selkath crew (man28_inssel) in the research wing, the south lab
+        // and the west wing, a dead Jedi among them (man28_deadjed), the assault droids in the labs
+        // (man28_adroid), the heavy sentry droid (man28_shield), a survivor locked in a locker
+        // (man28_sur1) next to the environment suit, the south corridor droids (man28_pdroid3), and
+        // the east airlock out to the sea floor (man28_airlock). Coming back up with the Star Map,
+        // Darth Bandon waits by the dock (man_k_h_bandon, wp_man28_bandon, Dark Jedi at enemy01b / 02b)
         map: 'm28aa', title: 'Manaan: Hrakert Station', at: [131.87, 196.83], face: [0, -1], allies: ['bastila', 'juhaniAlly'],
+        people: ['man28_merc'],
         doors: {
+          // m0: the door the mercenary keeps shut (east out of the dock room)
+          m0: [141.99, 173.07, 1.57],
           d17: [188.72, 168.93, -3.14], d0: [183.85, 130.78, 1.57], d1: [155.11, 125.9, -1.57], d2: [138.37, 125.9, -1.57],
           d18: [129.97, 117.53, -3.14], d3: [121.63, 125.9, -1.57], d4: [110.38, 125.9, -1.57], d5: [102.01, 117.53, 0],
           d9: [94.11, 109.64, 1.57], d10: [84.36, 99.8, 0], d22: [65.38, 115.14, 1.57], d6: [84.36, 82.11, -3.14],
@@ -523,49 +1076,214 @@ export const CAMPAIGNS = {
           d8: [163.4, 82.96, 0], d20: [183.01, 87.83, 1.57], d16: [212.35, 78.11, -3.14], d21: [164.86, 116.15, -3.14],
           d23: [207.47, 168.93, -3.14], d24: [207.47, 106.31, -3.14],
         },
-        locked: ['d22', 'd6', 'd14', 'd19', 'd8', 'd16', 'd21', 'd23', 'd24'],
+        locked: ['d22', 'd14', 'd19', 'd16', 'd21', 'd23', 'd24'],
         steps: [
-          { type: 'clear', obj: 'Find out why the station went silent', trigger: [133, 174, 4],
-            say: [[B, "No lights, no answer on the comm... and that sound. Something is very wrong down here."],
-              ['Juhani', "They are coming. Selkath, but... their minds are gone."]],
-            spawn: [['selkathCrazed', 150, 173], ['selkathCrazed', 158, 173], ['selkathCrazed', 165.1, 174.12], ['selkathCrazed', 165.22, 171.77]],
-            opens: ['d17'] },
-          { type: 'clear', obj: 'Take down the station droids', trigger: [188, 160, 5],
-            say: [[B, "The security droids have turned on everything that moves."]],
-            spawn: [['warDroid', 188, 140], ['warDroid', 187.42, 134.94], ['warDroid', 189, 125]], opens: ['d0'] },
-          { type: 'clear', obj: 'Clear the research wing', trigger: [172, 128, 5],
+          { type: 'scene', obj: 'Find out why the station went silent', trigger: [133.5, 183, 3],
+            // the dead Jedi lies in the research wing; the mercenary (man28_merc) begs you to leave
+            actions: [['spawn', 'man28_deadjed'], ['die', 'man28_deadjed'], ['face', 'man28_merc', 'player'],
+              ['say', [{ d: 'man28_merc', who: 'Mercenary', e: [9, 10, 11, 12, 13, 14, 15, 16, 28, 29, 30] }]]],
+            opens: ['m0', 'd17'] },
+          { type: 'clear', obj: 'Take down the patrol droids', trigger: [188.7, 164, 4],
+            spawn: [['warDroid', 188.8, 156.7], ['warDroid', 187.4, 134.9]], opens: ['d0'] },
+          { type: 'clear', obj: 'Clear the research wing', trigger: [176, 129, 5],
             spawn: [['selkathCrazed', 164.34, 129.4], ['selkathCrazed', 166.44, 128.92], ['selkathCrazed', 160.85, 128.52], ['selkathCrazed', 164.99, 124.31]] },
-          { type: 'interact', obj: 'Search the fallen Jedi', at: [165.55, 121.62], r: 2, label: 'FALLEN JEDI',
-            then: [[B, "A Jedi. The Council sent him to look for the Star Map in the trench below the station."],
-              [B, "His notes: the crew went mad after they started digging there. Whatever is down in that trench is doing this."],
-              ['Juhani', "Then we need the dive suits. His notes say they're in the south airlocks."]],
-            opens: ['d1'] },
-          { type: 'clear', obj: 'Fight through the labs', trigger: [148, 126, 5],
-            spawn: [['warDroid', 145.96, 121.27], ['warDroid', 145.8, 131.28], ['selkathCrazed', 140, 126]], opens: ['d2', 'd18'] },
-          { type: 'clear', obj: 'Clear the south lab', trigger: [130, 112, 5],
+          { type: 'interact', obj: 'Search the fallen Jedi', at: [165.55, 121.62], r: 2, label: 'FALLEN JEDI', opens: ['d1'] },
+          { type: 'clear', obj: 'Fight through the labs', trigger: [150, 126, 5],
+            spawn: [['warDroid', 145.96, 121.27], ['warDroid', 145.8, 131.28]], opens: ['d2', 'd18'] },
+          { type: 'clear', obj: 'Clear the south lab', trigger: [130, 113, 5],
             spawn: [['selkathCrazed', 126.4, 104.38], ['selkathCrazed', 128.33, 107.31], ['selkathCrazed', 129.84, 104.18], ['selkathCrazed', 131.16, 104.68]],
             opens: ['d3', 'd4'] },
-          { type: 'boss', obj: 'Destroy the shield droid', boss: 'shieldDroid', at: [99.95, 127.41], face: [1, 0],
-            say: [[B, "A Mark IV with a heavy shield generator, still guarding the lab. It has to go."]], opens: ['d5', 'd9'] },
-          { type: 'clear', obj: 'Break through the west wing', trigger: [86, 110, 5],
+          { type: 'boss', obj: 'Destroy the heavy sentry droid', boss: 'shieldDroid', at: [99.95, 127.41], face: [0.83, -0.56], trigger: [109, 126, 4],
+            opens: ['d5', 'd9'] },
+          { type: 'scene', obj: 'Search the locker room', trigger: [102, 113, 3.5],
+            // KOTOR (man28_sur1): the survivor won't leave the locker he sealed himself into
+            actions: [['say', [{ d: 'man28_sur1', who: 'Survivor', e: [0, 13, 2, 9, 10] }]]] },
+          { type: 'interact', obj: 'Take the environment suit', at: [99.8, 106.5], r: 2, label: 'ENVIRONMENT SUIT' },
+          { type: 'clear', obj: 'Break through the west wing', trigger: [90, 110, 5],
             spawn: [['selkathCrazed', 87.16, 112.91], ['selkathCrazed', 86.3, 104.26], ['selkathCrazed', 70.05, 113.2], ['selkathCrazed', 72.71, 115.88],
-              ['selkathCrazed', 85.7, 103.49]], opens: ['d10'] },
-          { type: 'clear', obj: 'Push down the south corridor', trigger: [86, 92, 4],
-            spawn: [['warDroid', 100, 87], ['warDroid', 115.91, 87.44], ['selkathCrazed', 125, 87], ['selkathCrazed', 128, 88]], opens: ['d7', 'd15'] },
-          { type: 'clear', obj: 'Reach the airlock', trigger: [135, 78, 4],
+              ['selkathCrazed', 85.7, 103.49], ['selkathCrazed', 88.5, 111.3]], opens: ['d10'] },
+          { type: 'clear', obj: 'Push down the south corridor', trigger: [85, 92, 4],
+            spawn: [['warDroid', 86.4, 87.2], ['warDroid', 142.7, 87.2]], opens: ['d7', 'd15'] },
+          { type: 'clear', obj: 'Reach the east airlock', trigger: [135.6, 79, 4],
             spawn: [['selkathCrazed', 133.16, 73.08], ['selkathCrazed', 134.76, 77.16]] },
-          { type: 'interact', obj: 'Take the dive suits', at: [135.6, 71.1], r: 2, label: 'DIVE SUITS',
-            then: [[B, "Pressure suits for the trench. We'll take them back to the sub and plan the dive from there."],
-              ['Juhani', "Wait... I feel something else. Not madness. Hate. And it is waiting for us."]],
+          { type: 'interact', obj: 'Cycle the airlock', at: [135.6, 71.1], r: 2, label: 'AIRLOCK',
+            then: [{ d: 'man28_airlock', who: 'Airlock Control', e: [2, 4, 5] }],
             opens: ['d20'] },
-          { type: 'clear', obj: 'Head back to the sub', trigger: [182, 87, 4],
-            spawn: [['warDroid', 186.72, 97.58], ['warDroid', 188, 105], ['selkathCrazed', 188, 112]] },
-          { type: 'boss', obj: 'Defeat Darth Bandon', boss: 'bandon', at: [180.66, 173.29], face: [0, -1],
-            say: [['Darth Bandon', "So this is the Jedi who has given Lord Malak so much trouble. Unimpressive."],
-              ['Darth Bandon', "Bastila comes with me. The rest of you die here."], [B, "You'll have to go through all of us."]],
-            spawn: [['darkJedi', 165.1, 174.12], ['darkJedi', 165.22, 171.77]],
-            then: [['Darth Bandon', "Malak... will... not be... stopped..."], [B, "Malak's own apprentice. He knows we're getting close to the Star Maps."]] },
-          { type: 'exit', obj: 'Return to the sub', at: [133, 185], r: 2 },
+          // the dive itself is the next module (man_m28ab, the sea floor and the Star Map): not played here
+          { type: 'scene', obj: 'Return to the station', actions: [['popup', 'BACK FROM THE SEA FLOOR'], ['wait', 1.2]] },
+          { type: 'clear', obj: 'Head back to the sub', trigger: [165, 87, 4],
+            spawn: [['warDroid', 178.5, 87.6], ['warDroid', 186.72, 97.58]] },
+          { type: 'boss', obj: 'Defeat Darth Bandon', boss: 'bandon', at: [180.66, 173.29], face: [1, -0.5], trigger: [188.6, 165, 4],
+            say: [{ d: 'man_k_h_bandon', e: [1, 2, 4, 5, 3] }],
+            spawn: [['darkJedi', 179.9, 175.0], ['darkJedi', 179.9, 171.7]] },
+          { type: 'exit', obj: 'Return to the sub', at: [131.7, 199], r: 2.5 },
+        ],
+      },
+    ],
+  },
+  manRift: {
+    name: 'Manaan: The Hrakert Rift', blurb: 'Out on the sea floor among the firaxa, the survivors of kolto control, the harvester at the Rift, the Star Map',
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_hrakert.mp3', par: 480,
+    parts: [
+      {
+        // man_m28ab, the Sea Floor, as KOTOR plays it: out of Hrakert's east airlock (from28ae) in
+        // environment suits. The last mercenary waits there (man28_sur2) and swims ahead, and a
+        // firaxa takes him on the way (m28ab_c01, man28ab_sur_die1-3); the sharks circling the
+        // trench at their own spots (man28_firixa01-07), to the kolto control complex (28bn)
+        map: 'm28ab', title: 'Manaan: Sea Floor', at: [177, 92], face: [0, -1], allies: ['bastila', 'juhaniAlly'], people: ['man28_sur2'],
+        doors: {
+          bw: [127.78, 100.993, 0], be: [177.187, 100.993, 0], d5: [208.2, 75.844, 0], bn: [255.874, 60.206, -1.5708],
+          bs: [270.2, 20.277, -1.5708],
+        },
+        locked: ['bw', 'be', 'd5', 'bn', 'bs'],
+        steps: [
+          { type: 'scene', obj: 'Find the mercenary', trigger: [160, 80, 6],
+            actions: [['face', 'man28_sur2', 'player'], ['say', [{ d: 'man28_sur2', who: 'Mercenary', e: [0, 1] }]],
+              ['walk', 'man28_sur2', 152.1, 71.1, 1.8], ['walk', 'man28_sur2', 153.9, 51.0, 1.8],
+              ['say', [{ d: 'm28ab_c01', who: 'Mercenary', e: [1] }]], ['die', 'man28_sur2']] },
+          { type: 'clear', obj: 'Fight off the firaxa in the trench', trigger: [191, 40, 10],
+            spawn: [['firaxa', 202.7, 32.0], ['firaxa', 190.4, 39.7], ['firaxa', 202.1, 52.4]] },
+          { type: 'clear', obj: 'Get past the sharks by the complex', trigger: [228, 40, 10],
+            spawn: [['firaxa', 250.5, 18.6], ['firaxa', 235.8, 40.9], ['firaxa', 245.7, 53.8]] },
+          { type: 'exit', obj: 'Enter the kolto control complex', at: [254.5, 60.0], r: 2.5 },
+        ],
+      },
+      {
+        // man_m28ac, Kolto Control, as KOTOR plays it: in from the sea floor (from28bn), the insane
+        // Selkath (man28_inssel), Kono Nolan and Sami sealed behind the force field (man28ac_force01).
+        // Kono panics and starts the chamber's depressurization (man28_sur3, man28_warn); the manual
+        // override at the panel (man28ac_comp01). Then their story: the giant firaxa in the Rift that
+        // screamed the Selkath mad, the toxin, and Sami's other way: overload the harvester. Out the
+        // airlock to the Rift (28c, man28_airlock)
+        map: 'm28ac', title: 'Manaan: Kolto Control', at: [256, 110.1], face: [-1, 0], allies: ['bastila', 'juhaniAlly'],
+        people: ['man28_sur3', 'man28_sur4'],
+        doors: { ff: [217.036, 99.873, -3.1415], cn: [261.613, 109.879, -1.5708], cs: [235.57, 145.662, -1.5708], c: [216.959, 73.507, -3.1415] },
+        locked: ['cn', 'cs', 'c'],
+        steps: [
+          { type: 'clear', obj: 'Clear the crazed Selkath', trigger: [248, 107, 7],
+            spawn: [['selkathCrazed', 241.3, 102.3], ['selkathCrazed', 242.6, 101.0], ['selkathCrazed', 241.4, 100.4],
+              ['selkathCrazed', 239.7, 101.5]] },
+          { type: 'scene', obj: 'Find the survivors', trigger: [217, 102.5, 3],
+            actions: [['face', 'man28_sur3', 'player'], ['face', 'man28_sur4', 'player'],
+              ['say', [{ d: 'man28_sur3', e: [92, 100, 101, 102] }, { d: 'man28_warn', who: 'Station Computer', e: [9] }]]] },
+          { type: 'interact', obj: 'Override the depressurization', at: [220.5, 107.0], r: 2, label: 'AIRLOCK CONTROL',
+            then: [{ d: 'man28ac_comp01', who: 'Airlock Control', e: [0, 2, 3, 6, 7, 8] }], opens: ['ff'] },
+          { type: 'scene', obj: 'Talk to the survivors', trigger: [217, 101.5, 3],
+            // KOTOR (man28_sur3): Kono's apology, the monster in the Rift, the toxin and Sami's plan
+            actions: [['face', 'man28_sur3', 'player'], ['face', 'man28_sur4', 'player'],
+              ['say', [{ d: 'man28_sur3', who: 'Kono Nolan', e: [10] }, { d: 'man28_sur3', e: [11] }, { d: 'man28_sur3', who: 'Kono Nolan', e: [18, 20] },
+                { d: 'man28_sur3', e: [21] }, { d: 'man28_sur3', who: 'Kono Nolan', e: [22] }, { d: 'man28_sur3', e: [23] },
+                { d: 'man28_sur3', who: 'Kono Nolan', e: [24, 49, 50] }, { d: 'man28_sur3', e: [73, 74, 55, 56, 57] }]]] },
+          // the Selkath from the south rooms (the module's second inssel group) come at the noise
+          { type: 'clear', obj: 'Hold off the Selkath from the south rooms',
+            spawn: [['selkathCrazed', 215.7, 134.5], ['selkathCrazed', 217.4, 135.8], ['selkathCrazed', 215.6, 135.6]] },
+          { type: 'interact', obj: 'Cycle the airlock to the Rift', at: [217.3, 77.5], r: 2, label: 'AIRLOCK', exit: true,
+            then: [{ d: 'man28_airlock', who: 'Airlock Control', e: [0, 1, 2, 3] }] },
+        ],
+      },
+      {
+        // man_m28ad, the Hrakert Rift, as KOTOR plays it: out of the airlock (from28c), the firaxa at
+        // the Rift's edge (man28_firixa01 / 02), the harvester's control (man28d_comp, man28_puzzle):
+        // overpressure the Hydrolium and the machine tears itself apart; the Progenitor calms and lets
+        // you by (man28_safe) to the Star Map (man28_starmap). The brood that rushes the harvester is
+        // the mod's. Back to the station door (from28d, man28_doorfb)
+        map: 'm28ad', title: 'Manaan: Hrakert Rift', at: [82.5, 98.5], face: [0, 1], allies: ['bastila', 'juhaniAlly'],
+        doors: { b: [82.369, 93.147, -3.1416] },
+        locked: ['b'],
+        steps: [
+          { type: 'clear', obj: 'Fight the firaxa at the edge of the Rift', trigger: [84, 104, 6],
+            spawn: [['firaxa', 79.9, 108.1], ['firaxa', 102.2, 106.5]] },
+          { type: 'clear', obj: 'The brood guards the harvester', trigger: [110, 107, 6],
+            spawn: [['firaxaBull', 118.4, 107.6], ['firaxa', 114.0, 104.5], ['firaxa', 115.0, 110.5], ['firaxa', 121.0, 104.0]] },
+          { type: 'interact', obj: 'Overload the kolto harvester', at: [125.5, 106.5], r: 2, label: 'HARVESTER CONTROL',
+            then: [{ d: 'man28_puzzle', who: 'Harvester Control', e: [0, 2, 14, 15, 9, 10, 11] }, { d: 'man28_safe', who: 'Hrakert Rift', e: [0] }] },
+          { type: 'interact', obj: 'Reach the Star Map', at: [191.6, 108.4], r: 2.5, label: 'STAR MAP' },
+          { type: 'exit', obj: 'Return to Hrakert Station', at: [74.0, 119.0], r: 2.5 },
+        ],
+      },
+    ],
+  },
+  tatAnchorhead: {
+    name: 'Tatooine: Anchorhead', blurb: "Malak's Dark Jedi waiting in the streets, then Yuka Laka's droid shop and HK-47",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_desert.mp3', par: 420,
+    parts: [
+      {
+        // tat_m17aa, Anchorhead: in from the Czerka docking bay (tat17ab_tat17aa). KOTOR's three Dark
+        // Jedi (tat17_darkjedi01-03) stand in the south street; the first speaks (tat17_darkjedi01
+        // E1) and they attack. Then across town to Yuka Laka's droid shop (tat17ac_tat17aa)
+        map: 'm17aa', title: 'Tatooine: Anchorhead', at: [95.2, 143.8], face: [1, -0.6], allies: ['bastila', 'carth'], people: true,
+        skip: ['tat17_darkjedi02', 'tat17_darkjedi03'],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'boss', obj: "Malak's Dark Jedi are waiting", boss: 'darkJediBoss', fromNpc: 'tat17_darkjedi01', at: [150.7, 78.7], face: [0, 1],
+            trigger: [148, 92, 9], say: [{ d: 'tat17_darkjedi01', e: [1] }],
+            spawn: [['darkJedi', 152.3, 79.1], ['darkJediF', 149.3, 79.6]] },
+          { type: 'exit', obj: "Go to Yuka Laka's droid shop", at: [225.0, 140.9], r: 2 },
+        ],
+      },
+      {
+        // tat_m17ac, the droid shop: Yuka Laka (tat17_08yuka_01) sells the HK-47 on the bench
+        // (tat17_08hk47_01): his pitch (tat17_08yuka_01 E8 / 17 / 18), HK's own (tat17_08hk47_01), and
+        // the after-sale exchange (E3-7, E11, E14). HK leaves the bench and joins the party
+        map: 'm17ac', title: "Tatooine: Yuka Laka's Droid Shop", at: [4.5, -0.5], face: [-1, 0.6], allies: ['bastila'], people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Talk to Yuka Laka', trigger: [3, 1.5, 3],
+            actions: [['face', 'tat17_08yuka_01', 'player'], ['say', [{ d: 'tat17_08yuka_01', who: 'Yuka Laka', e: [8, 17, 18] }]],
+              ['face', 'tat17_08hk47_01', 'player'], ['say', [{ d: 'tat17_08hk47_01', who: 'HK-47', e: [0, 1, 18] }]],
+              ['popup', 'HK-47 bought: he joins the party'],
+              ['say', [{ d: 'tat17_08yuka_01', who: 'Yuka Laka', e: [3] }, { d: 'tat17_08yuka_01', e: [4] }, { d: 'tat17_08yuka_01', who: 'Yuka Laka', e: [5] },
+                { d: 'tat17_08yuka_01', e: [6] }, { d: 'tat17_08yuka_01', who: 'Yuka Laka', e: [7] }, { d: 'tat17_08yuka_01', e: [11, 14] }]],
+              ['remove', 'tat17_08hk47_01']] },
+          { type: 'exit', obj: 'Head out to the Dune Sea with HK-47', at: [6.5, 3.6], r: 1.5, join: [['hk47', -3.9, 6.9]] },
+        ],
+      },
+    ],
+  },
+  tatDunes: {
+    name: 'Tatooine: The Dune Sea', blurb: 'Sand People ambushes in the open desert, Gamorrean hunters, the canyon camps up to the enclave gate',
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_desert.mp3', par: 600,
+    parts: [
+      {
+        // tat_m18aa, the Dune Sea: out of Anchorhead's gate (tat17aa_tat18aa). The Sand People
+        // ambushes at KOTOR's own spots (tat18_wp_tuskam1-6, tuskam7-c), the Gamorrean hunters
+        // (tat18_gurke / narka / ugzak spawn points), the Sand People guard post (g_tuskenmale003,
+        // tat18_tusken09) at the way into their territory (tat18ab_tat18aa)
+        map: 'm18aa', title: 'Tatooine: The Dune Sea', at: [37.2, 365.8], face: [1, -1], allies: ['hk47', 'bastila'], people: true,
+        skip: ['g_tuskenmale003', 'tat18_tusken09', 'g_tuskenmale02'],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Sand People ambush in the dunes', trigger: [140, 214, 14],
+            spawn: [['tusken', 140.9, 213.9], ['tusken', 146.0, 215.4], ['tuskenG', 142.7, 220.1], ['tusken', 138.0, 218.7],
+              ['tuskenG', 140.7, 226.3], ['tusken', 131.9, 221.3]] },
+          { type: 'clear', obj: 'A second war party by the rocks', trigger: [131, 154, 12],
+            spawn: [['tusken', 134.0, 150.1], ['tusken', 129.2, 148.5], ['tuskenH', 123.9, 154.2], ['tusken', 133.3, 153.9],
+              ['tuskenG', 135.0, 157.7], ['tusken', 129.5, 155.5]] },
+          { type: 'clear', obj: 'Gamorrean hunters', trigger: [281, 142, 12],
+            spawn: [['gamorrean', 281.6, 135.5], ['gamorreanB', 281.2, 149.2], ['gamorreanC', 277.0, 146.1]] },
+          { type: 'clear', obj: 'Break the Sand People guard post', trigger: [262, 88, 11],
+            spawn: [['tusken', 260.7, 74.9], ['tusken', 266.2, 80.8], ['tuskenG', 263.5, 84.2], ['tusken', 258.5, 81.3], ['tuskenH', 255.5, 76.3]] },
+          { type: 'exit', obj: 'Into Sand People territory', at: [261.0, 79.3], r: 2.5 },
+        ],
+      },
+      {
+        // tat_m18ab, Sand People territory: their camps at KOTOR's tat18_wp_tuskenc spots with the
+        // gunner on the ridge (tat18_wp_tuskatk), the patrols at the tat18_tusken / tusken02 spots,
+        // up to the enclave gate (tat20aa_tat18ab). The gate turrets aren't fighters here
+        map: 'm18ab', title: 'Tatooine: Sand People Territory', at: [118.7, 285.0], face: [0, -1], allies: ['hk47', 'bastila'], people: true,
+        skip: ['tat18_tusken', 'tat18_tusken02'],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Raid the camp in the west canyon', trigger: [100, 234, 12],
+            spawn: [['tusken', 100.7, 234.2], ['tusken', 96.6, 232.4], ['tuskenG', 96.9, 237.4], ['tuskenH', 128.5, 224.7]] },
+          { type: 'clear', obj: 'Raid the camp by the dry wash', trigger: [107, 151, 12],
+            spawn: [['tusken', 107.2, 149.3], ['tusken', 105.7, 154.0], ['tuskenG', 103.1, 150.8], ['tuskenH', 134.3, 133.1]] },
+          { type: 'clear', obj: 'Raid the east camp', trigger: [190, 183, 12],
+            spawn: [['tusken', 189.7, 181.5], ['tusken', 189.7, 185.3], ['tuskenG', 192.7, 182.5], ['tuskenG', 175.3, 157.0]] },
+          { type: 'clear', obj: 'Fight up to the enclave gate', trigger: [160, 112, 14],
+            spawn: [['tusken', 160.6, 117.7], ['tuskenG', 116.9, 102.0], ['tusken', 190.0, 98.5], ['tusken', 153.5, 87.3],
+              ['tuskenH', 173.8, 76.9], ['tusken', 134.5, 62.0]] },
+          { type: 'exit', obj: 'Reach the Sand People enclave', at: [155.2, 30.5], r: 2.5 },
         ],
       },
     ],
@@ -575,54 +1293,169 @@ export const CAMPAIGNS = {
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_desert.mp3', par: 660,
     parts: [
       {
-        // tat_m18ac, the Dune Sea: in from the Eastern Dune Sea (west edge), Sand People ambushes on
-        // the bantha trail (.git WP_tat18_bantha*_03 / _04), Calo Nord's ambush by the canyon mouth
-        // (bp_calo_ambush + walrusman / rodian hunters), on toward the Sand People's lands
-        map: 'm18ac', title: 'Tatooine: The Dune Sea', at: [97.14, 231.06], face: [1, 0], allies: ['mission', 'canderous'],
+        // tat_m18ac, the Dune Sea, as KOTOR has it: Komad Fortuna the krayt hunter, a hunter and the
+        // dewbacks (people). The Sand People ambush party (tat18_tuskamb_01..04, repeating blasters)
+        // at tat18_wp_ambush1..4. Calo Nord's ambush near Komad's landspeeder (bp_calo_ambush_2 with
+        // two walrusmen and two Rodians, bp_calo_ambush1..4, at the ambush_jump_* spots), in his own
+        // words (ambush_test; Canderous cuts in at E11). No lines after: Calo's ambush ends in the fight
+        map: 'm18ac', title: 'Tatooine: Eastern Dune Sea', at: [97.14, 231.06], face: [1, 0], allies: ['hk47', 'canderous'],
+        people: ['tat18_11komad_01', 'tat18_hunter_01', 'tat18_dewback'],
         doors: {}, locked: [],
         steps: [
-          { type: 'clear', obj: 'Survive the Sand People ambush', trigger: [150, 200, 10],
-            say: [[M, "Czerka's permit says we can hunt Sand People out here. I don't like it... but they don't seem to need a reason either."],
-              [K, "Movement on the ridge. Here they come."]],
-            spawn: [['tusken', 162.49, 201.41], ['tusken', 167.71, 198.1], ['tusken', 162.65, 195.71], ['tuskenG', 170, 205], ['tuskenG', 158, 206]] },
-          { type: 'clear', obj: 'Break the second war party', trigger: [205, 205, 10],
-            spawn: [['tuskenH', 217.3, 199.57], ['tusken', 211.83, 195.11], ['tusken', 210.42, 201.86], ['tuskenH', 222, 205]] },
-          { type: 'boss', obj: 'Defeat Calo Nord', boss: 'calo', at: [279.68, 258.41], face: [-1, -1],
-            say: [[CN, "Didn't expect to see me again, did you? Davik's estate was nothing. I've been waiting for you."],
-              [CN, "The Exchange pays well for Jedi. Even better for the ones who embarrass me."],
-              [K, "Calo Nord. I've wanted to settle this for a long time."]],
-            spawn: [['walrus', 276.76, 256.42], ['rodian', 279.03, 255.27], ['walrus', 275.32, 275.7], ['rodian', 280.02, 266.13]],
-            then: [[CN, "This... isn't over..."], [M, "He's gone into the dunes. Leave him. The Sand People's enclave is past the canyon."]] },
+          { type: 'clear', obj: 'Survive the Sand People ambush', trigger: [163, 168, 12],
+            spawn: [['tuskenH', 177.3, 166.2], ['tuskenH', 168.9, 155.6], ['tuskenH', 168.0, 141.8], ['tuskenH', 168.8, 139.6]] },
+          { type: 'boss', obj: 'Defeat Calo Nord', boss: 'calo', at: [298.1, 268.9], face: [-1, -1], trigger: [288, 256, 9],
+            say: [{ d: 'ambush_test', who: CN, e: [5] }, { d: 'ambush_test', e: [11] }, { d: 'ambush_test', who: CN, e: [6, 7] }],
+            spawn: [['walrus', 294.9, 268.3], ['rodian', 295.6, 267.1], ['walrus', 299.0, 264.6], ['rodian', 297.8, 264.4]] },
           { type: 'exit', obj: 'Head for the Sand People enclave', at: [288.8, 247.58], r: 2.5 },
         ],
       },
       {
-        // tat_m20aa, the Sand People enclave: a ring corridor round the chieftain's hall. Entry hall
-        // (west), the north and south rings (tat20_09warr), the chieftain's hall (tat20_09chief +
-        // repeating blasters warr_07), the prisoner room east (Griff, tat20_wp_griff)
-        map: 'm20aa', title: 'Tatooine: Sand People Enclave', at: [-27.33, 66.73], face: [1, 0], allies: ['mission', 'canderous'],
+        // tat_m20aa, the Sand People enclave: every warrior is of the Tatooine Sand People faction (7),
+        // hostile to outsiders. With no disguise and no HK-47 to translate there is no talking: the
+        // first warrior at the entrance (tat20_09first_01: E1, E2) and the chieftain himself
+        // (tat20_09chief_01: E79, E80, the no-translator path) end in a fight. Entry hall, south and
+        // north rings (tat20_09warr_01..06, gaffi sticks), the chieftain's hall (tat20_09chief_01 with
+        // the tat20_09warr_07 repeating blasters), Griff's guards (tat20_griffguard), Griff
+        // (tat20_griff: Mission confronts him). Banthas and captive Jawas stand about (people)
+        map: 'm20aa', title: 'Tatooine: Sand People Enclave', at: [-27.33, 66.73], face: [1, 0], allies: ['hk47', 'canderous'],
+        people: ['tat20_bantha', 'tat20_06jawa_01', 'tat20_06jawa_02'],
         doors: {
           d0: [11.86, 84.88, -3.14], d1: [30.01, 66.7, 1.57], d2: [38.72, 66.58, -1.57], d3: [4.29, 48.42, 0],
           d4: [8.04, 58.79, -1.57], d5: [-30.03, 66.64, 1.57], d6: [4.22, 84.88, -3.14], d7: [-37.53, 66.64, 1.57],
         },
-        locked: ['d0', 'd6', 'd5', 'd7'],
+        locked: [],
         steps: [
           { type: 'clear', obj: 'Fight into the enclave', trigger: [-20, 67, 5],
-            say: [[M, "Griff's in here somewhere. The Sand People took him off a Czerka work crew... he's my brother, he's an idiot, and I'm getting him out."]],
-            spawn: [['tuskenG', -18.02, 66.89], ['tusken', -13.42, 68.25], ['tusken', -10, 62]] },
+            say: [{ d: 'tat20_09first_01', who: 'Sand People Warrior', e: [1, 2] }],
+            spawn: [['tuskenG', -18.02, 66.89], ['tusken', -13.42, 68.25], ['tusken', -6, 66], ['tusken', 1.3, 70.4]] },
           { type: 'clear', obj: 'Clear the north ring', trigger: [-8, 82, 6],
-            spawn: [['tusken', -4.14, 88.53], ['tusken', -6.74, 84.59], ['tuskenG', -5.51, 85.24], ['tusken', 14.1, 89.42],
-              ['tusken', 20.89, 89.92], ['tuskenG', 22.12, 90.07]] },
+            spawn: [['tusken', -4.14, 88.53], ['tusken', -6.74, 84.59], ['tusken', -5.51, 85.24], ['tusken', 14.1, 89.42],
+              ['tusken', 20.89, 89.92], ['tusken', 22.12, 90.07]] },
           { type: 'clear', obj: 'Clear the south ring', trigger: [-4, 47, 6],
-            spawn: [['tusken', -6.91, 45.26], ['tusken', -8.5, 49.76], ['tuskenG', 7.02, 46.98], ['tusken', 14.17, 44.38]], opens: ['d3', 'd4'] },
-          { type: 'boss', obj: 'Defeat the chieftain', boss: 'tuskenChief', at: [15.77, 63.74], face: [-1, 0],
-            say: [[K, "The chieftain's hall. His best warriors with him."], [M, "No talking our way out of this one, huh?"]],
-            spawn: [['tuskenH', 18.69, 64.36], ['tuskenH', 13.5, 65.51], ['tuskenH', 8.97, 61.07]],
-            then: [[K, "The chieftain's down. Without him the rest of the tribe won't hold."]], opens: ['d1', 'd2'] },
+            spawn: [['tusken', -6.91, 45.26], ['tusken', -8.5, 49.76], ['tusken', 7.02, 46.98], ['tusken', 14.17, 44.38]], opens: ['d3', 'd4'] },
+          { type: 'boss', obj: 'Defeat the chieftain', boss: 'tuskenChief', fromNpc: 'tat20_09chief_01', at: [15.77, 63.74], face: [-1, 0],
+            trigger: [9, 58, 5],
+            say: [{ d: 'tat20_09chief_01', who: 'Sand People Chieftain', e: [79, 80] }],
+            spawn: [['tuskenH', 18.69, 64.36], ['tuskenH', 13.5, 65.51], ['tuskenH', 8.97, 61.07], ['tuskenH', 8.7, 56.3]], opens: ['d1', 'd2'] },
+          { type: 'clear', obj: "Get past Griff's guards", trigger: [28, 66.7, 4],
+            spawn: [['tuskenG', 32.1, 63.3], ['tusken', 31.8, 70.5]] },
           { type: 'interact', obj: 'Free Griff', at: [41, 66.6], r: 2, label: 'PRISONER',
-            then: [['Griff', "Mission?! Ha, I knew someone would come! I had everything under control, really, I was just about to..."],
-              [M, "Save it, Griff. You can thank the Jedi on the way out."]] },
+            then: [{ d: 'tat20_griff', who: 'Griff', e: [4] }, { d: 'tat20_griff', e: [24] }, { d: 'tat20_griff', who: 'Griff', e: [25] },
+              { d: 'tat20_griff', e: [26] }, { d: 'tat20_griff', who: 'Griff', e: [27] }, { d: 'tat20_griff', e: [28] },
+              { d: 'tat20_griff', who: 'Griff', e: [29] }, { d: 'tat20_griff', e: [30] }, { d: 'tat20_griff', who: 'Griff', e: [31] },
+              { d: 'tat20_griff', e: [32] }, { d: 'tat20_griff', who: 'Griff', e: [33] }] },
           { type: 'exit', obj: 'Leave the enclave', at: [44, 66], r: 2 },
+        ],
+      },
+    ],
+  },
+  kasWalkway: {
+    name: 'Kashyyyk: The Great Walkway', blurb: "Czerka's landing port, Patrol Captain Dehno, Malak's Dark Jedi on the walkway, an audience with Chuundar",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_kash.mp3', par: 600,
+    parts: [
+      {
+        // kas_m22aa, the Czerka landing port, as KOTOR plays it: Janos Vaal meets you off the ramp
+        // about the docking fee (kas22_janos_01), and the guard at the walkway gate warns you about
+        // the katarns out there (kas22_czerkag_01). No fighting here
+        map: 'm22aa', title: 'Kashyyyk: Czerka Landing Port', at: [61.5, 53.5], face: [1, 0.4], allies: ['zaalbar', 'mission'],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Speak with the Czerka representative',
+            actions: [['face', 'kas22_janos_01', 'player'],
+              ['say', [{ d: 'kas22_janos_01', who: 'Janos Vaal', e: [62, 63] },
+                { d: 'kas22_janos_01', who: 'Janos Vaal', e: [71, 84, 86] }]]] },
+          { type: 'scene', obj: 'Head for the walkway gate', trigger: [158, 136, 5],
+            actions: [['face', 'kas22_czerkag_01', 'player'], ['say', [{ d: 'kas22_czerkag_01', who: 'Czerka Guard', e: [3, 4, 5] }]]] },
+          { type: 'exit', obj: 'Go out onto the Great Walkway', at: [165, 140.4], r: 2.5 },
+        ],
+      },
+      {
+        // kas_m22ab, the Great Walkway, the way to Rwookrrorro: the katarn-like kinrath nest by the
+        // port door (kas22_kinrath_05, hostile), Patrol Captain Dehno's patrol over the Wookiee they
+        // shot (kas22_dehno_01: he can be pushed into a fight, E21), the kinrath round the loop
+        // (kas22_kinrath_07), Malak's Dark Jedi waiting by the village (kas22_darkjedi01-03, the
+        // Tatooine trio's lines, tat17_darkjedi01), and the guards at Rwookrrorro's gate who take
+        // Zaalbar to Chuundar (kas22_wookg2_01)
+        map: 'm22ab', title: 'Kashyyyk: Great Walkway', at: [53.5, 273.5], face: [0.4, 1], allies: ['zaalbar', 'mission'],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Fight off the kinrath by the port', trigger: [55, 278, 5],
+            spawn: [['kinrath', 61.9, 285.5], ['kinrath', 57.9, 283.9], ['kinrath', 58.7, 287.0]] },
+          { type: 'scene', obj: 'See what the Czerka patrol is up to', trigger: [71, 291, 5],
+            actions: [['face', 'kas22_dehno_01', 'player'],
+              ['say', [{ d: 'kas22_dehno_01', e: [2, 3] }, { d: 'kas22_dehno_01', who: 'Patrol Captain Dehno', e: [4, 5, 11] },
+                { d: 'kas22_dehno_01', e: [12] }, { d: 'kas22_dehno_01', who: 'Patrol Captain Dehno', e: [13] },
+                { d: 'kas22_dehno_01', e: [56, 61] }, { d: 'kas22_dehno_01', who: 'Patrol Captain Dehno', e: [20, 21] }]]] },
+          { type: 'clear', obj: "Take down Dehno's patrol",
+            from: [['czerkaCapt', 'kas22_dehno_01'], ['czerka', 'kas22_czguard_01'], ['czerkaA', 'kas22_czguard_02']] },
+          { type: 'clear', obj: 'Clear the kinrath off the walkway', trigger: [130, 186, 7],
+            spawn: [['kinrath', 134.8, 178.3], ['kinrath', 150.2, 191.5], ['kinrath', 128.6, 176.2]] },
+          { type: 'boss', obj: "Defeat Malak's Dark Jedi", boss: 'darkJediBoss', fromNpc: 'kas22_darkjedi01', at: [184.9, 321.3], face: [0, -1],
+            trigger: [171, 300, 6],
+            say: [{ d: 'kas22_darkjedi01', who: 'Dark Jedi', e: [1] }],
+            from: [['darkJedi', 'kas22_darkjedi02'], ['darkJediF', 'kas22_darkjedi03']] },
+          { type: 'scene', obj: 'Enter Rwookrrorro', trigger: [221, 315, 4],
+            // the guards know Zaalbar: the mad-claw goes before Chuundar now
+            actions: [['face', 'kas22_wookg2_01', 'player'],
+              ['say', [{ d: 'kas22_wookg2_01', who: 'Wookiee Guard', e: [2, 8] }, { d: 'kas22_wookg2_01', e: [9] },
+                { d: 'kas22_wookg2_01', who: 'Wookiee Guard', e: [10] }, { d: 'kas22_wookg2_01', e: [11] },
+                { d: 'kas22_wookg2_01', who: 'Wookiee Guard', e: [12, 15] }]],
+              ['leave', 'zaalbar']] },
+          { type: 'exit', obj: 'Go into the village', at: [228, 314.5], r: 2.5 },
+        ],
+      },
+      {
+        // kas_m23aa, Rwookrrorro: the villagers want nothing to do with outsiders (kas23_wookgem_01,
+        // kas23_wookgef_01), and Chuundar's hall waits behind the guarded door (kas23ad_door)
+        map: 'm23aa', title: 'Kashyyyk: Rwookrrorro', at: [74.5, 125.5], face: [0.3, -1], allies: ['mission', 'canderous'],
+        people: true,
+        doors: { h0: [95.439, 67.549, -1.117] }, locked: ['h0'],
+        steps: [
+          { type: 'scene', obj: "Find Chuundar's hall", trigger: [80.5, 117.5, 4],
+            actions: [['face', 'kas23_wookgem_05', 'player'], ['face', 'kas23_wookgef_04', 'player'],
+              ['say', [{ d: 'kas23_wookgem_01', who: 'Wookiee', e: [16] }, { d: 'kas23_wookgef_01', who: 'Wookiee', e: [13] }]]] },
+          { type: 'scene', obj: "Find Chuundar's hall", trigger: [90, 72, 4],
+            actions: [['face', 'kas23_wookgua_01', 'player'], ['say', [{ d: 'kas22_wookg2_01', who: 'Wookiee Guard', e: [5] }]]] },
+          { type: 'exit', obj: 'Go before Chuundar', at: [93.7, 66.7], r: 2 },
+        ],
+      },
+      {
+        // kas_m23ad, the Chieftain's hall, as KOTOR plays it (kas23_chuunda_01 from E56): Chuundar
+        // among his Czerka allies holds Zaalbar, tells how he had his brother called mad-claw and
+        // exiled, and sends you down to the Shadowlands to kill another 'mad' Wookiee
+        map: 'm23ad', title: "Kashyyyk: Chuundar's Hall", at: [40.5, 20], face: [-1, -0.3], allies: ['mission', 'canderous'],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Hear out Chuundar', trigger: [27, 15, 5],
+            actions: [['face', 'kas23_chuunda_01', 'player'], ['face', 'zaalbar', 'kas23_chuunda_01'],
+              ['say', [{ d: 'kas23_chuunda_01', who: 'Chuundar', e: [56] }, { d: 'kas23_chuunda_01', e: [65] },
+                { d: 'kas23_chuunda_01', who: 'Chuundar', e: [66, 67, 73, 74] }, { d: 'kas23_chuunda_01', e: [75] },
+                { d: 'kas23_chuunda_01', who: 'Chuundar', e: [76, 89, 90, 82, 83, 92, 93, 94, 95] }, { d: 'kas23_chuunda_01', e: [115] },
+                { d: 'kas23_chuunda_01', who: 'Chuundar', e: [105, 106, 107] }]]] },
+          { type: 'exit', obj: 'Leave for the Shadowlands', at: [43.5, 21], r: 2.5 },
+        ],
+      },
+      {
+        // kas_m22ab again, south to the elevator basket: the guard lets you pass on Chuundar's word and
+        // warns of vermin on the path (kas22_wookg1_01 E7-9), kinrath along it (kas22_kinrath_08),
+        // Chorrawl's hunting party at the kinrath (kas22_kinrath_01-03, kas22_chorraw_01: Bacca's
+        // sword, the mark of a chieftain), and the basket down (kas24aa_kas22ab)
+        map: 'm22ab', title: 'Kashyyyk: Great Walkway', at: [224, 312], face: [-1, -0.2], allies: ['mission', 'canderous'],
+        people: true, skip: ['kas22_darkjedi01', 'kas22_darkjedi02', 'kas22_darkjedi03', 'kas22_dehno_01', 'kas22_czguard_01', 'kas22_czguard_02'],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Make for the Shadowlands basket', trigger: [158, 168, 5],
+            actions: [['face', 'kas22_wookg1_01', 'player'], ['say', [{ d: 'kas22_wookg1_01', who: 'Wookiee Guard', e: [7, 8, 9] }]]] },
+          { type: 'clear', obj: 'Clear the vermin off the path', trigger: [176, 82, 8],
+            spawn: [['kinrath', 186.8, 61.8], ['kinrath', 202.9, 72.4], ['kinrath', 192.0, 72.1]] },
+          { type: 'clear', obj: "Help Chorrawl's hunters with the kinrath", trigger: [219.9, 77.4, 7],
+            from: [['kinrath', 'kas22_kinrath_01'], ['kinrath', 'kas22_kinrath_02'], ['kinrath', 'kas22_kinrath_03']],
+            then: [{ d: 'kas22_chorraw_01', who: 'Chorrawl', e: [1, 17, 22, 24, 25, 27] }] },
+          { type: 'exit', obj: 'Ride the basket down to the Shadowlands', at: [298.5, 97.5], r: 3 },
         ],
       },
     ],
@@ -632,169 +1465,450 @@ export const CAMPAIGNS = {
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_kash.mp3', par: 720,
     parts: [
       {
-        // kas_m24aa, Upper Shadowlands: down from the walkway (west), the kataarn round Jolee's
-        // clearing (kas24_katarn, p_jolee001), kinrath trails (WP_kas24_kinrath_07 / _08), the
-        // Czerka poachers' post (kas24_poffice / pgener), the way down to the lower Shadowlands
+        // kas_m24aa, Upper Shadowlands, as KOTOR plays it: down from the basket (Gorwooken waits
+        // there), katarns at the trail triggers (kas24_katarnenc1 / 5: no creatures are placed, the
+        // triggers spawn them), Jolee Bindo fighting off katarns in his clearing (kas24_joleetrig,
+        // kas24_jolee_01), his camp under the log (kas24_joleehome, kas24_jolee_02: get the Czerka
+        // poachers out). Commander Dern won't go (kas24_poffice_01) and his camp turns on you; then
+        // Jolee opens the Czerka repulsor field to the lower Shadowlands (kas24_force_01)
         map: 'm24aa', title: 'Kashyyyk: Upper Shadowlands', at: [69.38, 148.72], face: [0, 1], allies: ['zaalbar', 'canderous'],
-        doors: {}, locked: [],
+        people: true,
+        doors: { ff: [340.73, 163.48, -2.85] }, locked: [],
         steps: [
-          { type: 'clear', obj: 'Help the old man against the kataarn', trigger: [62, 222, 8],
-            say: [['Zaalbar', "[The Shadowlands. My people do not come down here. Something is fighting up ahead.]"]],
-            spawn: [['kataarn', 70.58, 230.31], ['kataarn', 75.77, 234.74], ['kataarn', 84.05, 233.64], ['kataarn', 77.55, 226.72]],
-            then: [['Jolee Bindo', "Well, now! Not many come down here and live to be rude about it. Jolee Bindo. And you're looking for the Star Map, I'd wager."],
-              ['Jolee Bindo', "It's at the bottom of the Shadowlands. I'll come along. Somebody has to keep you youngsters alive."]] },
-          { type: 'clear', obj: 'Clear the kinrath trail', trigger: [140, 205, 8], join: [['jolee', 77, 231.56]],
-            spawn: [['kinrath', 161.98, 212.93], ['kinrath', 158.23, 198], ['kinrath', 148.61, 188.41], ['kinrath', 148.02, 208.56]] },
-          { type: 'clear', obj: 'Break the Czerka poachers\' post', trigger: [225, 236, 8],
-            say: [['Czerka Officer', "This is Czerka territory! Hunting permits only... and Wookiees go in the cages."],
-              ['Zaalbar', "[Slavers. Here, on my own world.]"]],
-            spawn: [['czerkaA', 233.09, 234.93], ['czerka', 237.19, 218.19], ['czerka', 239.18, 231.33], ['czerkaA', 246.5, 222.25],
-              ['czerka', 233.44, 224.05], ['czerka', 245.21, 227.52]] },
-          { type: 'clear', obj: 'Push through the eastern trail', trigger: [270, 190, 8],
-            spawn: [['kinrath', 275.23, 194.76], ['kinrath', 285.74, 202.65], ['kinrath', 294.67, 198.23], ['kataarn', 281.77, 188.07]] },
-          { type: 'exit', obj: 'Descend to the lower Shadowlands', at: [336, 172], r: 2.5 },
+          { type: 'clear', obj: 'Fight off the katarns on the trail', trigger: [70.5, 166.9, 5],
+            spawn: [['kataarn', 68.0, 175.0], ['kataarn', 65.4, 184.2]] },
+          { type: 'scene', obj: 'Find who is fighting up ahead', trigger: [61, 214.3, 5],
+            actions: [['face', 'jolee', 'player'], ['say', [{ d: 'kas24_jolee_01', e: [0] }]], ['remove', 'jolee']] },
+          // the katarns round Jolee (kas24_katarn_01-04) turn on you; Jolee fights beside you and stays
+          { type: 'clear', obj: 'Help the old man against the katarns', join: [['jolee', 77, 231.56]],
+            from: [['kataarn', 'kas24_katarn_01'], ['kataarn', 'kas24_katarn_02'], ['kataarn', 'kas24_katarn_03'], ['kataarn', 'kas24_katarn_04']],
+            then: [{ d: 'kas24_jolee_01', e: [13, 14, 17, 18] }] },
+          { type: 'clear', obj: "Follow Jolee to his camp", trigger: [112, 224, 6],
+            spawn: [['kataarn', 120.3, 218.5], ['kataarn', 126.0, 213.0]] },
+          { type: 'scene', obj: "Follow Jolee to his camp", trigger: [147.2, 141, 4],
+            // KOTOR (kas24_jolee_02): he knows you want the Star Map; his price is the poachers' camp
+            actions: [['say', [{ d: 'kas24_jolee_02', who: 'Jolee Bindo', e: [23, 32, 38, 68, 71, 72, 73, 74, 80, 81] }]]] },
+          { type: 'scene', obj: 'Get the Czerka poachers out of the Shadowlands', trigger: [236, 230, 9],
+            actions: [['face', 'kas24_poffice_01', 'player'],
+              ['say', [{ d: 'kas24_poffice_01', who: 'Commander Dern', e: [2, 3, 48, 49, 15, 16, 17, 13] }, { d: 'kas24_poffice_01', e: [14] }]]] },
+          { type: 'clear', obj: 'Break the poachers\' camp',
+            from: [['czerkaA', 'kas24_poffice_01'], ['czerka', 'kas24_pgener_01'], ['czerka', 'kas24_pgener_01'], ['czerkaA', 'kas24_pgener_01'],
+              ['czerka', 'kas24_pgener_01'], ['czerkaA', 'kas24_pgener_01']],
+            then: [{ d: 'kas24_jolee_02', who: 'Jolee Bindo', e: [7, 10, 12, 13] }] },
+          { type: 'scene', obj: 'Reach the repulsor field in the east', trigger: [338, 171, 5],
+            actions: [['say', [{ d: 'kas24_force_01', e: [3, 4, 14, 6, 7] }]]], opens: ['ff'] },
+          { type: 'exit', obj: 'Descend to the lower Shadowlands', at: [340.6, 165], r: 2.5 },
         ],
       },
       {
-        // kas_m25aa, Lower Shadowlands: Mandalorian raiders with a wounded Wookiee (kas25_mandalor
-        // 05-07, kas25_hurt), the kinrath grove (vkinrath01), the Mandalorian commander's camp
-        // (BP_COMMAND_WP), the Mark IV droids guarding the Star Map (kas25_defense, kas25_wp_compu)
+        // kas_m25aa, Lower Shadowlands, as KOTOR plays it: Mandalorian stalkers ambush you at the
+        // wounded Wookiee Grrrwahrr (kas25_mandalor05-07, kas25_hurt_01), more of them by his hunting
+        // party's bodies (kas25_wp_mandenc*), their commander called in by his own swoop's signal
+        // (kas25_bike_conv, bp_command_wp), the viper kinrath lair (kas25_kinrath). Revan's computer
+        // at the Star Map tests you, and failing it sets the defense droids on you (kas25_comp_01,
+        // kas25_defense*). Hanging a viper kinrath on the kshyy vine calls the Ritual Beast
+        // (kas25_ritualvine, kas25_wraid: a terentatek), then back up the way you came
         map: 'm25aa', title: 'Kashyyyk: Lower Shadowlands', at: [184.83, 241.5], face: [-1, -1], allies: ['zaalbar', 'jolee'],
+        people: true,
         doors: {}, locked: [],
         steps: [
-          { type: 'clear', obj: 'Save the wounded Wookiee', trigger: [140, 210, 8],
-            say: [['Jolee Bindo', "Mandalorians, this deep? They're after the Star Map too, or something like it."]],
-            spawn: [['mandoBlade', 131.45, 194.31], ['mandoBlade', 137.92, 197.02], ['mando', 138.09, 195.47], ['mando', 134, 200]],
-            then: [['Zaalbar', "[He will live. He says the Mandalorians have a camp to the west, and the old machine to the south is guarded.]"]] },
-          { type: 'clear', obj: 'Get through the kinrath grove', trigger: [106, 140, 7],
-            spawn: [['kinrath', 112, 125], ['kinrath', 115, 135], ['kinrath', 118, 128], ['kinrath', 115.42, 113.46], ['kataarn', 120.1, 118.45]] },
+          { type: 'scene', obj: 'Find the wounded Wookiee', trigger: [147.6, 208.9, 6],
+            actions: [['face', 'kas25_hurt_01', 'player'], ['say', [{ d: 'kas25_hurt_01', who: 'Grrrwahrr', e: [45] }]]] },
+          { type: 'clear', obj: 'Fight off the Mandalorian ambush',
+            from: [['mandoBlade', 'kas25_mandalor05'], ['mando', 'kas25_mandalor06'], ['mando', 'kas25_mandalor07']],
+            then: [{ d: 'kas25_hurt_01', who: 'Grrrwahrr', e: [3, 5, 17, 18, 21, 22, 23, 24, 26] }] },
+          { type: 'clear', obj: 'Hunt the Mandalorians by the bodies', trigger: [99.9, 163.2, 7],
+            spawn: [['mandoBlade', 99.1, 156.5], ['mando', 100.9, 148.8], ['mando', 92.7, 152.0]] },
+          { type: 'interact', obj: 'Signal from the Mandalorian swoop bike', at: [34.0, 110.6], r: 2, label: 'SWOOP BIKE' },
           { type: 'boss', obj: 'Defeat the Mandalorian commander', boss: 'mandoCommander', at: [23.38, 117.97], face: [1, 0],
-            say: [['Mandalorian Commander', "Jedi. Our scouts said you'd come down here. The ancient machine belongs to whoever is strong enough to take it."],
-              ['Jolee Bindo', "Funny, that's what everyone says right before they lose."]],
-            spawn: [['mando', 24.38, 119.15], ['mando', 24.64, 117.06], ['mandoBlade', 27, 114]] },
-          { type: 'clear', obj: 'Destroy the Star Map\'s guardians', trigger: [70, 45, 8],
-            spawn: [['mkFour', 65.66, 38.18], ['mkFour', 75.8, 30.1], ['mkFour', 67.39, 40.65]] },
-          { type: 'interact', obj: 'Access the Star Map', at: [78.32, 20.66], r: 2, label: 'STAR MAP',
-            then: [['Jolee Bindo', "There it is. Old as the trees and twice as stubborn. Get what you need from it... quickly."],
-              ['Zaalbar', "[Something big is coming through the trees!]"]] },
-          { type: 'boss', obj: 'Slay the terentatek', boss: 'terentatek', at: [47.12, 48.79], face: [1, 0],
-            say: [['Jolee Bindo', "A terentatek! The old Jedi hunted those things for a reason. Don't let it close!"]],
-            then: [['Jolee Bindo', "Ha! Haven't seen one of those go down in forty years. The Star Map's ours. Let's get back up the tree."]] },
-          { type: 'exit', obj: 'Return to the surface', at: [70, 40], r: 2.5 },
+            say: [{ d: 'kas25_bike_conv', e: [4, 9, 11] }],
+            spawn: [['mando', 24.38, 119.15], ['mando', 24.64, 117.06]] },
+          { type: 'clear', obj: 'Hunt the last Mandalorians', trigger: [66.7, 85.1, 7],
+            spawn: [['mandoBlade', 77.2, 86.6], ['mando', 81.6, 84.4], ['mando', 73.5, 79.9]] },
+          { type: 'clear', obj: 'Clear the viper kinrath lair', trigger: [91, 86, 6],
+            spawn: [['kinrath', 99.3, 89.4], ['kinrath', 101.6, 81.6], ['kinrath', 118.3, 83.3]] },
+          { type: 'scene', obj: 'Find the Star Map', trigger: [79, 27, 5],
+            // KOTOR (kas25_comp_01): Jolee knows the obstinate machine; you refuse its evaluation
+            actions: [['face', 'kas24_computer', 'player'],
+              ['say', [{ d: 'kas25_comp_01', who: 'Computer', e: [0] }, { d: 'kas25_comp_01', e: [122] },
+                { d: 'kas25_comp_01', who: 'Computer', e: [2, 8, 9, 12, 13, 14, 15, 20, 36] }]]] },
+          { type: 'clear', obj: "Destroy the Star Map's defense droids",
+            spawn: [['mkFour', 65.7, 38.2], ['mkFour', 67.4, 40.7], ['mkFour', 73.7, 27.5], ['mkFour', 75.8, 30.1]],
+            then: [{ d: 'kas25_comp_01', who: 'Computer', e: [123, 124, 125, 53, 54, 55] }] },
+          { type: 'interact', obj: 'Access the Star Map', at: [83.4, 22.9], r: 2.5, label: 'STAR MAP',
+            then: [{ d: 'kas25_starspeak', e: [23, 24, 3, 4] }] },
+          { type: 'interact', obj: 'Hang a viper kinrath on the kshyy vine', at: [188.2, 44.3], r: 2, label: 'KSHYYY VINE',
+            then: [{ d: 'kas25_ritualvine', e: [8, 9, 15, 17] }] },
+          { type: 'boss', obj: 'Slay the Ritual Beast', boss: 'terentatek', at: [174.2, 72.6], face: [0.45, -0.9],
+            say: [{ d: 'kas25_wraid_attk', e: [1] }] },
+          { type: 'exit', obj: 'Return to the upper Shadowlands', at: [185.5, 244], r: 2.5 },
+        ],
+      },
+    ],
+  },
+  kasChuundar: {
+    name: "Kashyyyk: Chuundar's Fall", blurb: "Freyyr's return with Bacca's blade, Chuundar and his Czerka loyalists, the Wookiees rise against the port",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_kash.mp3', par: 480,
+    parts: [
+      {
+        // kas_m23ad, as KOTOR plays the Freyyr path (kas23_chuunda_01 from E123): Freyyr walks in
+        // with Bacca's blade, Zaalbar takes his father's side, and Chuundar calls on his Czerka
+        // guards (kas23_czerkaloy) and his loyal Wookiees (kas23_wookguard2). After: Zaalbar
+        // (kas23_postzaa_01), Freyyr (kas23_freyyr_01) and his guard (kas23_wookgrd_01)
+        map: 'm23ad', title: "Kashyyyk: Chuundar's Hall", at: [40.5, 20], face: [-1, -0.3], allies: ['zaalbar', 'jolee'],
+        people: true, skip: ['zaalbar', 'p_zaalbartemp'],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Confront Chuundar', trigger: [27, 15, 5], join: [['freyyr', 38.5, 19.2]],
+            actions: [['face', 'kas23_chuunda_01', 'player'],
+              ['say', [{ d: 'kas23_chuunda_01', who: 'Chuundar', e: [123] }, { d: 'kas23_chuunda_01', e: [124] },
+                { d: 'kas23_chuunda_01', who: 'Chuundar', e: [125, 126] }, { d: 'kas23_chuunda_01', e: [127, 131, 132] },
+                { d: 'kas23_chuunda_01', who: 'Chuundar', e: [133] }]]] },
+          { type: 'boss', obj: 'Defeat Chuundar', boss: 'chuundar', fromNpc: 'kas23_chuunda_01', at: [14, 7], face: [0.56, 0.83],
+            from: [['czerka', 'kas23_czerkaloy'], ['czerkaA', 'kas23_czerkal003'], ['wookie', 'kas23_wookguard2'], ['wookie', 'kas23_wookguard2']],
+            then: [{ d: 'kas23_postzaa_01', who: 'Zaalbar', e: [0] }, { d: 'kas23_freyyr_01', who: 'Freyyr', e: [14] },
+              { d: 'kas23_wookgrd_01', who: 'Wookiee Guard', e: [3] }] },
+          { type: 'exit', obj: 'Head back to the landing port', at: [43.5, 21], r: 2.5 },
+        ],
+      },
+      {
+        // kas_m22aa: with Chuundar gone the Wookiees turn on Czerka at the landing port (kas22_rebelcut,
+        // the warriors' cries in kas22_wookfht_01, the guards left at the landing pad after,
+        // kas22_wookgrd_01). Fighting through the port beside them is the mod's: KOTOR shows it in a
+        // cutscene. The gate guards, the office, the cages, then back to the Ebon Hawk
+        map: 'm22aa', title: 'Kashyyyk: Czerka Landing Port', at: [161.2, 137], face: [-0.4, -1], allies: ['zaalbar', 'jolee'],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Drive Czerka out of the walkway gate', join: [['wookieAlly', 156.7, 136.9], ['wookieAlly', 155.8, 133.6]],
+            say: [{ d: 'kas22_wookfht_01', who: 'Wookiee Warrior', e: [9, 6] }],
+            from: [['czerka', 'kas22_czerkag_01'], ['czerkaA', 'kas22_czerka2_01'], ['czerka', 'kas22_czerkag_04']] },
+          { type: 'clear', obj: 'Storm the Czerka office', trigger: [149.2, 97.3, 8],
+            from: [['czerkaA', 'kas22_czerkas_01'], ['czerka', 'kas22_xczerka_01'], ['czerkaA', 'kas22_xglobal_03']] },
+          { type: 'clear', obj: 'Break the guard post on the boardwalk', trigger: [110, 62, 8],
+            say: [{ d: 'kas22_wookfht_01', who: 'Wookiee Warrior', e: [4] }],
+            from: [['czerkaCapt', 'kas22_czerkam_01'], ['czerka', 'kas22_czerkam_01'], ['czerkaA', 'kas22_czerkag_03'], ['czerka', 'kas22_xglobal_02']] },
+          { type: 'clear', obj: 'Free the Wookiee cages', trigger: [74.8, 57.4, 8],
+            from: [['czerkaA', 'kas22_czerkag_02'], ['czerka', 'kas22_xglobal_01']],
+            then: [{ d: 'kas22_wookgrd_01', who: 'Wookiee Warrior', e: [5] }] },
+          { type: 'exit', obj: 'Return to the Ebon Hawk', at: [57.1, 51], r: 2.5 },
+        ],
+      },
+    ],
+  },
+// Story order: Dreshdae and the way to the academy, then the academy's trials (the cave renegades,
+// the tombs), then the existing 'korriban' campaign as the final test (Uthar, the Valley, Naga Sadow)
+  korDreshdae: {
+    name: 'Korriban: Dreshdae', blurb: "Xor's ambush at the docks, Sith students who kill for sport, Lashowe's gang, Yuthura and the academy gate",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_townint.mp3', par: 480,
+    parts: [
+      {
+        // korr_m33aa, Dreshdae, as KOTOR plays it: Xor and his Rodian hunters jump Juhani at the
+        // docking bay (kas_xor_dialog, k_xor_ambush_spawn / kas_xor1_spawn); the port authority lets
+        // you into the colony (kor33_portauth, the locked port door k33a_dor_port); Shaardan bullying
+        // three hopefuls (kor33_shaardan); a new student murdering a hopeful (kor33_murderer, k33b_way_sithmrd);
+        // Lashowe's gang (kor33_lashowe); the three students fresh from their tests who want sport
+        // (kor33_siththug1, k33b_way_leader / thug1-3); Yuthura Ban in the cantina (kor33_yuthura,
+        // k33_way_yuthura), then out to the academy road (kor33a_kor33b)
+        map: 'm33aa', title: 'Korriban: Dreshdae', at: [120.3, 174.6], face: [0, 1], allies: ['carth', 'juhaniAlly'], people: true,
+        doors: { p0: [129.272, 158.769, 1.0472] },
+        locked: ['p0'],
+        steps: [
+          { type: 'boss', obj: 'Fight off the ambush at the docking bay', boss: 'xor', at: [109.6, 188.7], face: [1, -0.3], trigger: [118, 184, 5],
+            say: [{ d: 'kas_xor_dialog', e: [1] }],
+            spawn: [['rodian', 104.3, 190.6], ['rodian', 106, 192]],
+            then: [{ d: 'kas_xor_dialog', e: [2, 3, 5, 7, 8, 24, 25] }] },
+          { type: 'scene', obj: 'See the port authority', trigger: [126.5, 163, 3.5],
+            // KOTOR (kor33_portauth): he takes you for a Jedi who has left the order, and lets you through
+            actions: [['face', 'kor33_portauthor', 'player'],
+              ['say', [{ d: 'kor33_portauth', who: 'Port Authority', e: [21, 22, 23, 9] }]]],
+            opens: ['p0'] },
+          { type: 'scene', obj: 'Head into the colony', trigger: [143, 150, 5],
+            // KOTOR (kor33_shaardan): the hopefuls fail his question, and he turns to you
+            actions: [['face', 'kor33_shaardan', 'k33_shastudent1'],
+              ['say', [{ d: 'kor33_shaardan', who: 'Shaardan', e: [0] }, { d: 'kor33_shaardan', e: [1] },
+                { d: 'kor33_shaardan', who: 'Shaardan', e: [2, 3] }, { d: 'kor33_shaardan', e: [4, 5] },
+                { d: 'kor33_shaardan', who: 'Shaardan', e: [6, 7] }, { d: 'kor33_shaardan', e: [8] },
+                { d: 'kor33_shaardan', who: 'Shaardan', e: [9, 10] }]],
+              ['face', 'kor33_shaardan', 'player'],
+              ['say', [{ d: 'kor33_shaardan', who: 'Shaardan', e: [12, 13, 14, 16] }, { d: 'kor33_shaardan', e: [17] },
+                { d: 'kor33_shaardan', who: 'Shaardan', e: [18, 20] }]]] },
+          // KOTOR (kor33_murderer): a student with his new medallion kills a hopeful in the street,
+          // then turns on the witness
+          { type: 'clear', obj: 'Stop the murder in the street', trigger: [162, 184.6, 5],
+            say: [{ d: 'kor33_murderer', who: 'Sith Student', e: [2] }, { d: 'kor33_murderer', e: [3] },
+              { d: 'kor33_murderer', who: 'Sith Student', e: [4, 6] }, { d: 'kor33_murderer', e: [7] },
+              { d: 'kor33_murderer', who: 'Sith Student', e: [8, 14, 11] }],
+            spawn: [['sithStudent', 167.8, 188.9]] },
+          { type: 'scene', obj: 'Walk on through Dreshdae', trigger: [182.1, 198.3, 4],
+            // KOTOR (kor33_lashowe): she wants to be amused; stand up to her and she leaves
+            actions: [['face', 'kor33_lashowe', 'player'], ['face', 'kor33_lasfriend1', 'player'], ['face', 'kor33_lasfriend2', 'player'],
+              ['say', [{ d: 'kor33_lashowe', who: 'Lashowe', e: [71] }, { d: 'kor33_lashowe', e: [72] },
+                { d: 'kor33_lashowe', who: 'Lashowe', e: [3, 4, 45] }, { d: 'kor33_lashowe', e: [46] },
+                { d: 'kor33_lashowe', who: 'Lashowe', e: [47, 57] }, { d: 'kor33_lashowe', e: [58] },
+                { d: 'kor33_lashowe', who: 'Lashowe', e: [34] }, { d: 'kor33_lashowe', e: [35] },
+                { d: 'kor33_lashowe', who: 'Lashowe', e: [36] }, { d: 'kor33_lashowe', e: [37, 38] },
+                { d: 'kor33_lashowe', who: 'Lashowe', e: [39] }]],
+              ['walk', 'kor33_lashowe', 175, 210, 1.5, false], ['walk', 'kor33_lasfriend1', 176, 211, 1.5, false],
+              ['walk', 'kor33_lasfriend2', 174, 211, 1.5], ['remove', 'kor33_lashowe'], ['remove', 'kor33_lasfriend1'], ['remove', 'kor33_lasfriend2']] },
+          // KOTOR (kor33_siththug1): three students celebrating their acceptance want a fight
+          { type: 'clear', obj: 'Deal with the students looking for sport', trigger: [198.5, 187.9, 4],
+            say: [{ d: 'kor33_siththug1', who: 'Sith Student', e: [0] }, { d: 'kor33_siththug1', e: [1] },
+              { d: 'kor33_siththug1', who: 'Sith Student', e: [2] }, { d: 'kor33_siththug1', e: [7] },
+              { d: 'kor33_siththug1', who: 'Sith Student', e: [8, 9] }],
+            spawn: [['sithStudent', 194.7, 189.7], ['sithStudentF2', 191.7, 189.5], ['sithStudentT', 193.1, 191.7], ['sithStudentB', 194.5, 193.2]] },
+          { type: 'scene', obj: 'Find Yuthura Ban in the cantina', trigger: [255.7, 189, 4],
+            // KOTOR (kor33_yuthura): she senses your power and takes you to the academy
+            actions: [['say', [{ d: 'kor33_yuthura', who: 'Yuthura Ban', e: [63, 64, 7, 10, 34, 16, 17, 81] }]]] },
+          { type: 'exit', obj: 'Take the road to the academy', at: [243.6, 161.9], r: 2.5 },
+        ],
+      },
+      {
+        // korr_m33ab, the academy approach: Mekel watching the hopefuls starve at attention for him
+        // (kor33_mekel, kor33_mekfight1-3), the guard at the academy door lets a medallion through
+        // (k33_academyguard, k33b_dor_academy). No fighting here in KOTOR
+        map: 'm33ab', title: 'Korriban: Academy Approach', at: [12, 3], face: [1, 0], allies: ['carth', 'juhaniAlly'], people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Approach the academy', trigger: [66, 0, 5],
+            actions: [['face', 'kor33_mekel', 'player'],
+              ['say', [{ d: 'kor33_mekel', who: 'Mekel', e: [4, 7, 8] }]],
+              ['face', 'kor33_mekfight1', 'player'],
+              ['say', [{ d: 'kor33_mekfight1', who: 'Hopeful', e: [0, 3, 4, 8] }]]] },
+          { type: 'scene', obj: 'Show the guard your medallion', trigger: [79, -1.5, 3],
+            actions: [['face', 'k33_academyguard', 'player'],
+              ['say', [{ d: 'k33_academyguard', who: 'Academy Guard', e: [9, 11, 12] }]]] },
+          { type: 'exit', obj: 'Enter the Sith Academy', at: [81.5, -3], r: 2.5 },
+        ],
+      },
+    ],
+  },
+  korShyrack: {
+    name: 'Korriban: Shyrack Cave', blurb: "Shyracks and dire tuk'ata in the caves under the academy, Thalia May's renegades, the terentatek in the passage",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_valsith.mp3', par: 480,
+    parts: [
+      {
+        // korr_m34aa, the Shyrack cave, as KOTOR plays it: the shyrack nests the triggers wake
+        // (k34_trg_shywyrm1-4 / shywest1-4 at the k34_way_shywrm* / shywst* spots), the dire tuk'ata
+        // (k34_way_tukdir1a / b), Thalia May and the students who fled Uthar rather than kill on his
+        // whim (kor34_thaliamay: she asks you to kill the beast blocking their way out), the alpha
+        // shyrack (k34_way_shywyrm) and the terentatek (kor34_monster) at the east passage.
+        // Mod: the renegades fight beside you to the beast (in KOTOR they wait in their camp)
+        map: 'm34aa', title: 'Korriban: Shyrack Cave', at: [12, 151], face: [1, 0], allies: ['carth', 'juhaniAlly'], people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Clear the shyracks in the entry tunnel', trigger: [48.9, 164.7, 7],
+            spawn: [['shyrack', 61.1, 153.6], ['shyrack', 66.5, 149.2], ['shyrack', 58.7, 153.9]] },
+          { type: 'clear', obj: 'Push through the shyrack nest', trigger: [110, 180, 7],
+            spawn: [['shyrack', 110.7, 195.6], ['shyrack', 109.2, 183.8], ['shyrack', 116.4, 195.3], ['shyrack', 118.6, 186.2]] },
+          { type: 'clear', obj: 'Push through the shyrack nest', trigger: [118, 140, 7],
+            spawn: [['shyrack', 122.4, 135.4], ['shyrack', 123.6, 128.1], ['shyrack', 114, 137.5], ['shyrack', 110.7, 129.2]] },
+          { type: 'scene', obj: 'Find who is hiding in the caves', trigger: [114, 106, 5],
+            // KOTOR (kor34_thaliamay): they won't go back to be executed; the passage out is blocked
+            actions: [['face', 'kor34_thaliamay', 'player'], ['face', 'kor34_sithrebel1', 'player'], ['face', 'kor34_sithrebel2', 'player'],
+              ['say', [{ d: 'kor34_thaliamay', who: 'Thalia May', e: [1, 5, 7, 8, 9, 13, 14, 15, 17] }]],
+              ['remove', 'kor34_thaliamay'], ['remove', 'kor34_sithrebel1'], ['remove', 'kor34_sithrebel2']] },
+          { type: 'clear', obj: "Fight off the dire tuk'ata", trigger: [148, 164, 6],
+            join: [['thaliaAlly', 113.3, 100], ['rebelAlly', 110.6, 98.8], ['rebelAlly', 112.7, 98.9]],
+            spawn: [['tukataDire', 148.4, 174.2], ['tukataDire', 150.9, 158.9], ['tukata', 146.1, 169.1]] },
+          { type: 'clear', obj: 'Clear the shyracks before the passage', trigger: [192, 140, 6],
+            spawn: [['shyrack', 195, 132], ['shyrack', 195, 156.3], ['shyrack', 198.9, 149.2]] },
+          { type: 'boss', obj: 'Slay the beast in the passage', boss: 'terentatek', at: [227.9, 136.9], face: [-1, 0], trigger: [212, 137, 5],
+            spawn: [['shyrackAlpha', 214.9, 135.8]],
+            then: [{ d: 'kor34_thaliamay', who: 'Thalia May', e: [20, 21, 22, 23] }], leave: ['thaliaAlly', 'rebelAlly'] },
+          { type: 'exit', obj: 'Take the passage out of the caves', at: [245.3, 140.6], r: 2.5 },
+        ],
+      },
+    ],
+  },
+  korTombs: {
+    name: 'Korriban: Tombs of the Dark Lords', blurb: "Ajunta Pall's ghost and Shaardan's ambush, Jorak Uln's deadly test, Marka Ragnos's droid army",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_valsith.mp3', par: 720,
+    parts: [
+      {
+        // korr_m37aa, the Tomb of Ajunta Pall, as KOTOR plays it: the sealed doors (k37_doorlocked),
+        // the dire tuk'ata (k37_way_diretuka / b), the Mark I droids on the bridge the lever works
+        // (kor37_bridge1-4, kor37_droidlever: mod, the droids wake and the lever opens the sealed door
+        // beyond), Ajunta Pall's ghost by his sarcophagus (kor37_freedonnad, k37_way_freedon), the
+        // three blades and the statue (k37_statue), and Shaardan waiting at the entrance to take the
+        // sword (kor37_shaardan, k37_way_shaardan)
+        map: 'm37aa', title: 'Korriban: Tomb of Ajunta Pall', at: [14, 18], face: [1, 0], allies: ['carth', 'juhaniAlly'], people: true,
+        doors: {
+          a0: [24.75, 18.0, -1.5708], s1: [44.25, 18.0, -1.5708], s2: [114.0, 24.0, -1.5708], f0: [132.0, 24.0, -1.5708],
+          t0: [142.278, 23.775, -1.5708],
+        },
+        locked: ['s1', 's2'],
+        steps: [
+          { type: 'interact', obj: 'Open the sealed door', at: [42, 18], r: 2, label: 'SEALED DOOR', opens: ['s1'] },
+          { type: 'clear', obj: "Kill the dire tuk'ata", trigger: [58, 19, 5],
+            spawn: [['tukataDire', 66.1, 21.3], ['tukataDire', 69.5, 21]] },
+          { type: 'clear', obj: 'Destroy the droids on the bridge', trigger: [70, 15, 4],
+            from: [['mkOne', 'kor37_bridge1'], ['mkOne', 'kor37_bridge2'], ['mkOne', 'kor37_bridge3'], ['mkOne', 'kor37_bridge4']] },
+          { type: 'interact', obj: 'Pull the lever', at: [107, 22.5], r: 2, label: 'LEVER', opens: ['s2'] },
+          { type: 'scene', obj: 'Enter the burial chamber', trigger: [135.3, 24, 3],
+            // KOTOR (kor37_freedonnad): Ajunta Pall remembers his fall and asks you to take his sword
+            // away; one of the three blades in his sarcophagus is his, the riddle names it
+            actions: [['say', [{ d: 'kor37_freedonnad', who: 'Ajunta Pall', e: [0, 1, 2, 3, 4, 5, 6, 7, 10, 12, 15, 18, 19, 21, 22, 23] }]]] },
+          { type: 'interact', obj: 'Search the sarcophagus', at: [144.3, 23.7], r: 2, label: 'SARCOPHAGUS' },
+          { type: 'interact', obj: 'Place the sword on the statue', at: [157, 24], r: 2, label: 'STATUE',
+            then: [{ d: 'k37_statue', who: 'Statue', e: [0, 4] }] },
+          { type: 'boss', obj: 'Defeat Shaardan', boss: 'shaardan', at: [19.9, 19.3], face: [1, 0], trigger: [32, 18, 5],
+            say: [{ d: 'kor37_shaardan', who: 'Shaardan', e: [1, 3, 4, 6, 7, 12] }] },
+          { type: 'exit', obj: 'Leave the tomb', at: [10, 18], r: 2.5 },
+        ],
+      },
+      {
+        // the Tomb of Tulak Hord (area m38aa, in korr_m38ab.rim), as KOTOR plays it: shyracks in the
+        // side crypt (k38b_way_wyrma / b), dire tuk'ata in the halls (k38b_way_dire1a-2b) and the tuk'ata
+        // queen (kor38b_tukataqun), the console that opens the gas door (k38b_plc_console,
+        // k38b_dor_locked), the nerve toxin trap (kor38b_gastrig), and Jorak Uln's test: answer his
+        // questions or Mekel dies; spare Mekel and the two of you turn on him (kor38b_jorakuln,
+        // kor38b_mekel). Then Tulak Hord's sarcophagus. Mod: no blackout, the test is held where
+        // Jorak stands
+        map: 'm38aa', title: 'Korriban: Tomb of Tulak Hord', at: [14, 55.5], face: [1, 0], allies: ['carth', 'juhaniAlly'], people: true,
+        skip: ['kor38b_mekel'],
+        doors: {
+          g0: [99.75, 75.0, -1.5708], d4: [119.25, 75.0, -1.5708], j0: [137.141, 75.0, -1.5708], d6: [147.416, 74.775, -1.5708],
+        },
+        locked: ['g0', 'j0'],
+        steps: [
+          { type: 'clear', obj: 'Clear the shyracks in the side crypt', trigger: [52, 30, 7],
+            spawn: [['shyrack', 50.4, 16.8], ['shyrack', 55.1, 16.1], ['shyrackAlpha', 52.5, 25]] },
+          { type: 'clear', obj: "Kill the dire tuk'ata in the hall", trigger: [54, 70, 6],
+            spawn: [['tukataDire', 56.3, 74.7], ['tukataDire', 61.5, 73.9]] },
+          { type: 'clear', obj: "Drive off the tuk'ata queen", trigger: [76, 74, 6],
+            spawn: [['tukataQueen', 88.7, 74.8], ['tukataDire', 91.5, 74.5], ['tukataDire', 80.9, 73.9]] },
+          { type: 'interact', obj: 'Work the console', at: [90.5, 75], r: 2, label: 'CONSOLE', opens: ['g0'] },
+          { type: 'scene', obj: 'Go deeper into the tomb', trigger: [102, 75, 2.5],
+            actions: [['say', [{ d: 'kor38b_jorakuln', e: [91, 92] }, { d: 'kor38b_jorakuln', who: 'Jorak Uln', e: [95, 96] }]], ['wait', 0.6]] },
+          { type: 'scene', obj: "Face Jorak Uln's test", trigger: [116, 75, 3],
+            actions: [['face', 'kor38b_jorakuln', 'player'],
+              ['say', [{ d: 'kor38b_jorakuln', who: 'Jorak Uln', e: [0, 5] }, { d: 'kor38b_jorakuln', e: [6] },
+                { d: 'kor38b_jorakuln', who: 'Jorak Uln', e: [7, 9, 10] }, { d: 'kor38b_jorakuln', e: [11] },
+                { d: 'kor38b_jorakuln', who: 'Jorak Uln', e: [12, 20, 21, 22, 23] }, { d: 'kor38b_jorakuln', e: [24] },
+                { d: 'kor38b_jorakuln', who: 'Jorak Uln', e: [25, 26, 27, 63, 64] }, { d: 'kor38b_jorakuln', e: [65] },
+                { d: 'kor38b_jorakuln', who: 'Jorak Uln', e: [67] }]]] },
+          { type: 'boss', obj: 'Defeat Jorak Uln', boss: 'jorak', fromNpc: 'kor38b_jorakuln', at: [121.8, 75], face: [-1, 0],
+            join: [['mekelAlly', 130, 75]],
+            then: [{ d: 'kor38b_mekel', who: 'Mekel', e: [0, 1, 3, 4] }], opens: ['j0'], leave: ['mekelAlly'] },
+          { type: 'interact', obj: "Open Tulak Hord's sarcophagus", at: [147.5, 74.8], r: 2, label: 'SARCOPHAGUS', exit: true },
+        ],
+      },
+      {
+        // the Tomb of Marka Ragnos (area m38ab, in korr_m38aa.rim), as KOTOR plays it: the war droids
+        // that guard their master's quiet on the stairs (kor38a_wardroid / 4 / 5, k38a_wardroid), the
+        // sealed door (k38a_door_locked), and the Mark VII prototype assassin droid hiding in the tomb
+        // (k38a_assassindrd): it wants its combat programming shut down; get it wrong and it fights,
+        // with the two Mark II droids it built (kor38a_wardroid2 / 3)
+        map: 'm38ab', title: 'Korriban: Tomb of Marka Ragnos', at: [17, 75], face: [1, 0], allies: ['carth', 'juhaniAlly'], people: true,
+        skip: ['kor38a_trapdroid'],
+        doors: { l0: [137.256, 75.14, -1.5708], d6: [147.416, 74.775, -1.5708] },
+        locked: ['l0'],
+        steps: [
+          { type: 'clear', obj: 'Destroy the war droids at the foot of the stairs', trigger: [24, 75, 5],
+            say: [{ d: 'k38a_wardroid', who: 'War Droid', e: [0] }],
+            spawn: [['warDroid3', 29.5, 75], ['warDroid3', 45.3, 72.8], ['warDroid5', 47.1, 74.5]] },
+          { type: 'clear', obj: 'Fight up the stairs', trigger: [58, 75, 5],
+            spawn: [['warDroid3', 63.6, 76.9], ['warDroid3', 67.3, 72.7], ['warDroid5', 65.2, 74.7]] },
+          { type: 'clear', obj: 'Fight up the stairs', trigger: [76, 75, 5],
+            say: [{ d: 'k38a_wardroid', who: 'War Droid', e: [1] }],
+            spawn: [['warDroid3', 81.3, 77.5], ['warDroid3', 85.4, 72.7], ['warDroid5', 83, 74.4]] },
+          { type: 'clear', obj: 'Fight up the stairs', trigger: [94, 75, 5],
+            spawn: [['warDroid3', 99.8, 76.8], ['warDroid3', 103.3, 74], ['warDroid5', 101.2, 74.3]] },
+          { type: 'clear', obj: 'Break the last droid line', trigger: [112, 75, 5],
+            say: [{ d: 'k38a_wardroid', who: 'War Droid', e: [2] }],
+            spawn: [['warDroid4', 121.1, 72.7], ['warDroid4', 117.2, 77.1], ['warDroid5', 119, 74.3]] },
+          { type: 'clear', obj: 'Destroy the guards at the sealed door', trigger: [128, 75, 5],
+            spawn: [['warDroid4', 135.6, 72.5], ['warDroid5', 135.5, 77.2]], opens: ['l0'] },
+          { type: 'scene', obj: 'Find what the droids are guarding', trigger: [141, 75, 3],
+            // KOTOR (k38a_assassindrd): the escaped prototype asks you to remove its kill programming;
+            // a mistake wakes its combat matrix
+            actions: [['face', 'k38a_assassindrd', 'player'],
+              ['say', [{ d: 'k38a_assassindrd', who: 'Assassin Droid', e: [2, 3, 4, 9, 10, 11, 14, 15, 17, 18] }]]] },
+          { type: 'boss', obj: 'Destroy the Mark VII assassin droid', boss: 'ragnosDroid', fromNpc: 'k38a_assassindrd', at: [145.5, 74.7], face: [-1, 0],
+            from: [['mkTwo', 'kor38a_wardroid2'], ['mkTwo', 'kor38a_wardroid3']] },
+          { type: 'interact', obj: "Open Marka Ragnos's sarcophagus", at: [147.5, 74.7], r: 2, label: 'SARCOPHAGUS', exit: true },
         ],
       },
     ],
   },
   korriban: {
-    name: 'Korriban: Sith Academy', blurb: 'Break out of the Sith Academy, cross the Valley of the Dark Lords, face Uthar in Naga Sadow\'s tomb',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_acad.mp3', par: 780,
+    name: 'Korriban: Sith Academy', blurb: 'Enter the Sith Academy as a prospect, cross the Valley of the Dark Lords, the final test in Naga Sadow\'s tomb',
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_acad.mp3', par: 600,
     parts: [
       {
-        // korr_m35aa, the Sith Academy: in from the entrance (kor35_kor33b, south), the main hall where
-        // Uthar and Yuthura stand (kor35_utharwynn / kor35_yuthura), the east corridor to the duelling
-        // ring (kor35_door2, kor35_sithduel) and the torture room (kor35_door003, kor35_torturer /
-        // kor35_victim), the north training hall (kor35_sithteach2/3, kor35_studfight*), out to the
-        // Valley (kor35_kor36)
-        map: 'm35aa', title: 'Korriban: Sith Academy', at: [121.3, 57.5], face: [0, 1], allies: ['carth', 'juhaniAlly'],
+        // korr_m35aa, the Sith Academy, as KOTOR plays it: no fighting. Yuthura brings you before
+        // Uthar with the other prospects (kor35_utharwynn: the welcome, Lashowe and Shaardan
+        // sneering), students and masters go about the halls (people), and Uthar sends you to the
+        // Valley for the final test
+        map: 'm35aa', title: 'Korriban: Sith Academy', at: [121.3, 57.5], face: [0, 1], allies: ['carth', 'juhaniAlly'], people: true,
         doors: {
           d0: [121.5, 170.25, -3.14], d1: [32.25, 63, 0], d2: [188.25, 82.5, -3.14], d3: [188.25, 63, 0], d4: [121.5, 159.75, -3.14],
           d5: [121.5, 51.75, 0], d6: [136.35, 87.61, 2.36], d7: [106.64, 87.6, -2.36], d8: [121.5, 33.75, 0],
         },
-        locked: ['d0', 'd1', 'd5', 'd6', 'd7', 'd8'],
+        locked: ['d1'],
         steps: [
-          { type: 'clear', obj: 'Fight your way across the main hall', trigger: [121, 66, 5],
-            say: [['Uthar Wynn', "A Jedi, walking into my academy as if invited. Bold. Foolish, but bold."],
-              ['Uthar Wynn', "Students! Whoever brings me this Jedi's lightsaber earns their place among the Sith."],
-              ['Juhani', "So much for the quiet approach."]],
-            spawn: [['sithStudent', 116.46, 76.89], ['sithStudentF', 126.2, 80], ['sithStudentB', 128.51, 75.26], ['trooper', 138.65, 73.74],
-              ['trooper', 104.12, 72.5], ['sithStudentF', 119.79, 72.91]],
-            then: [[C, "Uthar and Yuthura slipped out while we were busy. Where did they go?"],
-              ['Juhani', "Prisoners are kept in the east wing. Someone there will know."]] },
-          { type: 'clear', obj: 'Clear the east corridor', trigger: [165, 72, 5],
-            spawn: [['trooper', 175, 72.6], ['trooper', 180, 71], ['sithStudent', 185.06, 72.6], ['sithStudentF', 186.52, 73.1]], opens: ['d3'] },
-          { type: 'boss', obj: 'Defeat the academy champion in the duelling ring', boss: 'sithDuelist', at: [194.04, 49.05], face: [-1, 0],
-            say: [['Academy Champion', "The ring is mine, Jedi. Nobody leaves it standing but me."]],
-            spawn: [['sithStudentF', 182.23, 48.71], ['sithStudentB', 186.3, 51.03]], opens: ['d2'] },
-          { type: 'clear', obj: 'Stop the torturer', trigger: [188, 86, 4],
-            spawn: [['sithStudent', 185.07, 94.08], ['sithStudentF', 184, 90], ['trooper', 190.09, 84.16]] },
-          { type: 'interact', obj: 'Free the prisoner', at: [180.69, 92.07], r: 2, label: 'PRISONER',
-            then: [['Prisoner', "Thank you... thank you. Uthar took his favourite down to the Valley. The Tomb of Naga Sadow."],
-              ['Prisoner', "He tests his best students there. Most of them don't come back."]] },
-          { type: 'clear', obj: 'Break through the training hall', trigger: [121, 135, 6],
-            say: [['Sith Master', "The academy is locked down. You won't reach the Valley."]],
-            spawn: [['darkJediF', 116.33, 143.45], ['sithStudentF', 127.8, 149.02], ['sithStudent', 113.36, 148.65], ['sithStudentB', 126.2, 149.77],
-              ['sithStudent', 114.17, 144.63], ['trooper', 123.67, 155]],
-            opens: ['d4'] },
+          { type: 'scene', obj: 'Present yourself to Master Uthar', trigger: [121, 66, 4.5],
+            actions: [['face', 'kor35_utharwynn', 'player'], ['face', 'kor35_yuthura', 'kor35_utharwynn'],
+              ['say', [{ d: 'kor35_utharwynn', who: 'Uthar Wynn', e: [98] }, { d: 'kor35_utharwynn', who: 'Yuthura Ban', e: [99] },
+                { d: 'kor35_utharwynn', who: 'Shaardan', e: [135] }, { d: 'kor35_utharwynn', who: 'Lashowe', e: [134] },
+                { d: 'kor35_utharwynn', who: 'Uthar Wynn', e: [100, 105, 106, 107, 108] }]]] },
+          { type: 'reach', obj: 'Look around the academy', at: [121.5, 128], r: 4 },
+          { type: 'scene', obj: 'Return to Master Uthar', trigger: [122, 78, 4],
+            actions: [['face', 'kor35_utharwynn', 'player'], ['say', [{ d: 'kor35_utharwynn', who: 'Uthar Wynn', e: [91, 96, 93] }]]], opens: ['d4'] },
           { type: 'exit', obj: 'Head out to the Valley of the Dark Lords', at: [121.62, 157.72], r: 2.5 },
         ],
       },
       {
-        // korr_m36aa, the Valley of the Dark Lords: down the canyon from the academy (K36_WAY_K35),
-        // Calo Nord's last ambush (POST_CaloNord, kor_calo_thug*), the Sith guards at the valley mouth
-        // (kor36_sithguard1), the archaeology digs (kor36_sitharche*, kor36_dakvesser), the assassin
-        // by Ajunta Pall's tomb (kor36_sithassass), the tuk'ata nest at Tulak Hord's (kor36_tukata*),
-        // to the Tomb of Naga Sadow (kor36_kor39, north-west)
-        map: 'm36aa', title: 'Korriban: Valley of the Dark Lords', at: [38.3, 3.5], face: [0, 1], allies: ['carth', 'juhaniAlly'],
+        // korr_m36aa, the Valley of the Dark Lords: Sith guards and archaeologists at the digs
+        // (people; kor36_sithguard: "beware of the tuk'ata"), the tuk'ata packs that nest among
+        // the tombs, to the Tomb of Naga Sadow (kor36_kor39, north-west)
+        map: 'm36aa', title: 'Korriban: Valley of the Dark Lords', at: [38.3, 3.5], face: [0, 1], allies: ['carth', 'juhaniAlly'], people: true,
         music: 'mus_bat_valsith.mp3',
         doors: {
           d0: [24.23, 181.47, 1.3], d1: [120.32, 248.38, -1.58], d3: [13.78, 184.35, 1.3], d4: [17.62, 251.1, 1.71],
           d5: [131.13, 248.3, -1.58], d6: [145.18, 182.85, -1.17], d7: [37.28, -1.54, 2.82], d8: [33.79, -11.99, 2.82], d9: [135.21, 178.61, -1.17],
         },
-        locked: ['d0', 'd1', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9'],
+        locked: [],
         steps: [
-          { type: 'boss', obj: 'Survive Calo Nord\'s ambush', boss: 'calo', at: [47.5, 25.08], face: [-1, -1],
-            say: [['Calo Nord', "Did you think I'd stay buried on Tatooine? Davik's money is gone, but Malak pays better."],
-              [C, "This guy doesn't know when to quit."]],
-            spawn: [['rodian', 48, 19.16], ['walrus', 44.99, 20.4], ['rodian', 47.97, 28.3]],
-            then: [['Calo Nord', "Not... again..."], ['Juhani', "The valley is just ahead. Stay close."]] },
-          { type: 'clear', obj: 'Break the Sith guard at the valley mouth', trigger: [75, 115, 8],
-            spawn: [['trooper', 80.51, 121.53], ['trooper', 69.38, 123.56], ['sithStudentB', 67.7, 140.71], ['sithStudent', 76.62, 128]] },
-          { type: 'clear', obj: 'Scatter the Sith at the dig sites', trigger: [90, 150, 8],
-            spawn: [['sithStudentF', 88.43, 143.22], ['sithStudent', 92.43, 144.67], ['trooper', 73.69, 157.49], ['trooper', 88.97, 163.56],
-              ['sithStudentF', 83.94, 146.87]] },
-          { type: 'clear', obj: 'Deal with the assassins by the western tombs', trigger: [58, 185, 8],
-            say: [['Juhani', "Someone's waiting by Ajunta Pall's tomb. I can feel the hate from here."]],
-            spawn: [['darkJediF', 41.43, 181.96], ['sithStudentF', 52.91, 189.19], ['trooper', 61.38, 203.71], ['sithStudentB', 55.02, 161.27]] },
-          { type: 'clear', obj: 'Clear the upper valley', trigger: [80, 215, 8],
-            spawn: [['sithStudent', 96.11, 215.61], ['sithStudentF', 99.43, 211], ['trooper', 72.41, 223.08], ['trooper', 88.08, 217.47],
-              ['sithStudentB', 65.53, 228.8]] },
-          { type: 'clear', obj: 'Drive off the tuk\'ata pack', trigger: [98, 246, 8],
-            say: [[C, "Tuk'ata. The old Sith bred them to guard the tombs. Looks like they still do."]],
+          { type: 'reach', obj: 'Go down into the valley', at: [75, 116], r: 5 },
+          { type: 'scene', obj: 'Go down into the valley',
+            actions: [['face', 'kor36_sithguard1', 'player'], ['say', [{ d: 'kor36_sithguard', who: 'Sith Guard', e: [5, 6] }]]] },
+          { type: 'clear', obj: "Fight off the tuk'ata", trigger: [62, 170, 9],
+            spawn: [['tukata', 52, 176], ['tukata', 47, 170], ['tukata', 56, 181], ['tukata', 44, 178]] },
+          { type: 'clear', obj: "Get past the tuk'ata in the upper valley", trigger: [80, 215, 8],
+            spawn: [['tukata', 72.41, 223.08], ['tukata', 88.08, 217.47], ['tukata', 65.53, 228.8], ['tukata', 96.11, 215.61]] },
+          { type: 'clear', obj: "Drive off the tuk'ata pack at their nest", trigger: [98, 246, 8],
             spawn: [['tukataQueen', 108.21, 247.94], ['tukata', 112.66, 250.13], ['tukata', 113.17, 246.03], ['tukata', 101.27, 247.65],
-              ['tukata', 94.02, 249.64]],
-            then: [['Juhani', "Naga Sadow's tomb is the one at the far end, west. Uthar went in alone."]] },
+              ['tukata', 94.02, 249.64]] },
           { type: 'exit', obj: 'Enter the Tomb of Naga Sadow', at: [36.47, 253.92], r: 2.5 },
         ],
       },
       {
-        // korr_m39aa, the Tomb of Naga Sadow: in from the Valley (west), the south burial chamber with
-        // its two terentateks (kor39_rancor, kor39_cut_teren), the acid door (kor39_dooracid), the Star
-        // Map chamber (k39_door_starmap, k39_map_starmap), where Uthar and Yuthura catch up
-        // (kor39_utharwynn / kor39_yuthura)
+        // korr_m39aa, the Tomb of Naga Sadow: Uthar sets the final test (kor39_utharwynn), the
+        // terentateks in the south burial chamber, the Star Map deep inside (k39_plc_starmap), and
+        // the test's last lesson: kill Yuthura. Refuse, and both turn on you
         map: 'm39aa', title: 'Korriban: Tomb of Naga Sadow', at: [15.27, 107.23], face: [1, 0], allies: ['carth', 'juhaniAlly'],
-        music: 'mus_bat_valsith.mp3',
+        music: 'mus_bat_valsith.mp3', hideProps: ['kor39_acidwall', 'kor39_acidwall2'],
         doors: {
           d0: [-3.8, 108, -1.57], d2: [52.5, 155.25, 0], d3: [52.5, 173.25, 0], d4: [116.95, 108, 1.57], d5: [6.75, 108, -1.57],
           d7: [70.5, 27.75, -3.14], d8: [80.25, 108, -1.57],
         },
-        locked: ['d0', 'd2', 'd3', 'd5', 'd7'],
+        locked: [],
         steps: [
-          { type: 'reach', obj: 'Search the burial chamber to the south', at: [52.5, 58], r: 4,
-            say: [['Juhani', "The air here is thick with old blood. Naga Sadow's guardians may not all be dead."]] },
+          { type: 'scene', obj: 'Hear out the final test',
+            actions: [['say', [{ d: 'kor39_utharwynn', who: 'Uthar Wynn', e: [3] }, { d: 'kor39_utharwynn', who: 'Yuthura Ban', e: [4] },
+              { d: 'kor39_utharwynn', who: 'Uthar Wynn', e: [10, 11, 12] }, { d: 'kor39_utharwynn', who: 'Yuthura Ban', e: [13] }]]] },
+          { type: 'reach', obj: 'Search the burial chamber to the south', at: [52.5, 58], r: 4 },
           { type: 'boss', obj: 'Slay the terentateks', boss: 'terentatek', at: [78.06, 48.72], face: [-1, 0],
-            say: [[C, "Two of them?! Who keeps pets in a tomb?"]],
-            spawn: [['terentatekS', 78.37, 37.28]],
-            then: [['Juhani', "Their hides are scarred with acid. The sealed door in the main hall must lead deeper in."]],
-            opens: ['d8', 'd4'] },
-          { type: 'interact', obj: 'Access the Star Map', at: [129.76, 107.42], r: 2.5, label: 'STAR MAP',
-            then: [[C, "That's the last piece of the puzzle. Now we know where the Star Forge is."],
-              ['Uthar Wynn', "And now so do I. Thank you, Jedi. You've saved me a great deal of digging."]] },
-          { type: 'boss', obj: 'Defeat Uthar Wynn', boss: 'uthar', at: [100, 108], face: [1, 0],
-            say: [['Uthar Wynn', "Yuthura thought I'd fall to you. She was wrong about that, as she was about so much."],
-              ['Yuthura Ban', "Kill the Jedi, Master. Then we'll see which of us is wrong."]],
-            spawn: [['yuthura', 98, 105.5]],
-            then: [['Uthar Wynn', "The academy... will choose another... the Sith endure..."],
-              ['Juhani', "Korriban's Star Map is ours. Back to the Ebon Hawk."]] },
+            spawn: [['terentatekS', 78.37, 37.28]], opens: ['d8', 'd4'] },
+          { type: 'interact', obj: 'Reach the Star Map', at: [127.5, 107.7], r: 2.5, label: 'STAR MAP' },
+          { type: 'boss', obj: 'Defeat Uthar Wynn and Yuthura Ban', boss: 'uthar', at: [100, 108], face: [1, 0],
+            say: [{ d: 'kor39_utharwynn', who: 'Uthar Wynn', e: [20] }, { d: 'kor39_utharwynn', who: 'Yuthura Ban', e: [21] },
+              { d: 'kor39_utharwynn', who: 'Uthar Wynn', e: [25, 27, 28, 29] }, { d: 'kor39_utharwynn', who: 'Yuthura Ban', e: [30] },
+              { d: 'kor39_utharwynn', who: 'Uthar Wynn', e: [31] }, { d: 'kor39_utharwynn', who: 'Uthar Wynn', e: [36] },
+              { d: 'kor39_utharwynn', who: 'Yuthura Ban', e: [37] }],
+            spawn: [['yuthura', 98, 105.5]] },
           { type: 'exit', obj: 'Return to the Ebon Hawk', at: [92, 108], r: 2.5 },
         ],
       },
@@ -805,82 +1919,313 @@ export const CAMPAIGNS = {
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_sithbs.mp3', par: 720,
     parts: [
       {
-        // lev_m40aa, the detention block: the party cell (lev40_sp*cell), the interrogation room
-        // where Carth and Bastila are held (lev40_torturer, p_carth002 / p_bastilla001), the
-        // equipment room, the techs' corridor, the central hub, the guard barracks
-        // (lev40_guard1), the lift to the command deck (east, plev_wpnpcext)
-        map: 'm40aa', title: 'Leviathan: Detention Block', at: [12, 58], face: [1, 0], allies: [],
+        // lev_m40aa, the detention block, as KOTOR plays it: the commander hears the boarding report
+        // (lev40_sithcomman), Saul Karath interrogates you through the torture room door while Carth
+        // and Bastila hang in the torture cages (lev40_saul403), then the three of you come round
+        // (lev40_bast400). A crewmate who slipped the search unlocks the cells from the brig computer
+        // (lev40_brigcomp: "aft brig unsecured"); Carth knows where the gear is and Bastila plans the
+        // break for the bridge. The only hostiles on the level (fac 1): the techs in the corridor east,
+        // the officers at the starboard brig control and the patrol outside it (starguard), the guard
+        // barracks (lev40_guard1). The commander and his two troopers are cutscene actors (neutral):
+        // not placed. The lift to the command deck is east (plev_wpnpcext)
+        map: 'm40aa', title: 'Leviathan: Detention Block', at: [22.48, 46.22], face: [0, 1], allies: [], people: true,
+        skip: ['sithcommander', 'sithtrooper1', 'sithtrooper2', 'lev40_torturer'],
         doors: {
           d8: [17.95, 58, 1.57], d2: [24, 51.15, -3.14], d3: [31.75, 65.55, -3.14], d7: [17.95, 73.2, 1.57],
           d10: [37.8, 58, 1.57], d0: [64, 72.85, -3.14], d11: [64, 85.15, 0], d1: [108.85, 65, 1.57],
           d12: [104, 38.35, -3.14], d4: [126, 50.65, 0], d6: [137, 50.65, 0], d9: [137, 38.35, -3.14],
           d13: [126, 38.35, -3.14], d5: [180.2, 79, -1.57],
         },
-        locked: ['d0', 'd11', 'd4', 'd6', 'd9', 'd13', 'd5'],
+        locked: ['d4', 'd6', 'd9', 'd13'],
         steps: [
-          { type: 'clear', obj: 'Break out of the cell', trigger: [22, 58, 4],
-            say: [['Sith Officer', "The prisoner's loose! Get back in that cell! Admiral Karath isn't finished with your friends yet."]],
-            spawn: [['sithOfficer', 32.31, 72.06], ['trooper', 30.53, 72.7], ['trooper', 30.49, 70.65], ['trooper', 28, 60]], opens: ['d2'] },
-          { type: 'clear', obj: 'Storm the interrogation room', trigger: [24, 48, 4],
-            spawn: [['trooper', 21.38, 47.52], ['trooper', 26, 45]],
-            then: [[C, "About time! Saul's been at us for hours... he kept asking Bastila about you."],
-              [B, "Our gear is in the equipment room on this level. Then the command deck, and Saul."]] },
+          // the boarding report to the commander in the aft hall
+          { type: 'scene', obj: 'Prisoners of the Leviathan',
+            actions: [['say', [{ d: 'lev40_sithcomman', e: [0, 1, 4, 5] }]]] },
+          // Saul at the torture room door (saulkarath401): Carth's old mentor, Telos, the
+          // interrogation, Dantooine's fate; then he leaves to wait for Malak
+          { type: 'scene', obj: 'Endure the interrogation',
+            actions: [['face', 'saulkarath401', 'player'], ['face', 'carth', 'saulkarath401'], ['face', 'bastila', 'saulkarath401'],
+              ['say', [{ d: 'lev40_saul403', who: 'Saul Karath', e: [1] }, { d: 'lev40_saul403', e: [2] },
+                { d: 'lev40_saul403', who: 'Saul Karath', e: [3] }, { d: 'lev40_saul403', e: [4] },
+                { d: 'lev40_saul403', who: 'Saul Karath', e: [5] }, { d: 'lev40_saul403', e: [6] },
+                { d: 'lev40_saul403', who: 'Saul Karath', e: [8] }, { d: 'lev40_saul403', e: [9] },
+                { d: 'lev40_saul403', who: 'Saul Karath', e: [13, 24, 25, 28, 30, 116] }, { d: 'lev40_saul403', e: [118] },
+                { d: 'lev40_saul403', who: 'Saul Karath', e: [119, 34, 35, 69] }]],
+              ['walk', 'saulkarath401', 31.6, 63.5], ['remove', 'saulkarath401']] },
+          // coming round in the cages (lev40_bast400), the cells unlocked from the brig computer,
+          // out of the torture room: the gear, the bridge, the plan
+          { type: 'scene', obj: 'Get out of the torture room',
+            actions: [['face', 'carth', 'player'], ['face', 'bastila', 'player'],
+              ['say', [{ d: 'lev40_bast400', e: [0, 1, 2, 6, 9, 10, 11, 28] }]],
+              ['say', [{ d: 'lev40_brigcomp', who: 'Brig Computer', e: [9] }]], ['door', 'd2', 'open'],
+              ['walk', 'carth', 26.22, 48.76, 1.4, false], ['walk', 'bastila', 24.41, 48.61, 1.4, false],
+              ['say', [{ d: 'lev40_bast400', e: [48, 49, 50, 51, 52, 55, 56, 58] }]],
+              ['remove', 'carth'], ['remove', 'bastila']],
+            opens: ['d2'] },
+          // the equipment room through the aft hall (lev40_wpequiproom); Carth and Bastila come along
           { type: 'interact', obj: 'Recover your gear', at: [12.54, 73.1], r: 2, label: 'EQUIPMENT',
-            join: [['carth', 23.36, 41.48], ['bastila', 26.43, 41.42]], opens: ['d10'] },
+            join: [['carth', 26.22, 48.76], ['bastila', 24.41, 48.61]], opens: ['d10'] },
+          // lev40_idletech x3 (unarmed techs in KOTOR) at their own spots
           { type: 'clear', obj: 'Fight through the techs\' corridor', trigger: [50, 72, 4],
-            spawn: [['trooper', 49.22, 80.38], ['trooper', 50.12, 78.86], ['sithOfficerF', 51.15, 80.26], ['sithBlade', 55, 80]] },
-          { type: 'clear', obj: 'Take the central hub', trigger: [100, 79, 6],
-            say: [[C, "The alarm's up. Every trooper on the ship knows where we are."]],
-            spawn: [['trooper', 114.82, 74.54], ['trooper', 110, 80], ['sithBlade', 120, 80], ['trooper', 104.12, 67.27]], opens: ['d1', 'd12'] },
+            // d1 opens here: the brig control officers stand behind it
+            spawn: [['trooper', 49.22, 80.38], ['trooper', 50.12, 78.86], ['trooper', 51.15, 80.26]], opens: ['d1'] },
+          // the starboard brig control: officers sithcomm / sithcomf, the patrol starguard outside
+          { type: 'clear', obj: 'Take the starboard brig control', trigger: [100, 79, 6],
+            spawn: [['trooper', 114.82, 74.54], ['sithOfficerF', 104.12, 67.27], ['sithOfficer', 95.97, 62.18]], opens: ['d12'] },
+          // the guard barracks behind the star door (lev40_guard1 x5, disruptor rifles)
           { type: 'clear', obj: 'Clear the guard barracks', trigger: [105, 46, 5],
-            spawn: [['trooper', 102.12, 24.78], ['sithBlade', 106.62, 25.44], ['trooper', 107.38, 30.62], ['sithBlade', 101.81, 28.53],
-              ['sithOfficer', 102.14, 33.01]] },
+            spawn: [['trooper', 102.12, 24.78], ['trooper', 106.62, 25.44], ['trooper', 107.39, 30.62], ['trooper', 101.81, 28.53],
+              ['trooper', 102.14, 33.01]] },
           { type: 'exit', obj: 'Take the lift to the command deck', at: [175, 79], r: 2.5 },
         ],
       },
       {
-        // lev_m40ab, the command deck: the lift (west), the side corridor, the top corridor round to
-        // the central spine, the Dark Jedi at the bridge offices (g_darkjedi004), the bridge door
-        // guard (starguard004), on through the bridge door (lev40_bridgedoor) to m40ad
-        map: 'm40ab', title: 'Leviathan: Command Deck', at: [9.94, 54.64], face: [1, 0], allies: ['carth', 'bastila'],
+        // lev_m40ab, the command deck, as KOTOR has it: the patrols on the west corridor (starguard /
+        // starguard001 walk to the lift junction), the two barracks (lev40_sithstay / lev40_sithgo,
+        // g_sithcomm003), the patrols on the central spine, and the bridge offices with three Dark
+        // Jedi (g_darkjedi004). The bridge door is sealed by the intruder lockdown (lev40_bridgedoor);
+        // a terminal (lev40_comp14) finds the way round: the storage room airlock (lev40_storage,
+        // to m40ad). Side rooms (the droid bay's war droids, the north barracks) are left alone
+        map: 'm40ab', title: 'Leviathan: Command Deck', at: [9.94, 54.64], face: [1, 0], allies: ['carth', 'bastila'], people: true,
         doors: { d14: [123, 75.15, 0], d11: [122.5, 92.8, -3.14], d16: [151.65, 55, -1.57] },
-        locked: ['d14', 'd11', 'd16'],
+        locked: ['d14'],
         steps: [
-          { type: 'clear', obj: 'Break the lift ambush', trigger: [33, 55, 6],
-            spawn: [['trooper', 35, 70], ['trooper', 35, 40], ['sithBlade', 34, 62], ['sithBlade', 34, 48]] },
-          { type: 'clear', obj: 'Push along the top corridor', trigger: [55, 95, 6],
-            spawn: [['trooper', 59.77, 94.56], ['trooper', 75.44, 95.05], ['sithBlade', 70, 95], ['warDroid', 66, 95]] },
-          { type: 'clear', obj: 'Fight down the central spine', trigger: [75, 70, 5],
-            spawn: [['trooper', 75, 55], ['darkJedi', 74.75, 42.12], ['trooper', 80, 55], ['sithOfficer', 75, 60]] },
-          { type: 'clear', obj: 'Defeat the Dark Jedi at the bridge offices', trigger: [105, 57, 5],
-            say: [[B, "Dark Jedi. Malak's own. Careful, they're stronger than the ones we've met."]],
-            spawn: [['darkJedi', 116.96, 71.02], ['darkJedi', 105.68, 66.3], ['darkJediF', 122.09, 66.57]] },
-          { type: 'clear', obj: 'Take the bridge door', trigger: [130, 55, 5],
-            spawn: [['trooper', 134.73, 54.84], ['trooper', 132, 58], ['sithOfficer', 132, 51]] },
-          { type: 'exit', obj: 'Storm the bridge', at: [136, 55], r: 2.5 },
+          // sithguard1 / sithguard2 at the ends of their patrols (wp_sithguard1_02 / 2_02)
+          { type: 'clear', obj: 'Get past the corridor patrols', trigger: [30, 55, 6],
+            spawn: [['trooper', 35.04, 58.85], ['trooper', 35.05, 49.42]] },
+          { type: 'clear', obj: 'Clear the west barracks', trigger: [41, 72, 5],
+            spawn: [['sithOfficer', 54.4, 74.1], ['trooper', 44.3, 70.1], ['trooper', 48.5, 79.3], ['trooper', 64.5, 79.4],
+              ['trooper', 66.5, 70.0]] },
+          { type: 'clear', obj: 'Clear the inner barracks', trigger: [62, 64, 4],
+            spawn: [['trooper', 66.8, 65.2], ['trooper', 67.1, 49.3], ['trooper', 58.5, 42.3]] },
+          // the barracks terminal (lev40_comp14): bridge sealed, another way in
+          { type: 'interact', obj: 'Slice the barracks terminal', at: [52.4, 59.2], r: 2, label: 'COMPUTER PANEL',
+            then: [{ d: 'lev40_comp14', who: 'Computer Panel', e: [1, 4, 7, 8, 9] }] },
+          // sithguard3 / sithguard4 at the ends of their patrols (wp_sithguard3_02 / 4_02)
+          { type: 'clear', obj: 'Fight down the central spine', trigger: [72, 50, 6],
+            spawn: [['trooper', 74.79, 51.21], ['trooper', 75.14, 59.36]] },
+          { type: 'clear', obj: 'Defeat the Dark Jedi in the bridge offices', trigger: [97, 58, 5],
+            spawn: [['darkJedi', 116.96, 71.02], ['darkJedi', 105.68, 66.3], ['darkJedi', 122.09, 66.57]] },
+          { type: 'exit', obj: 'Through the storage room to the bridge', at: [123.05, 72.19], r: 2 },
         ],
       },
       {
-        // lev_m40ad, the bridge: the security room (g_sithtroop003), the long gangway to the bridge
-        // door (lev40_bdgdoor), Saul Karath with his guards and two Dark Jedi (lev40_saulbridge)
-        map: 'm40ad', title: 'Leviathan: The Bridge', at: [154.99, 55.09], face: [1, 0], allies: ['carth', 'bastila'],
+        // lev_m40ad, the bridge: the security room (g_sithtroop003 x5), the long gangway to the
+        // bridge door (lev40_bdgdoor), Saul Karath with his guards and two Dark Jedi (all neutral
+        // until he's done talking: lev40_saul402), his dying words to Carth, and the bridge computer
+        // (lev40_comp25) that opens the hangar's docking bay doors for the Ebon Hawk
+        map: 'm40ad', title: 'Leviathan: The Bridge', at: [154.99, 55.09], face: [1, 0], allies: ['carth', 'bastila'], people: true,
         doors: {
           d0: [115, 61.15, 0], d4: [123, 75.15, 0], d8: [100.2, 68, -1.57], d5: [141.15, 55, -1.57],
           d1: [184.5, 63.3, 0], d6: [184.5, 70.5, 0], d9: [184.5, 79.5, 0],
         },
-        locked: ['d0', 'd4', 'd8', 'd5', 'd1', 'd6', 'd9'],
+        locked: ['d9'],
         steps: [
           { type: 'clear', obj: 'Clear the bridge security room', trigger: [170, 55, 4],
-            spawn: [['trooper', 187.97, 58.94], ['trooper', 185.86, 51.13], ['sithBlade', 177.17, 51.28], ['trooper', 170.29, 59.37],
-              ['sithBlade', 179.42, 59.56]] },
-          { type: 'boss', obj: 'Defeat Admiral Saul Karath', boss: 'saul', at: [276.36, 54.81], face: [-1, 0],
-            say: [['Saul Karath', "So, the prisoners come to me. Malak will be pleased: he wanted you brought to him, but he'll settle for your corpses."],
-              [C, "Saul! You betrayed the Republic. You betrayed everyone who served under you. This ends now!"]],
-            spawn: [['trooper', 273.7, 59.99], ['trooper', 273.6, 49.93], ['trooper', 250.69, 58.08], ['trooper', 250.8, 52.03],
-              ['darkJedi', 278.17, 56.44], ['darkJedi', 277.77, 53.42]],
-            then: [['Saul Karath', "You think you've won... ask Bastila... ask her who you really are..."],
-              [C, "What was he talking about, Bastila?"], [B, "...Later. We have to reach the hangar and the Ebon Hawk before Malak arrives."]] },
-          { type: 'exit', obj: 'Escape to the Ebon Hawk', at: [256.89, 54.94], r: 2.5 },
+            spawn: [['trooper', 187.97, 58.95], ['trooper', 185.86, 51.13], ['trooper', 177.17, 51.27], ['trooper', 170.29, 59.37],
+              ['trooper', 179.42, 59.56]] },
+          { type: 'boss', obj: 'Defeat Admiral Saul Karath', boss: 'saul', fromNpc: 'saulkarath402', at: [276.36, 54.81], face: [-1, 0],
+            trigger: [244.9, 55, 4],
+            say: [{ d: 'lev40_saul402', e: [21, 22, 23, 24, 25, 26, 27] }],
+            from: [['trooper', 'lev40_saulguard'], ['trooper', 'lev40_saulguard'], ['trooper', 'lev40_saulguard'], ['trooper', 'lev40_saulguard'],
+              ['darkJedi', 'lev40_sauljedi'], ['darkJedi', 'lev40_sauljedi']],
+            then: [{ d: 'lev40_saul402', e: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] }] },
+          { type: 'interact', obj: 'Open the docking bay doors', at: [273.0, 61.1], r: 2, label: 'BRIDGE COMPUTER', exit: true,
+            then: [{ d: 'lev40_comp25', who: 'Bridge Computer', e: [2, 4] }] },
+        ],
+      },
+      // the m40ad part's last step is an `exit: true` interact, so it carries on into this one)
+      {
+        // lev_m40ac, the hangar deck, as KOTOR plays it: Canderous calls in from the Ebon Hawk
+        // (lev40_candtrig), the Sith hold the barracks by the elevator (lev40_sithtroopa x6) and the
+        // Dark Jedi wait in the side room for the ambush (lev40_wpambush: darkjedim, g_darkjedi02,
+        // g_darkjedi03 the apprentice). The hangar control room's Dark Jedi pair, troopers and the
+        // albino Sith officer (g_sithcomm02); its far door (lev40_hngcntrlb) is locked until it falls.
+        // In the blast-door grid before the bay Malak stops you (lev40_wpmalak): the truth about
+        // Revan (lev40_darthmalak), Bastila and Carth stand with you (lev40_carth), Bastila holds him
+        // off behind the sealed doors and you run for the Ebon Hawk (lev40_hangar, to ebo_m40ad).
+        // The Sith squad in the last corridor is the mod's (KOTOR's run to the ship is empty)
+        map: 'm40ac', title: 'Leviathan: Hangar', at: [14.5, 155], face: [1, 0], allies: ['carth', 'bastila'], people: true,
+        doors: {
+          cntrlb: [141, 155, -1.57], a: [195, 161.55, 0], b: [208.9, 155, -1.57], c: [195, 148.45, -3.14],
+          d: [215, 168.85, -3.14], e: [215, 141.15, 0], f: [221.2, 155, -1.57], h: [201, 175, -1.57], i: [229, 175, -1.57],
+        },
+        // KOTOR's locked blast doors round Malak's grid; c (south, the way round) opens after the fight
+        locked: ['a', 'b', 'd', 'e', 'f', 'h', 'i'],
+        steps: [
+          { type: 'scene', obj: 'Make for the hangar',
+            actions: [['say', [{ d: 'lev40_candtrig', who: 'Canderous Ordo', e: [0] }]]] },
+          { type: 'clear', obj: 'Clear the barracks by the elevator', trigger: [38, 156, 4],
+            spawn: [['trooper', 44.3, 163.6], ['trooper', 44.7, 167.3], ['trooper', 36.8, 170.3], ['trooper', 39.8, 171.9],
+              ['trooper', 43.7, 172.0], ['trooper', 40.5, 168.9]] },
+          { type: 'clear', obj: 'Break the Dark Jedi ambush', trigger: [54.4, 154.7, 4],
+            spawn: [['darkJedi', 44.3, 141], ['darkJediF', 48.8, 140], ['sithAppren', 46.9, 142]] },
+          { type: 'clear', obj: 'Take the hangar control room', trigger: [112, 155, 5],
+            spawn: [['darkJedi', 128, 148.9], ['darkJediF', 123.6, 149.5], ['trooper', 122.2, 169], ['trooper', 127.9, 169],
+              ['trooper', 121.9, 143.4], ['trooper', 128, 143.4], ['sithOfficer', 125.1, 128.1]],
+            opens: ['cntrlb'] },
+          // the reveal (lev40_darthmalak: Bastila's cry E40, his greeting E43-48, the Jedi trap E0-2,
+          // Bastila's confession E13-15, the Council's programming E16, master versus apprentice E19-20),
+          // then Bastila and Carth stand with you (lev40_carth E2-4)
+          { type: 'boss', obj: 'Face Darth Malak', boss: 'malakLev', at: [199, 155], face: [-1, 0], trigger: [188, 155, 4],
+            say: [{ d: 'lev40_darthmalak', e: [40] }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [43, 44, 46, 47, 48, 0, 1, 2, 13] },
+              { d: 'lev40_darthmalak', e: [14, 15] }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [16, 19, 20] },
+              { d: 'lev40_carth', e: [2, 3, 4] }],
+            // Bastila stays behind the sealed door (lev40_carth E6-12)
+            then: [{ d: 'lev40_carth', e: [6, 7, 8, 9, 10, 11, 12] }],
+            opens: ['c'], leave: ['bastila'] },
+          { type: 'clear', obj: 'Fight through to the docking bay', trigger: [235, 140, 4],
+            spawn: [['trooper', 240, 155], ['trooper', 244, 153], ['trooper', 244, 157]] },
+          { type: 'exit', obj: 'Get to the Ebon Hawk', at: [257, 155], r: 2.5 },
+        ],
+      },
+    ],
+  },
+  lehonBeaches: {
+    name: 'Lehon: The Rakatan Beaches', blurb: "The crash site, the One's raiders and war beasts, the temple shield, the Elders' hidden enclave",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_ruins.mp3', par: 540,
+    parts: [
+      {
+        // unk_m41aa, Central Beach, where the Ebon Hawk came down: the One's raiding parties with
+        // their rancor war beasts (the module's raid spots rak21-24 / r21-22 and b1-2 / r1-2), then
+        // his envoys at the ship (unk41_blk1-5, unk41_blackrak): an audience with the One, or his war
+        // beasts. Refused (KOTOR's own branch, E5-E7): "Release the war beasts!"
+        map: 'm41aa', title: 'Lehon: Central Beach', at: [123.7, 159.3], face: [0.5, 1], allies: ['carth', 'canderous'],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Fight off the Rakatan raiders', trigger: [136, 175.3, 6],
+            spawn: [['rakataBlack', 137.5, 184.7], ['rakataBlack', 139.9, 181.9], ['rakataBlack', 136.9, 180.3], ['rakataBlack', 135.4, 182.6],
+              ['rancorS', 140.4, 186.8], ['rancorS', 138.7, 177.4]] },
+          { type: 'clear', obj: 'Break the second raiding party', trigger: [149, 165, 6],
+            spawn: [['rakataBlack', 154.5, 163.7], ['rakataBlack', 148.6, 170.7], ['rancorS', 157.2, 172.5], ['rancorS', 146.2, 163.2]] },
+          { type: 'scene', obj: 'Return to the Ebon Hawk', trigger: [125, 157, 6],
+            actions: [['spawn', 'unk41_blk1'], ['spawn', 'unk41_blk2'], ['spawn', 'unk41_blk3'], ['spawn', 'unk41_blk4'], ['spawn', 'unk41_blk5'],
+              ['face', 'unk41_blk1', 'player'],
+              ['say', [{ d: 'unk41_blackrak', e: [2, 3] }, { d: 'unk41_blackrak', e: [18] }, { d: 'unk41_blackrak', e: [4, 5, 6, 7] }]]] },
+          { type: 'clear', obj: 'Defeat the envoys and their war beasts',
+            from: [['rakataBlack', 'unk41_blk1'], ['rakataBlack', 'unk41_blk2'], ['rakataBlack', 'unk41_blk3'], ['rakataBlack', 'unk41_blk4'],
+              ['rakataBlack', 'unk41_blk5']],
+            spawn: [['rancorS', 123.1, 146.3], ['rancorS', 125.3, 146.4]] },
+          { type: 'exit', obj: 'Head east toward the temple', at: [160.6, 124], r: 3 },
+        ],
+      },
+      {
+        // unk_m41ad, the Temple Exterior: a Black Rakata war party with two war beasts on the path
+        // (g_brakatan02 / 04 / 05 / 07, g_rancor04: hostile in the module), two more rancors on the
+        // slope (g_rancor003), and the temple wrapped in its energy shield (unk41_shield_dlg). The
+        // way on is south, down to the beach where the Elders hide
+        map: 'm41ad', title: 'Lehon: Temple Exterior', at: [163.7, 132], face: [1, 0], allies: ['carth', 'canderous'],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Fight through the Rakatan war party', trigger: [176, 129, 6],
+            spawn: [['rakataBlack', 182.6, 125.0], ['rakataBlack', 181.3, 131.0], ['rakataBlack', 182.8, 127.7], ['rakataBlack', 183.7, 131.3],
+              ['rancorS', 185.4, 131.1], ['rancorS', 189.1, 123.9]] },
+          { type: 'clear', obj: 'Drive off the rancors on the slope', trigger: [208, 148, 7],
+            spawn: [['rancorS', 207.5, 155.9], ['rancorS', 220.1, 157.4]] },
+          { type: 'interact', obj: 'Approach the Temple of the Ancients', at: [254, 131.3], r: 2.5, label: 'ENERGY SHIELD',
+            then: [{ d: 'unk41_shield_dlg', who: 'Energy Shield', e: [0] }] },
+          { type: 'exit', obj: 'Go south to the beach', at: [193.8, 64.0], r: 3 },
+        ],
+      },
+      {
+        // unk_m41ab, South Beach: the young rancors on the sand (g_rancor003), and the Elders' gate
+        // behind its ring of energy pillars, watched by a hologram sentry (unk41_holo) who knows Revan
+        map: 'm41ab', title: 'Lehon: South Beach', at: [183.4, 135.8], face: [-1, 0.3], allies: ['carth', 'canderous'],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Kill the rancors on the beach', trigger: [111.4, 168.3, 9],
+            spawn: [['rancorS', 92.7, 180.3], ['rancorS', 102.5, 184.2]] },
+          { type: 'scene', obj: 'Find the way through the pillars', trigger: [47.7, 112, 4],
+            actions: [['say', [{ d: 'unk41_holo', e: [2, 7, 8] }]]] },
+          { type: 'exit', obj: "Enter the Elders' enclave", at: [51.97, 97.23], r: 2.5 },
+        ],
+      },
+      {
+        // unk_m42aa, the Elder settlement: the Elder council (unk42_redelder) remembers Revan: the
+        // priests of the Infinite Empire, keepers of the Temple, who will not wipe out the One's tribe
+        // however much it hunts them. No fighting here, as in KOTOR
+        map: 'm42aa', title: 'Lehon: The Elder Settlement', at: [52.7, 36.3], face: [0, 1], allies: ['carth', 'canderous'],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Speak with the Elder council', trigger: [52.6, 39, 3],
+            actions: [['face', 'unk42_redelder', 'player'],
+              ['say', [{ d: 'unk42_redelder', who: 'Rakatan Elder', e: [40, 29, 30, 31, 22, 23, 24, 25, 14, 20, 21] }]]] },
+          { type: 'exit', obj: 'Return to the beach', at: [52.6, 26.5], r: 2.5 },
+        ],
+      },
+    ],
+  },
+  lehonOne: {
+    name: 'Lehon: The One', blurb: "The One's patrol on the north beach, his war beasts in their cages, an Elder prisoner, and the temple ritual",
+    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_ruins.mp3', par: 540,
+    parts: [
+      {
+        // unk_m41ac, North Beach: a Black Rakata patrol with two war beasts (blk1-4wp, rancor01-02wp)
+        // that has seen you with the Elders (unk41_blackrak E19: "By order of the One you must die!"),
+        // then the gate of the One's settlement (unk41_blkdoor -> unk_m43aa)
+        map: 'm41ac', title: 'Lehon: North Beach', at: [158.9, 100.2], face: [0, 1], allies: ['carth', 'canderous'],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Deal with the Black Rakata patrol', trigger: [157, 146, 6],
+            say: [{ d: 'unk41_blackrak', e: [19] }],
+            spawn: [['rakataBlack', 161.8, 154.7], ['rakataBlack', 167.1, 151.8], ['rakataBlack', 163.9, 154.2], ['rakataBlack', 160.9, 156.9],
+              ['rancorS', 161.0, 160.5], ['rancorS', 167.7, 157.7]] },
+          { type: 'exit', obj: "Go to the One's settlement", at: [198.5, 199.6], r: 2.5 },
+        ],
+      },
+      {
+        // unk_m43aa, the One's settlement: the One remembers Revan's vow (unk43_theone E44-E63:
+        // destroy the Elders, bring him their secrets); refused (E6, E7), he pulls the lever
+        // (unk43_ranclever) that opens his war beasts' cages (unk43_cagegate) and fights with them
+        // and his two guards (unk43_blk1 / 2). In the last cage an Elder scout (unk43_redpris) was
+        // left to die. Going back out, the tribe turns on you (unk43_battle: "The Black Rakata shall
+        // never fall to you!": the module's wanderers, unk43_blkwand002)
+        map: 'm43aa', title: "Lehon: The One's Settlement", at: [202, 36], face: [-0.5, 1], allies: ['carth', 'canderous'],
+        people: true, skip: ['unk43_blkwand002'],
+        doors: { c1: [18.627, 121.792, 2.36], c2: [48.782, 121.792, -2.36], c3: [18.627, 151.947, 0.79], c4: [48.782, 151.947, -0.79] },
+        locked: ['c1', 'c2', 'c3', 'c4'],
+        steps: [
+          { type: 'scene', obj: 'Meet the One', trigger: [42, 136.8, 5],
+            actions: [['face', 'unk43_theone', 'player'],
+              ['say', [{ d: 'unk43_theone', e: [44, 45, 46, 47, 51, 62, 63, 6, 7] }]],
+              ['walk', 'unk43_theone', 15.5, 137, 2.2], ['wait', 0.4],
+              ['door', 'c1', 'open'], ['door', 'c2', 'open'], ['door', 'c3', 'open'], ['door', 'c4', 'open'], ['wait', 0.6]] },
+          { type: 'boss', obj: 'Defeat the One and his war beasts', boss: 'theOne', fromNpc: 'unk43_theone', at: [18.6, 136.4], face: [1, 0],
+            from: [['rancorS', 'unk43_rancor1'], ['rancorS', 'unk43_rancor2'], ['rancorS', 'unk43_rancor3'], ['rancorS', 'unk43_rancor4'],
+              ['rakataBlack', 'unk43_blk1'], ['rakataBlack', 'unk43_blk2']] },
+          { type: 'scene', obj: 'Free the prisoner in the cage', trigger: [50, 150, 4],
+            actions: [['face', 'unk43_redpris', 'player'],
+              ['say', [{ d: 'unk43_redpris', who: 'Elder Scout', e: [1, 2, 4, 5, 6, 10, 11] }]],
+              ['walk', 'unk43_redpris', 51.1, 136.8, 1.4], ['remove', 'unk43_redpris']] },
+          { type: 'clear', obj: 'Fight your way out of the settlement', trigger: [125, 138, 8],
+            say: [{ d: 'unk43_battle', who: 'Black Rakata', e: [1] }],
+            spawn: [['rakataBlack', 136.3, 135.7], ['rakataBlack', 135.4, 153.5], ['rakataBlack', 183.0, 134.6]] },
+          { type: 'clear', obj: 'Break the last of the tribe at the gate', trigger: [205.2, 67.7, 10],
+            spawn: [['rakataBlack', 207.4, 43.7], ['rakataBlack', 208.3, 84.3], ['rakataBlack', 228.3, 58.1], ['rakataBlack', 187.8, 36.1],
+              ['rakataBlack', 212.4, 67.7]] },
+          { type: 'exit', obj: 'Leave by the gate', at: [202.4, 27.5], r: 2.5 },
+        ],
+      },
+      {
+        // unk_m41ad, the Temple Exterior again: two rancors on the path (r1 / r2), then the Elders'
+        // guide begins the ritual at the shield's edge (unk41_guide_dlg); Jolee and Juhani come after
+        // you, warned by a vision (E7-E10), and the three of you go in
+        map: 'm41ad', title: 'Lehon: The Temple Shield', at: [163.7, 132], face: [1, 0], allies: [],
+        people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Clear the path to the temple', trigger: [176, 129, 6],
+            spawn: [['rancorS', 189.6, 130.8], ['rancorS', 186.8, 123.1]] },
+          { type: 'scene', obj: "Meet the Elders' guide at the shield", trigger: [214.9, 130.4, 4],
+            actions: [['say', [{ d: 'unk41_guide_dlg', who: 'Elder Guide', e: [1, 2, 6] }]]] },
+          { type: 'scene', obj: "Meet the Elders' guide at the shield", join: [['jolee', 214.5, 147.2], ['juhaniAlly', 211.0, 145.1]],
+            actions: [['say', [{ d: 'unk41_guide_dlg', e: [7, 8, 9, 10] }]], ['popup', 'THE SHIELD IS DOWN']] },
+          { type: 'exit', obj: 'Enter the Temple of the Ancients', at: [255.4, 131.3], r: 2.5 },
         ],
       },
     ],
@@ -890,43 +2235,95 @@ export const CAMPAIGNS = {
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_ruins.mp3', par: 600,
     parts: [
       {
-        // unk_m44aa, the Temple main floor: in from the beach (templeexit), the entry hall droids
-        // (c_drdmktwo003), the west wing Dark Jedi (n_darkjedim001 / 002), the three elite Dark Jedi
-        // (unk44_darkjed441-443), the east wing, the shield droids at the central hall
-        // (unk44_shielddrd), up to the summit (unk44_sw44aa24 -> m44ac)
-        map: 'm44aa', title: 'Lehon: Temple Main Floor', at: [95.31, 39.21], face: [0, 1], allies: ['carth', 'jolee'],
-        doors: {}, locked: [],
+        // unk_m44aa, the Temple main floor, as KOTOR has it: the entrance seals behind you
+        // (unk44_exitdoor) and the star door straight ahead is sealed too (unk44_stardoor, plot key
+        // punk_stargem), so the way is round the outer corridors: the west wing Dark Jedi
+        // (n_darkjedim001 / 002 with Mark I droids c_drdmktwo002), the Mark IV patrol droids
+        // (unk44_sithptla-d), two Dark Jedi meditating who know Revan (unk44_darkjed441 / 442,
+        // unk44_darkjed001), the Sith Master cutting down training droids behind them
+        // (unk44_darkjed443, unk44_sithmast), the prototype shield droids at the east guard post
+        // (unk44_shielddrd) and the catacomb stair (-> unk_m44ab, not in this campaign). Back round
+        // the east corridor, through the star door past the sentry droids (westroom) and up the
+        // stair to the summit (unk44_sw44aa24 -> m44ac)
+        map: 'm44aa', title: 'Lehon: Temple Main Floor', at: [95.31, 39.21], face: [0, 1], allies: ['jolee', 'juhaniAlly'],
+        people: ['unk44_darkjed441', 'unk44_darkjed442', 'unk44_darkjed443', 'unk44_traindroid'],
+        doors: { star: [95.39, 44.98, 0], lock: [78.75, 67.5, -3.14], armory: [78.75, 56.25, -3.14] },
+        locked: ['armory'],
         steps: [
-          { type: 'clear', obj: 'Take the entry hall', trigger: [95, 48, 5],
-            say: [[C, "Malak's people are all over this temple. Bastila's up there somewhere... I can feel it, even without the Force."],
-              ['Jolee Bindo', "The dark side's thick as swamp water in here. Watch yourselves."]],
-            spawn: [['warDroid', 100.14, 50.79], ['warDroid', 90.91, 51.69], ['darkJedi', 95, 54]] },
-          { type: 'clear', obj: 'Clear the west wing', trigger: [55, 60, 6],
-            spawn: [['darkJedi', 59.91, 62.9], ['darkJediF', 61.41, 73.8], ['warDroid', 62.81, 60.1], ['warDroid', 58.7, 74.54]] },
-          { type: 'clear', obj: 'Defeat the elite Dark Jedi', trigger: [70, 68, 5],
-            say: [['Dark Jedi', "Lady Bastila said you would come. She told us not to kill you... she didn't say we couldn't try."]],
-            spawn: [['darkJediF', 75.06, 75.07], ['darkJedi', 75.06, 71.96], ['sithAppren', 74.49, 61.79]] },
-          { type: 'clear', obj: 'Clear the east wing', trigger: [132, 65, 6],
-            spawn: [['darkJediF', 130.47, 63.6], ['darkJediF', 128.41, 72.13], ['darkJedi', 132.12, 52.02], ['warDroid', 134.06, 60.35]] },
-          { type: 'clear', obj: 'Break the shield droids at the summit stair', trigger: [100, 88, 5],
-            spawn: [['mkFour', 101.55, 94.85], ['mkFour', 98.43, 90.03], ['darkJedi', 95, 92]] },
+          { type: 'clear', obj: 'Clear the guard room off the south corridor', trigger: [63.8, 42, 4],
+            spawn: [['darkJedi', 60.52, 50.22]] },
+          { type: 'clear', obj: 'Destroy the patrol droid in the west corridor', trigger: [52, 41, 5],
+            spawn: [['mkFour', 49.26, 41.47]] },
+          { type: 'clear', obj: 'Clear the west wing', trigger: [52.5, 61.9, 5],
+            spawn: [['darkJedi', 59.91, 62.9], ['warDroid', 62.81, 60.1], ['darkJediF', 61.41, 73.8], ['warDroid', 58.7, 74.54]] },
+          // the two meditating Dark Jedi (fac 5) recognise Revan (light side answer: E0, E2, E3), then attack
+          { type: 'scene', obj: 'Find who is meditating in the temple', trigger: [66, 73.1, 3],
+            actions: [['face', 'darkjedi441', 'player'], ['face', 'darkjedi442', 'player'],
+              ['say', [{ d: 'unk44_darkjed001', who: 'Dark Jedi', e: [0, 2, 3] }]]] },
+          { type: 'clear', obj: 'Defeat the Dark Jedi', from: [['darkJediF', 'darkjedi441'], ['darkJedi', 'darkjedi442']], opens: ['lock'] },
+          // behind the next door the Sith Master (unk44_sithmast) slaughters a training droid
+          // (unk44_traindroid, 1 hp), glad of a worthier opponent
+          { type: 'scene', obj: 'Face the Sith Master', trigger: [78.75, 69.5, 3],
+            actions: [['arm', 'darkjedi443', 'w_lghtsbr_001', 'red'], ['strike', 'darkjedi443', 'unk44_traindroid'],
+              ['face', 'darkjedi443', 'player'], ['say', [{ d: 'unk44_sithmast', who: 'Sith Master', e: [3, 4] }]]] },
+          { type: 'boss', obj: 'Defeat the Sith Master', boss: 'templeMaster', fromNpc: 'darkjedi443', at: [74.49, 61.79], face: [-1, 0] },
+          { type: 'clear', obj: 'Destroy the prototype droids at the east guard post', trigger: [95.8, 100.5, 4],
+            spawn: [['mkFour', 101.55, 94.85], ['mkFour', 98.43, 90.03]] },
+          // the catacombs (unk_m44ab) aren't played here: going down their stair stands in for the
+          // trip, and the sealed star door opens
+    { type: 'exit', obj: 'Go down the catacomb stair', at: [90.02, 62.47], r: 3 },
+        ],
+      },
+      {
+        // unk_m44ab, the temple catacombs: two Mark IV guard droids (unk44guarddroid, hostile), the
+        // locked passage beyond them, the floor-tile lock on the mass door (unk44_massdoor, floor
+        // panels 01-09), and the Rakatan computer behind it that still knows Revan (unk44_lib_dlg):
+        // the Star Maps and the Star Forge. Back up the stair
+        map: 'm44ab', title: 'Lehon: Temple Catacombs', at: [58.2, 57], face: [0, 1], allies: ['jolee', 'juhaniAlly'],
+        doors: { temp: [75.011, 82.514, 0], mass: [73.125, 97.5, 0] }, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Destroy the guard droids', trigger: [58, 70, 6],
+            spawn: [['mkFour', 67.0, 78.6], ['mkFour', 54.2, 78.5]], opens: ['temp'] },
+          { type: 'interact', obj: 'Set the floor tiles', at: [73.2, 90.3], r: 2, label: 'FLOOR TILES', opens: ['mass'] },
+          { type: 'interact', obj: 'Access the Rakatan computer', at: [73.2, 106.2], r: 2, label: 'RAKATAN COMPUTER',
+            then: [{ d: 'unk44_lib_dlg', who: 'Rakatan Computer', e: [0, 10, 11, 12, 13] }] },
+          { type: 'exit', obj: 'Climb back to the main floor', at: [58.2, 54.6], r: 2.5 },
+        ],
+      },
+      {
+        map: 'm44aa', title: 'Lehon: Temple Main Floor', at: [90, 64], face: [0, -1], allies: ['jolee', 'juhaniAlly'],
+        doors: { star: [95.39, 44.98, 0], lock: [78.75, 67.5, -3.14], armory: [78.75, 56.25, -3.14] },
+        locked: ['armory'],
+        steps: [
+          { type: 'scene', obj: 'Back up from the catacombs', actions: [['popup', 'THE STAR DOOR IS OPEN'], ['wait', 0.8]], opens: ['star'] },
+          { type: 'clear', obj: 'Fight back round the east corridor', trigger: [128, 106, 6],
+            spawn: [['mkFour', 142.71, 104.47]] },
+          { type: 'clear', obj: 'Clear the rest of the east corridor', trigger: [142.4, 72, 6],
+            spawn: [['mkFour', 142.21, 41.23]] },
+          { type: 'clear', obj: 'Destroy the sentry droids behind the star door', trigger: [95.4, 46.5, 4],
+            spawn: [['warDroid', 100.14, 50.79], ['warDroid', 90.91, 51.69]] },
           { type: 'exit', obj: 'Climb to the temple summit', at: [101.26, 73.3], r: 2.5 },
         ],
       },
       {
-        // unk_m44ac, the Temple summit: up the stair (unk44_sw44ac31), across the halls to Bastila at
-        // the far chamber (unk44_evilbast)
-        map: 'm44ac', title: 'Lehon: Temple Summit', at: [58.05, 58.51], face: [0, 1], allies: ['carth', 'jolee'],
-        doors: { d0: [58.12, 52.5, 0], d1: [58.12, 45, 0] }, locked: ['d0', 'd1'],
+        // unk_m44ac, the Temple summit: Bastila, fallen to the dark side, waits at the far end
+        // (unk44_evilbast). She asks Revan to join her (Jolee: escape before Malak comes); refuse and
+        // she fights (light side answers throughout). Beaten, she tries once more, Jolee pleads with
+        // her, and she vows to stand at Malak's side. Jolee: shut down the temple's energy shield at
+        // the Rakatan computer up here (unk44_exittrig, unk44_comp), then back down the stair
+        map: 'm44ac', title: 'Lehon: Temple Summit', at: [58.05, 58.51], face: [0, 1], allies: ['jolee', 'juhaniAlly'],
+        people: ['unk44_evilbast'],
+        doors: { d0: [58.12, 52.5, 0], d1: [58.12, 45, 0] }, locked: ['d0'],
         steps: [
-          { type: 'boss', obj: 'Face Bastila', boss: 'bastilaBoss', at: [109.24, 71.26], face: [-1, 0],
-            say: [['Bastila Shan', "So you've come at last. Malak showed me what you really are, Revan. What we both are."],
-              ['Bastila Shan', "Join me. Together we could rule everything the Star Forge touches. Or fall here, by my hand."],
-              [C, "Bastila, this isn't you! Fight it!"]],
-            spawn: [['darkJedi', 117.39, 71.29], ['darkJediF', 120, 66]],
-            then: [['Bastila Shan', "I... I can't... the darkness, it was so strong... Revan, forgive me."],
-              ['Bastila Shan', "Malak is on the Star Forge. Go. Finish this. I'll... I'll help you, the only way I still can."]] },
-          { type: 'exit', obj: 'Head for the Ebon Hawk', at: [97.45, 71.5], r: 2.5 },
+          { type: 'boss', obj: 'Face Bastila', boss: 'bastilaFallen', fromNpc: 'bastilae', at: [109.24, 71.26], face: [-1, 0], trigger: [89, 71.4, 5],
+            say: [{ d: 'unk44_evilbast', who: B, e: [152] }, { d: 'unk44_evilbast', e: [153] },
+              { d: 'unk44_evilbast', who: B, e: [155, 157, 160, 162, 164, 170, 166] }],
+            then: [{ d: 'unk44_evilbast', who: B, e: [30, 33, 34, 37, 39, 42, 44] }, { d: 'unk44_evilbast', e: [69] },
+              { d: 'unk44_evilbast', who: B, e: [70, 48, 49] }] },
+          { type: 'interact', obj: 'Shut down the temple shield', at: [125.4, 62.08], r: 2, label: 'RAKATAN COMPUTER',
+            say: [{ d: 'unk44_exittrig', e: [0, 1] }],
+            then: [{ d: 'unk44_comp', who: 'Rakatan Computer', e: [0, 2, 3] }] },
+          { type: 'exit', obj: 'Head back down to the Ebon Hawk', at: [58.16, 54.11], r: 2.5 },
         ],
       },
     ],
@@ -936,68 +2333,170 @@ export const CAMPAIGNS = {
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_slehey.mp3', par: 780,
     parts: [
       {
-        // sta_m45aa, deck one: the landing bay (sta_way_exit) and the Republic Jedi with you
-        // (sta_jedi00x), the long spine south, the assault droids at the cross corridor
-        // (sta45a_assaul00x), the west corridor, the Jedi / Dark Jedi battle at the south hall
-        // (k_sta_lightjedi / darkjedi) where Malak watches (sta45a_malak), down to deck two (west)
+        // sta_m45aa, deck one, as KOTOR plays it: the Jedi strike team lands with you (sta_jedi001-004,
+        // k_sta_jedifem) and Dark Jedi come out of the lift (sta45a_sith01-04): the Jedi stay to hold
+        // the bay. At the cross corridor a cutaway to Malak (k_sta_malak1): he sends the Star Forge's
+        // battle droids, which burst in from both sides (sta45_droid_cut1-4) while more blast through
+        // the far doors (sta45a_assault3). Down the west corridor to the south hall, where Dark Jedi
+        // are cutting down the Jedi who went ahead (k_sta_darkjedi1-3 / k_sta_lightjedi1-3,
+        // k_sta_jedidark), then the lift down to deck two (sta45a_west_45b)
         map: 'm45aa', title: 'Star Forge: Deck One', at: [68.49, 165], face: [0, -1], allies: ['juhaniAlly', 'jolee'],
+        people: ['sta_jedi001', 'sta_jedi002', 'sta_jedi003', 'sta_jedi004', 'sta45a_sith01', 'sta45a_sith02', 'sta45a_sith03', 'sta45a_sith04',
+          'sta45_droid_cut1', 'sta45_droid_cut2', 'sta45_droid_cut3', 'sta45_droid_cut4', 'sta45a_assault3',
+          'k_sta_lightjedi1', 'k_sta_lightjedi2', 'k_sta_lightjedi3', 'k_sta_darkjedi1', 'k_sta_darkjedi2', 'k_sta_darkjedi3'],
         doors: {}, locked: [],
         steps: [
-          { type: 'clear', obj: 'Secure the landing bay', trigger: [80, 160, 8],
-            say: [['Jolee Bindo', "So this is the Star Forge. Feels like the whole station is breathing the dark side."],
-              ['Juhani', "The Republic fleet is holding them outside. We must reach Malak before Bastila's battle meditation turns the tide."]],
-            spawn: [['trooper', 100.69, 148], ['trooper', 102.34, 148.34], ['darkJediF', 104.78, 144.77], ['darkJediF', 102.73, 145.23]] },
-          { type: 'clear', obj: 'Destroy the assault droids at the cross corridor', trigger: [68, 60, 5],
-            spawn: [['warDroid', 37.23, 50.59], ['warDroid', 37.21, 52.45], ['warDroid', 100.03, 50.54], ['warDroid', 99.99, 52.33],
-              ['warDroid', 10.25, 51.5]] },
-          { type: 'clear', obj: 'Fight down the west corridor', trigger: [-15, 10, 5],
-            spawn: [['darkJediF', -15.75, -15], ['darkJedi', -15.75, -20], ['sithBlade', -15.75, -5]] },
-          { type: 'clear', obj: 'Win the battle in the south hall', trigger: [55, -55, 6],
-            say: [['Juhani', "Jedi from the fleet, fighting Malak's Dark Jedi! Help them!"]],
-            spawn: [['darkJediF', 65.17, -54.46], ['darkJediF', 68.19, -54.59], ['darkJedi', 71.43, -54.5], ['sithAppren', 103.47, -56.64],
-              ['warDroid', 92.87, -43.56]],
-            then: [['Jolee Bindo', "Malak was watching from up there. He's gone below. The lift is past the west door."]] },
+          // the Jedi Knight's briefing (Malak branch: E4, E5, E7), cut off by the Dark Jedi (E8, E9);
+          // the Jedi meet them where KOTOR puts them (sta_way_sithjed2-4 / sta_way_jed5-7)
+          { type: 'scene', obj: 'Land with the Jedi strike team',
+            actions: [['face', 'sta_jedi001', 'player'],
+              ['say', [{ d: 'k_sta_jedifem', who: 'Jedi Knight', e: [4, 5, 7] }]],
+              ['arm', 'sta45a_sith01', 'w_lghtsbr_001', 'red'], ['arm', 'sta45a_sith02', 'w_lghtsbr_001', 'red'],
+              ['arm', 'sta45a_sith03', 'w_lghtsbr_001', 'red'], ['arm', 'sta45a_sith04', 'w_lghtsbr_001', 'red'],
+              ['walk', 'sta45a_sith01', 86.1, 163.7, 2.4, false], ['walk', 'sta45a_sith02', 89.4, 161.2, 2.4, false],
+              ['walk', 'sta45a_sith03', 88.0, 156.9, 2.4],
+              ['say', [{ d: 'k_sta_jedifem', who: 'Jedi Knight', e: [8, 9] }]],
+              ['arm', 'sta_jedi001', 'w_lghtsbr_001', 'blue'], ['arm', 'sta_jedi002', 'w_lghtsbr_001', 'blue'],
+              ['arm', 'sta_jedi003', 'w_lghtsbr_001', 'green'], ['arm', 'sta_jedi004', 'w_lghtsbr_001', 'blue'],
+              ['walk', 'sta_jedi002', 84.4, 162.9, 2.4, false], ['walk', 'sta_jedi003', 87.6, 160.6, 2.4, false],
+              ['walk', 'sta_jedi004', 86.3, 156.2, 2.4],
+              ['duel', 'sta_jedi002', 'sta45a_sith01', 3]] },
+          // the cutaway to Malak and his Sith Master, then the droids (fac 5 until the cutscene)
+          { type: 'clear', obj: 'Destroy the battle droids at the cross corridor', trigger: [68.5, 58, 5],
+            say: [{ d: 'k_sta_malak1', e: [2, 3, 4, 5, 6, 8] }],
+            from: [['warDroid', 'sta45_droid_cut1'], ['warDroid', 'sta45_droid_cut2'], ['warDroid', 'sta45_droid_cut3'],
+              ['warDroid', 'sta45_droid_cut4']] },
+          { type: 'clear', obj: 'Hold off the droids blasting through the side doors',
+            from: [['warDroid', 'sta45a_assault3'], ['warDroid', 'sta45a_assault3'], ['warDroid', 'sta45a_assault3'],
+              ['warDroid', 'sta45a_assault3']] },
+          // the south hall (sta_cutscene2): the Jedi who went ahead (8 hp in KOTOR) fall to Malak's
+          // Dark Jedi, who turn on you
+          { type: 'scene', obj: 'Find the Jedi who went ahead', trigger: [28.2, -57.3, 7],
+            actions: [['arm', 'k_sta_lightjedi1', 'w_lghtsbr_001', 'blue'], ['arm', 'k_sta_lightjedi2', 'w_lghtsbr_001', 'green'],
+              ['arm', 'k_sta_lightjedi3', 'w_lghtsbr_001', 'blue'], ['arm', 'k_sta_darkjedi1', 'w_lghtsbr_001', 'red'],
+              ['arm', 'k_sta_darkjedi2', 'w_lghtsbr_001', 'red'], ['arm', 'k_sta_darkjedi3', 'w_lghtsbr_001', 'red'],
+              ['duel', 'k_sta_darkjedi2', 'k_sta_lightjedi2', 3], ['strike', 'k_sta_darkjedi1', 'k_sta_lightjedi1'],
+              ['strike', 'k_sta_darkjedi2', 'k_sta_lightjedi2'], ['strike', 'k_sta_darkjedi3', 'k_sta_lightjedi3'],
+              ['face', 'k_sta_darkjedi1', 'player'], ['say', [{ d: 'k_sta_jedidark', e: [5] }]]] },
+          { type: 'clear', obj: 'Defeat the Dark Jedi',
+            from: [['darkJediF', 'k_sta_darkjedi1'], ['darkJediF', 'k_sta_darkjedi2'], ['darkJediF', 'k_sta_darkjedi3']] },
           { type: 'exit', obj: 'Descend to deck two', at: [-15.97, -78], r: 2.5 },
         ],
       },
       {
-        // sta_m45ab, deck two: in from deck one (west), along the cross corridor, down the centre to
-        // the arena where Malak waited (sta45b_malak) with his apprentices, to the lift (k45b_map_elevato)
+        // sta_m45ab, deck two: on the way in, a cutaway to Malak in the arena (k_sta45_malak2): the
+        // droids failed, Revan is here, send all the troops and the apprentices. Sith troopers and Dark
+        // Jedi come at you from the deck's own spawn points (sta_spawner_1-4 / sta_horde_spawn;
+        // sta45b_trooper, k_sta_darkjedien, the apprentices sta45b_apprentic / appren001 / appren002)
+        // along the cross corridor, the centre shaft and the arena. The lift (sta45b_sta45c) is behind
+        // the turret door (sta_turret_door: "cannot be opened while the turrets are active"): the
+        // defence computer in the east room (sta45_turretcomp) shuts the turrets down
         map: 'm45ab', title: 'Star Forge: Deck Two', at: [-15.97, -112], face: [0, -1], allies: ['juhaniAlly', 'jolee'],
-        doors: {}, locked: [],
+        doors: { turret: [0.91, -201.11, 0.28] }, locked: [],
         steps: [
-          { type: 'clear', obj: 'Clear the cross corridor', trigger: [-16, -130, 5],
-            spawn: [['trooper', 0, -137], ['trooper', 10, -137], ['darkJedi', -10, -137]] },
-          { type: 'clear', obj: 'Push down the central shaft', trigger: [68, -150, 5],
-            spawn: [['trooper', 68, -160], ['sithBlade', 68, -175]] },
-          { type: 'clear', obj: 'Break Malak\'s apprentices in the arena', trigger: [68, -198, 6],
-            say: [['Darth Malak', "Revan. You came back to the Star Forge... to the place you built. Fitting."],
-              ['Darth Malak', "My apprentices will test you first. If you live, come to me."]],
-            spawn: [['sithAppren', 80.02, -206.11], ['darkJedi', 74.88, -206.13], ['trooper', 43.5, -198.28], ['trooper', 26.87, -200.54],
-              ['trooper', 10.58, -204.04], ['darkJediF', 28.67, -210.42]] },
-          { type: 'exit', obj: 'Take the lift to Malak', at: [-1.5, -192.77], r: 2.5 },
+          { type: 'scene', obj: 'Push into deck two', trigger: [-16, -135, 5],
+            actions: [['say', [{ d: 'k_sta45_malak2', e: [2, 3, 4, 5, 7, 8, 9, 10, 11] }]]] },
+          { type: 'clear', obj: 'Fight through the cross corridor', trigger: [5, -136.7, 6],
+            spawn: [['trooper', 16.9, -136.7], ['trooper', 22.3, -136.6], ['trooper', 33.1, -136.4], ['darkJediF', 37.2, -137.8]] },
+          { type: 'clear', obj: 'Push down the central shaft', trigger: [68.4, -160, 5],
+            spawn: [['trooper', 68.2, -183.1], ['trooper', 66.5, -181.5], ['trooper', 70, -181.5]] },
+          { type: 'clear', obj: "Defeat Malak's apprentices in the arena", trigger: [68.4, -196, 6],
+            spawn: [['darkJediF', 117.5, -207.2], ['darkJedi', 116, -205], ['darkJediDbl', 116, -209.4]] },
+          { type: 'interact', obj: 'Shut down the turrets at the defence computer', at: [143, -176], r: 2, label: 'DEFENCE COMPUTER',
+            then: [{ d: 'sta45_turretcomp', who: 'Star Forge Computer', e: [0, 2, 5, 18, 20] }], opens: ['turret'] },
+          { type: 'exit', obj: 'Take the lift up to deck three', at: [-1.5, -192.77], r: 2.5 },
+        ],
+      },
+      // m45ab part, change the last step's obj 'Take the lift up to Malak' to 'Take the lift up to deck three')
+      {
+        // sta_m45ac, deck three, as KOTOR plays it: a cutaway to Malak's hologram ordering Bastila to
+        // kill Revan in the command centre (k_sta_lightcut). The Sith troopers in the lift corridor
+        // (k_sta_trooperenc), reinforcements from the deck's spawn points (sta_horde_spawn), the three
+        // Sith held in the stasis field before the freeze door (k_sta_sithfreeze*, sta_door_freeze:
+        // here the field fails as you come up and they fight; KOTOR leaves them frozen unless
+        // released). Bastila in the command centre (sta_way_bastila): her duel (k_sta_bastila E63-67),
+        // beaten, the redemption (E0-27), Malak's Dark Jedi jumping in (k_sta_darkjedi, the
+        // sta_sithjump points) with Bastila at your side, and she stays to turn the battle with her
+        // Battle Meditation (k_sta_bastlast E31-33). East through the droid generator rooms
+        // (k45_plc_*droid generators, sta_way_*droid spawns), shutting them down opens Malak's door
+        // (k_sta_maldoor, k45_door_malak) to the lift (sta45c_sta45d)
+        map: 'm45ac', title: 'Star Forge: Deck Three', at: [-0.5, -195.8], face: [0.3, -1], allies: ['juhaniAlly', 'jolee'], people: true,
+        // the hologram, and Malak's Jedi-draining scene at the far door, not placed
+        skip: ['sta45c_malak', 'sta_45darthmalak', 'sta_jedivic1', 'sta_jedivic2'],
+        doors: { freeze: [-15.965, -107.298, 0], maldoor: [107.47, 3.088, -1.76] },
+        locked: [],
+        steps: [
+          { type: 'scene', obj: 'Reach deck three',
+            actions: [['say', [{ d: 'k_sta_lightcut', e: [2, 3, 4, 5, 6, 7, 8, 9, 10] }, { d: 'k_sta_lightcut', who: 'Darth Malak', e: [14, 15] }]]] },
+          { type: 'clear', obj: 'Clear the troopers in the lift corridor', trigger: [6, -205, 5],
+            spawn: [['trooper', 18.5, -201.8], ['trooper', -10.2, -220.9], ['trooper', -13.7, -210.8], ['trooper', 21.0, -212.2]] },
+          { type: 'clear', obj: 'Stop the reinforcements in the cross corridor', trigger: [68, -145, 5],
+            spawn: [['trooper', 35.8, -136.7], ['trooper', 30.5, -136.6], ['darkJediF', 25, -137]] },
+          { type: 'clear', obj: 'Defeat the Sith breaking out of stasis', trigger: [-16, -128, 4],
+            from: [['darkJedi', 'k_sta_sithfreeze'], ['darkJedi', 'k_sta_sithfreeze3'], ['darkJediDbl', 'k_sta_sithfreeze2']],
+            opens: ['freeze'] },
+          { type: 'boss', obj: 'Face Bastila', boss: 'bastilaFallen', at: [-32.8, -39.3], face: [1, 0], trigger: [-16, -60, 5],
+            say: [{ d: 'k_sta_bastila', e: [63] }, { d: 'k_sta_bastila', who: 'Bastila Shan', e: [64, 65] }, { d: 'k_sta_bastila', e: [66, 67] }] },
+          // beaten, she talks: the light side path (E0, 4, 6, 13, 15, the Jedi code E18-21, E23, E27)
+          { type: 'scene', obj: 'Reach Bastila',
+            actions: [['wait', 2], ['clearDead'],
+              ['say', [{ d: 'k_sta_bastila', who: 'Bastila Shan', e: [0, 4, 6, 13, 15, 18, 19, 20, 21, 23, 27] }]]] },
+          { type: 'clear', obj: "Fight Malak's Dark Jedi beside Bastila", join: [['bastila', -30, -40]],
+            say: [{ d: 'k_sta_darkjedi', who: 'Dark Jedi', e: [0] }, { d: 'k_sta_darkjedi', e: [1] }, { d: 'k_sta_darkjedi', who: 'Dark Jedi', e: [2] }],
+            spawn: [['darkJedi', -15.9, -61.9], ['darkJediF', -13.8, -62.0], ['darkJediDbl', -18.2, -61.9]],
+            then: [{ d: 'k_sta_bastlast', e: [31, 32, 33] }], leave: ['bastila'] },
+          { type: 'clear', obj: 'Destroy the droids at the first generators', trigger: [29, -41.1, 5],
+            spawn: [['assassinDroid', 47.7, -30.2], ['mkTwo', 52.6, -42.4]] },
+          { type: 'interact', obj: 'Shut down the assassin droid generator', at: [41, -24], r: 2, label: 'DROID GENERATOR',
+            then: [{ d: 'k_sta_gen_assass', who: 'Droid Generator', e: [0, 3, 7] }] },
+          { type: 'clear', obj: 'Push past the Mark IV and guardian droids', trigger: [60, -22, 5],
+            spawn: [['mkFour', 64.7, -18.5], ['spyderDroid', 74.1, -28.0], ['spyderDroid', 70, -31]] },
+          { type: 'clear', obj: 'Destroy the probe and war droids', trigger: [78, -6, 5],
+            spawn: [['probeDroid', 76.4, -1.4], ['warDroid', 88.4, -6.4], ['warDroid', 90, -2]] },
+          { type: 'interact', obj: 'Shut down the war droid generator', at: [94, -12], r: 2, label: 'DROID GENERATOR',
+            then: [{ d: 'k_sta_gen_war', who: 'Droid Generator', e: [0, 3, 7] }, { d: 'k_sta_doorcomp', who: 'Star Forge Computer', e: [1] }],
+            opens: ['maldoor'] },
+          { type: 'exit', obj: 'Go on to face Malak', at: [114.5, 1.6], r: 2.5 },
         ],
       },
       {
-        // sta_m45ad, the viewing platform: Malak alone (sta_45darthmalak), the final duel
+        // sta_m45ad, the viewing platform: Malak alone among the captive Jedi he feeds on
+        // (sta_plc_captive*), the party left behind the sealed door. His duel conversation
+        // (k_sta_darthmalak): the greeting with light side answers, and his last words when he falls.
+        // Then out by the lift (k45_door_end, k45d_map_elevato)
         map: 'm45ad', title: 'Star Forge: Darth Malak', at: [202.16, 257], face: [0, -1], allies: [], music: 'mus_bat_malak.mp3',
-        doors: {}, locked: [],
+        people: ['sta_45darthmalak'],
+        doors: { end: [231.44, 287.05, -0.79] }, locked: [],
         steps: [
-          { type: 'boss', obj: 'Defeat Darth Malak', boss: 'malak', at: [202.18, 247.61], face: [0, 1],
-            say: [['Darth Malak', "At last. Master and apprentice, one final time. Only now, the apprentice is the master."],
-              ['Darth Malak', "The Jedi took everything you were, Revan. I'll take what's left."]],
-            then: [['Darth Malak', "Revan... you were always... the stronger one..."],
-              ['Jolee Bindo (comm)', "The Star Forge is coming apart! Get back to the Ebon Hawk, now!"]] },
-          { type: 'exit', obj: 'Escape the Star Forge', at: [202.16, 257], r: 2.5 },
+          { type: 'boss', obj: 'Defeat Darth Malak', boss: 'malak', fromNpc: 'sta_45darthmalak', at: [202.18, 247.61], face: [0, 1],
+            say: [{ d: 'k_sta_darthmalak', who: 'Darth Malak', e: [20, 21, 34, 36, 37, 38, 31, 24] }],
+            then: [{ d: 'k_sta_darthmalak', who: 'Darth Malak', e: [8, 9, 10, 11, 12, 13] }], opens: ['end'] },
+          { type: 'exit', obj: 'Escape the Star Forge', at: [238.4, 293.7], r: 2.5 },
         ],
       },
     ],
   },
 };
 
-const RUN_KEY = 'kotordmc.campaignRun';
+export const SAVE_KEY = 'kotordmc.save.v1';
+export const loadSave = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; } };
 export const BEST_KEY = 'kotordmc.campaignBest.';
 const GRADES = ['D', 'C', 'B', 'A', 'S'];
+
+// module NPCs a part's steps use (scene actors, NPCs that turn hostile): their models must load,
+// and they stand still until their scene
+function partActors(p) {
+  const actors = new Set();
+  for (const s of p.steps) {
+    for (const [, id] of s.from || []) actors.add(id);
+    if (s.fromNpc) actors.add(s.fromNpc);
+    for (const a of s.actions || []) {
+      if (['spawn', 'walk', 'face', 'arm', 'remove', 'die', 'shoot', 'strike', 'duel'].includes(a[0])) actors.add(a[1]);
+      if (['shoot', 'strike', 'duel'].includes(a[0]) || (a[0] === 'face' && a[2] !== 'player')) actors.add(a[2]);
+    }
+  }
+  return actors;
+}
 
 // stage-shaped description of one part (the loader reads models, map, loadout and music from it)
 export function campaignStage(id, partIdx) {
@@ -1010,8 +2509,11 @@ export function campaignStage(id, partIdx) {
     if (s.boss) fighters.add(s.boss);
     for (const [f] of s.join || []) fighters.add(f);
   }
-  return { name: c.name + ': ' + p.title.replace(/^.*?: /, ''), map: p.map, outfit: c.outfit, weapon: c.weapon, powers: c.powers,
-    allies: p.allies || [], music: p.music || c.music, at: p.at, waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters] };
+  for (const s of p.steps) for (const [k] of s.from || []) kinds.add(k);
+  const actors = partActors(p);
+  return { name: c.name + ': ' + p.title.replace(/^.*?: /, ''), map: p.map, outfit: p.outfit || c.outfit, forceOutfit: p.outfit || null,
+    weapon: c.weapon, powers: c.powers, allies: p.allies || [], music: p.music || c.music, at: p.at,
+    waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: p.people || false, actors: [...actors], models: p.models || [] };
 }
 
 // red force field texture: scanlines + bright rim (KOTOR force field look)
@@ -1041,12 +2543,13 @@ export class Campaign {
     this.id = id;
     this.def = CAMPAIGNS[id];
     this.partIdx = Math.min(partIdx, this.def.parts.length - 1);
+    game.audio.locked = true; // the campaign picks the music (area theme / battle), not the menu track
     this.part = this.def.parts[this.partIdx];
-    // run stats (carried across parts of one run)
-    const saved = JSON.parse(sessionStorage.getItem(RUN_KEY) || 'null');
-    this.run = saved && saved.id === id && saved.part === this.partIdx && this.partIdx > 0 ? saved
+    // run stats (carried across parts of one run, and across sessions by the save)
+    const save = new URLSearchParams(location.search).get('resume') ? loadSave() : null;
+    this.resume = save && save.campaign === id && save.part === this.partIdx ? save : null;
+    this.run = this.resume?.run ? { ...this.resume.run }
       : { id, part: this.partIdx, time: 0, deaths: 0, dmg: 0, styleSum: 0, combatT: 0, kills: 0, hp: null };
-    sessionStorage.removeItem(RUN_KEY);
     this.stepIdx = -1;
     this.step = null;
     this.active = null;   // per-step runtime state
@@ -1084,52 +2587,83 @@ export class Campaign {
       const gates = new Set(P.steps.flatMap((s) => s.opens || []));
       for (const k of [...(P.locked || []), ...gates]) if (P.doors[k] && !this.fields[k]) this.fields[k] = this._field(P.doors[k]);
     }
+    // KOTOR conversations the part quotes (words + voice files, built by setup from the install)
+    this.dlg = {};
+    const names = new Set();
+    const scan = (lines) => { for (const l of lines || []) if (l && l.d) names.add(l.d); };
+    for (const s of P.steps) { scan(s.say); scan(s.then); for (const a of s.actions || []) if (a[0] === 'say') scan(a[1]); }
+    this.dlgReady = Promise.all([...names].map((n) => fetch('assets/kotor/dlg/' + n + '.json').then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j) this.dlg[n] = j; }).catch(() => {})));
+    // the area's own props and (people: true) its neutral NPCs
+    // KOTOR's own music for the area (its .git, kotor_module.py): the area theme while exploring
+    // (Taris hideout: Bastila's theme), the battle track only while enemies are up (user)
+    const mus = g.lifeDigest?.music || {};
+    this.musicDay = mus.day ? mus.day + '.mp3' : '';
+    this.musicBattle = mus.battle ? mus.battle + '.mp3' : (P.music || this.def.music || '');
+    if (!g.lifeDigest) this.musicDay = this.musicBattle; // no area data: the old single track
+    this._music(false);
+    if (g.lifeDigest && g.kotor) this.life = new Life(g, g.lifeDigest, g.kotor, { skip: P.skip, people: P.people || false, hold: [...partActors(P)], hideProps: P.hideProps,
+      props: !location.search.includes('noprops'), pass: P.pass }); // &noprops: area props off (diagnostics)
+    // the part's door keys on KOTOR's own door models (life.js): locked ones stay shut
+    this.kdoors = {};
+    if (this.life) {
+      for (const [k, d] of Object.entries(P.doors || {})) {
+        const ld = this.life.doorNear(this.spot(d[0], d[1]), 1.5);
+        if (ld) this.kdoors[k] = ld;
+      }
+      for (const k of P.locked || []) if (this.kdoors[k]) this.life.setDoor(this.kdoors[k], 'shut');
+    }
+    // resumed from the save: earlier steps count as done (doors, party changes), the player
+    // stands at the saved checkpoint
+    if (this.resume) {
+      const k = Math.min(this.resume.step || 0, P.steps.length - 1);
+      for (let i = 0; i < k; i++) {
+        const s = P.steps[i];
+        for (const o of s.opens || []) this.open(o);
+        for (const [id, kx, ky] of s.join || []) this._join(id, kx, ky);
+        for (const id of s.leave || []) this._leave(id);
+        for (const act of s.actions || []) if (act[0] === 'leave' || act[0] === 'swap') this._leave(act[1]);
+      }
+      this.stepIdx = k - 1;
+      const at = this.resume.at;
+      if (at) {
+        g.player.pos.set(at[0], at[1], at[2]);
+        g.player.prev?.copy(g.player.pos);
+        g.camTarget.set(at[0], at[1] + 1.3, at[2]);
+        for (const al of g.allies) al.pos.set(at[0] + 1, at[1], at[2] + 1);
+      }
+      if (this.resume.hp) g.player.hp = this.resume.hp;
+    }
     this.checkpoint = g.player.pos.clone();
-    this._beacon();
     if (g.world?.nav) this.minimap = new Minimap(g);
     $('stageInfo').textContent = `${this.def.name} · part ${this.partIdx + 1}/${this.def.parts.length}${this.def.powers ? '' : ' · no Force powers'}`;
-    this.next();
+    this.dlgReady.then(() => this.next()); // the first lines need their conversations loaded
   }
 
-  _field([kx, ky, bearing]) {
+  _field([kx, ky, bearing], blast = false) {
     const g = this.game, w = g.world;
     const c = this.spot(kx, ky);
     const ax = -Math.cos(bearing), az = Math.sin(bearing); // door plane axis, KOTOR -> game (x flipped)
     const half = 1.9, h = 3.2;
-    const mat = new THREE.MeshBasicMaterial({ color: 0xff3a2a, map: fieldTexture(), transparent: true, opacity: 0.55,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    // blast = a sealed bulkhead (solid grey) instead of the red force field
+    const mat = blast ? new THREE.MeshStandardMaterial({ color: 0x5a5f68, metalness: 0.6, roughness: 0.5, side: THREE.DoubleSide })
+      : new THREE.MeshBasicMaterial({ color: 0xff3a2a, map: fieldTexture(), transparent: true, opacity: 0.55,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, h), mat);
     mesh.position.set(c.x, c.y + h / 2, c.z);
     mesh.rotation.y = Math.atan2(-az, ax);
     g.scene.add(mesh);
     const blocker = w.addBlocker?.(c.x - ax * half, c.z - az * half, c.x + ax * half, c.z + az * half);
-    return { mesh, blocker, fade: 0 };
+    return { mesh, blocker, fade: 0, blast };
   }
 
   open(key) {
+    if (this.kdoors?.[key]?.state === 'shut') this.life.setDoor(this.kdoors[key], 'auto');
     const f = this.fields[key];
     if (!f || f.opening) return;
     f.opening = true;
     this.game.world.removeBlocker?.(f.blocker);
     this.game.audio.sfx?.('parryBlast', 0.5, 0.6);
-  }
-
-  // yellow objective beacon: floor ring + light column (in the world) and a HUD diamond (on screen).
-  // Small and faint (user: the old one was too flashy). The floor pieces sit 6 cm up with a polygon
-  // offset: flush with the floor they z-fought and flickered
-  _beacon() {
-    const grp = new THREE.Group();
-    const mk = (geo, op) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: op,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    this.ring = mk(new THREE.RingGeometry(0.88, 1, 40).rotateX(-Math.PI / 2), 0.55);
-    this.fill = mk(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), 0.1);
-    this.ring.position.y = this.fill.position.y = 0.06;
-    const beam = mk(new THREE.CylinderGeometry(0.05, 0.14, 3, 10, 1, true), 0.14);
-    beam.position.y = 1.5;
-    grp.add(this.ring, this.fill, beam);
-    grp.visible = false;
-    this.beacon = grp;
-    this.game.scene.add(grp);
   }
 
   _ui() {
@@ -1157,25 +2691,91 @@ export class Campaign {
     this.active = { started: false, enemies: [], hold: 0 };
     this.checkpoint = this.game.player.pos.clone();
     if (!this.step) return;
+    this._placeDormant();
+    this._save();
     this.el.obj.querySelector('b').textContent = this.step.obj;
     if (!this.step.trigger) this._begin();
+  }
+
+  // where the game is saved: the current checkpoint (start of this step)
+  _save(partIdx = this.partIdx, stepIdx = this.stepIdx, at = this.checkpoint) {
+    const P = this.def.parts[partIdx] || this.part;
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ campaign: this.id, part: partIdx, step: stepIdx,
+      at: at ? [at.x, at.y, at.z].map((v) => Math.round(v * 100) / 100) : null, hp: Math.max(this.game.player.hp, 40),
+      run: this.run, name: this.def.name, title: P.title, obj: P.steps[stepIdx]?.obj || '', t: Date.now() }));
+  }
+
+  // the spawn lists of the part's coming triggered fights, placed dormant ahead of time (enemy.js /
+  // boss.js `dormant`). A group whose spots overlap an earlier group still waiting (a second wave in
+  // the same room) is placed once that one has started. Boss steps: their adds only (the boss itself
+  // keeps its entrance and the boss bar)
+  _placeDormant() {
+    const g = this.game, P = this.part;
+    this.dormant ||= {};
+    const taken = [];
+    for (const [, list] of Object.entries(this.dormant)) for (const e of list) taken.push(e.pos);
+    for (let i = this.stepIdx; i < P.steps.length; i++) {
+      const s = P.steps[i];
+      if ((s.type !== 'clear' && s.type !== 'boss') || !s.spawn?.length || this.dormant[i]) continue;
+      if (s.type === 'clear' && !s.trigger) continue; // starts the moment its step does
+      if (i === this.stepIdx && this.active.started) continue;
+      const kinds = s.spawn.filter(([kind]) => !FIGHTERS[kind]?.boss);
+      const spots = kinds.map(([, kx, ky]) => this.spot(kx, ky));
+      if (spots.some((p) => taken.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 1.2))) continue;
+      this.dormant[i] = kinds.map(([kind], j) => {
+        const p = spots[j], yaw = Math.random() * Math.PI * 2;
+        const e = g.spawnKindAt(kind, p.x, p.y, p.z, yaw);
+        e.dormant = true;
+        e._kind = kind;
+        return e;
+      });
+      taken.push(...spots);
+    }
   }
 
   _begin() {
     const s = this.step, a = this.active, g = this.game;
     a.started = true;
     for (const [id, kx, ky] of s.join || []) this._join(id, kx, ky);
+    if (s.type === 'scene') { a.acts = (s.actions || []).slice(); a.st = {}; return; }
     const go = () => {
       // 'clear' spawns its list; a 'boss' step may bring adds in `spawn` too (all must fall)
       if (s.type === 'clear' || s.type === 'boss') {
+        // the ones already standing there (dormant) wake; the rest come in as before
+        const woke = this.dormant?.[this.stepIdx] || [];
+        delete this.dormant?.[this.stepIdx];
+        const pp = g.player.pos;
+        for (const e of woke) {
+          if (e.removed) continue;
+          e.dormant = false;
+          e.yaw = Math.atan2(pp.x - e.pos.x, pp.z - e.pos.z);
+          a.enemies.push(e);
+        }
+        const left = [...woke.map((e) => e._kind)];
         for (const [kind, kx, ky] of s.spawn || []) {
-          const p = this.spot(kx, ky), pp = g.player.pos;
+          const w = left.indexOf(kind);
+          if (w >= 0) { left.splice(w, 1); continue; } // woken above
+          const p = this.spot(kx, ky);
           a.enemies.push(g.spawnKindAt(kind, p.x, p.y, p.z, Math.atan2(pp.x - p.x, pp.z - p.z)));
+        }
+        // ambient NPCs turning on the player where they stand. Several can share one tag (a pair of
+        // guards): a live one is taken if there is one, else the next KOTOR spot with that tag (each
+        // its own, also on a retry after a death)
+        const used = {};
+        for (const [kind, id] of s.from || []) {
+          const k = used[id] = (used[id] ?? -1) + 1;
+          const n = this.life?.get(id, false);
+          let p, yaw;
+          if (n) { p = n.pos.clone(); yaw = n.yaw; n.remove(); }
+          else { const r = this.life?.record(id, k); if (!r) continue; p = this.spot(r.pos[0], r.pos[1]); yaw = Math.atan2(r.face?.[0] ? -r.face[0] : 0, r.face?.[1] ?? 1); }
+          a.enemies.push(g.spawnKindAt(kind, p.x, p.y, p.z, yaw));
         }
       }
       if (s.type === 'boss') {
-        const p = this.spot(s.at[0], s.at[1]);
-        const yaw = s.face ? Math.atan2(-s.face[0], s.face[1]) : 0;
+        let p = this.spot(s.at[0], s.at[1]);
+        let yaw = s.face ? Math.atan2(-s.face[0], s.face[1]) : 0;
+        const bn = s.fromNpc && this.life?.get(s.fromNpc);
+        if (bn) { p = bn.pos.clone(); yaw = bn.yaw; bn.remove(); }
         const b = new Fighter(g, g.kotor, p.x, p.y, p.z, yaw, { ...FIGHTERS[s.boss], respawn: false });
         g.enemies.push(b);
         g.scene.add(b.group);
@@ -1184,7 +2784,9 @@ export class Campaign {
         g.popup(FIGHTERS[s.boss].name);
       }
     };
-    if (s.say && !a.said) { a.said = true; this.talk(s.say, go); } else go();
+    // the enemies are there while they talk (user), not dropped in after the last line
+    go();
+    if (s.say && !a.said) { a.said = true; this.talk(s.say, () => {}); }
   }
 
   _done() {
@@ -1198,6 +2800,31 @@ export class Campaign {
       this.next();
     };
     if (s.then) this.talk(s.then, after); else after();
+  }
+
+  // townspeople fighting beside you during a clear step (`help`: Canderous' salvage crew): they
+  // stand their ground and fire at the nearest of the step's enemies, a shot every second or so
+  _helpers(ids, dt) {
+    const g = this.game, foes = this.active.enemies.filter((e) => e.hittable && !e.dead);
+    for (const id of ids) {
+      const n = this.life?.get(id, false);
+      if (!n || n.dead) continue;
+      if (!n.helping) { n.helping = { cd: Math.random() }; n.mode = 'scripted'; n.goal = null; if (!n.prop) n.arm('w_blstrpstl_001'); if (!n.prop) n.arm('w_blstrrfl_001'); }
+      const h = n.helping;
+      h.cd -= dt;
+      let t = null, best = 16;
+      for (const e of foes) { const d = Math.hypot(e.pos.x - n.pos.x, e.pos.z - n.pos.z); if (d < best) { best = d; t = e; } }
+      if (!t) { if (h.cd < -2) n.play('pause1'); continue; }
+      n.face(t.pos);
+      if (h.cd > 0) continue;
+      h.cd = 0.9 + Math.random() * 0.7;
+      n.play('b5a1', false, 1.2, true);
+      const from = new THREE.Vector3(n.pos.x + Math.sin(n.yaw) * 0.5, n.pos.y + 1.35, n.pos.z + Math.cos(n.yaw) * 0.5);
+      g.fx.tracer(from, new THREE.Vector3(t.pos.x, t.pos.y + 1.1, t.pos.z), 0xff4030);
+      g.audio.sfx('blast', 0.45);
+      const dir = new THREE.Vector3(t.pos.x - n.pos.x, 0, t.pos.z - n.pos.z).normalize();
+      t.takeHit({ dmg: 5, dir, push: 0.3, stun: 0.3, gun: true });
+    }
   }
 
   _join(id, kx, ky) {
@@ -1215,22 +2842,42 @@ export class Campaign {
     g.allies = g.allies.filter((a) => !a.removed);
   }
 
+  // area theme <-> battle music: battle as soon as an enemy is up, back to the theme 4 s after the
+  // last one falls
+  _music(fight) {
+    const g = this.game;
+    const want = fight ? this.musicBattle || this.musicDay : this.musicDay;
+    if (want === this._track) return;
+    this._track = want;
+    g.audio.setTrack(want, false);
+  }
+  _musicTick(dt) {
+    const g = this.game;
+    const fight = (this.active?.enemies || []).some((e) => !e.dead && !e.removed) || (g.boss && !g.boss.dead);
+    this._fightT = fight ? 4 : Math.max(0, (this._fightT || 0) - dt);
+    this._music(this._fightT > 0);
+  }
+
   // ---------------------------------------------------------------- per frame
   update(dt, input) {
     const g = this.game;
+    this.life?.update(dt);
+    if (!this.modal) this._musicTick(dt);
     if (this.modal === 'talk') { if (input.uiPressed('jump') || input.uiPressed('melee')) this._advance(); return; }
     if (this.modal === 'results') { this._resultsInput(input); return; }
     if (this.modal === 'fade') return;
 
     this.run.time += dt;
-    const alive = g.enemies.filter((e) => !e.dead && !e.removed).length;
+    const alive = g.enemies.filter((e) => !e.dead && !e.removed && !e.dormant).length;
     if (alive) { this.run.combatT += dt; this.run.styleSum += g.style * dt; }
     for (const f of Object.values(this.fields)) {
+      if (f.blast) continue;
       f.mesh.material.map.offset.y -= dt * 0.4;
       if (f.opening) { f.fade += dt * 2; f.mesh.material.opacity = 0.55 * Math.max(0, 1 - f.fade); f.mesh.scale.y = Math.max(0.01, 1 - f.fade); }
     }
     const s = this.step, a = this.active, pp = g.player.pos;
     let goal = null;
+    if (s?.help && a.started && !a.finished && !this.modal) this._helpers(s.help, dt);
     if (s && !g.player.dead) {
       const near = (k, r) => { const p = this.spot(k[0], k[1]); return Math.hypot(p.x - pp.x, p.z - pp.z) < r; };
       if (s.type === 'clear' || s.type === 'boss') {
@@ -1240,16 +2887,31 @@ export class Campaign {
           if (near(t, t[2])) this._begin();
         } else if (a.enemies.length && a.enemies.every((e) => e.dead || e.removed)) this._done();
         const left = a.enemies.filter((e) => !e.dead && !e.removed).length;
-        this.el.obj.querySelector('span').textContent = a.started && a.enemies.length ? `${left} left · ${fmtTime(this.run.time)}` : fmtTime(this.run.time);
+        // no clock on the objective (user): the clear time only shows on the rank screen
+        this.el.obj.querySelector('span').textContent = a.started && a.enemies.length ? `${left} left` : '';
+      } else if (s.type === 'scene') {
+        if (!a.started) {
+          if (!s.trigger) this._begin();
+          else { goal = this.spot(s.trigger[0], s.trigger[1]); if (near(s.trigger, s.trigger[2])) this._begin(); }
+        } else if (!a.finished) {
+          // run actions until one has to wait (a walk, a pause, a line of dialogue)
+          while (a.acts.length && this._act(a.acts[0], dt, a.st)) { a.acts.shift(); a.st = {}; if (this.modal) break; }
+          if (!a.acts.length && !this.modal) this._done();
+        }
+        this.el.obj.querySelector('span').textContent = '';
       } else {
         goal = this.spot(s.at[0], s.at[1]);
         if (!a.started) this._begin();
-        const inside = near(s.at, s.r || 2);
+        let inside = near(s.at, s.r || 2);
+        // an exit at an area transition: the door is shut now (life.js), so walking up to it counts
+        if (s.type === 'exit' && a.door === undefined) a.door = this.life?.shutDoorNear(goal, 4) || null;
+        if (a.door && a.door.state !== 'shut') a.door = null;
+        if (a.door) { goal = a.door.at; inside ||= Math.hypot(a.door.at.x - pp.x, a.door.at.z - pp.z) < 2.2; }
         if (s.type === 'interact') {
           a.hold = inside ? a.hold + dt : Math.max(0, a.hold - dt * 2);
           if (a.hold >= 1) this._done();
         } else if (inside) this._done();
-        this.el.obj.querySelector('span').textContent = fmtTime(this.run.time);
+        this.el.obj.querySelector('span').textContent = '';
       }
     }
     // interact prompt
@@ -1261,15 +2923,118 @@ export class Campaign {
     this.minimap?.update(dt, goal);
   }
 
+  // ---------------------------------------------------------------- scenes
+  // One scene action; returns true when it is finished (st: its own scratch state).
+  //   ['say', lines]                 dialogue box (modal)
+  //   ['spawn', npc]                 place a skipped NPC from the module (it stays put)
+  //   ['walk', npc, kx, ky, speed?, wait = true]   ['face', npc, 'player' | npc]
+  //   ['arm', npc, weapon, saberColour?]          ['wait', s]      ['remove', npc]
+  //   ['shoot', npc, victimNpc]      bolt + the victim drops     ['die', npc]
+  //   ['duel', npcA, npcB, s]        the two trade blows for s seconds (attack clips)
+  //   ['strike', npc, victimNpc]     one blow, the victim drops
+  //   ['swap', allyId, npc]          a teammate leaves the party and becomes an NPC actor
+  //   ['leave', allyId]              ['seal', doorKey]  a blast door slams shut (blocks the way)
+  //   ['popup', text]
+  _act(act, dt, st) {
+    const g = this.game, L = this.life, [op] = act;
+    const npc = (id) => L?.get(id) || null;
+    switch (op) {
+      case 'say':
+        if (!st.on) { st.on = true; this.talk(act[1], () => { st.done = true; }); }
+        return !!st.done;
+      case 'spawn': npc(act[1]); return true;
+      case 'walk': {
+        const n = npc(act[1]);
+        if (!n) return true;
+        if (!st.on) { st.on = true; n.walkTo(this.spot(act[2], act[3]), act[4] || 1.4); }
+        st.t = (st.t || 0) + dt;
+        return act[5] === false || n.arrived() || st.t > 12;
+      }
+      case 'face': {
+        const n = npc(act[1]);
+        const t = act[2] === 'player' ? g.player : npc(act[2]);
+        if (n && t) n.face(t.pos);
+        return true;
+      }
+      case 'arm': npc(act[1])?.arm(act[2], act[3]); return true;
+      case 'wait': st.t = (st.t || 0) + dt; return st.t >= act[1];
+      case 'remove': npc(act[1])?.remove(); return true;
+      case 'die': npc(act[1])?.die(); return true;
+      case 'popup': g.popup(act[1]); return true;
+      case 'shoot': {
+        const n = npc(act[1]), v = npc(act[2]);
+        if (n && v) {
+          n.face(v.pos);
+          n.play('b5a1', false, 1.2, true); // pistol / rifle shot clip (anim_male)
+          const from = new THREE.Vector3(n.pos.x + Math.sin(n.yaw) * 0.5, n.pos.y + 1.35, n.pos.z + Math.cos(n.yaw) * 0.5);
+          g.fx.tracer(from, new THREE.Vector3(v.pos.x, v.pos.y + 1.2, v.pos.z), 0xff4030);
+          g.audio.sfx('blast', 0.7);
+          v.die();
+        }
+        return true;
+      }
+      case 'strike': {
+        const n = npc(act[1]), v = npc(act[2]);
+        if (!n || !v) return true;
+        if (!st.on) { st.on = true; n.face(v.pos); n.play('c2a1', false, 1, true); }
+        st.t = (st.t || 0) + dt;
+        if (st.t > 0.6 && !st.hit) { st.hit = true; v.die(); g.audio.sfx(n.prop?.userData.saber ? 'sabHitHeavy' : 'hitBlastFlesh', 0.7); }
+        return st.t > 1;
+      }
+      case 'duel': {
+        const a = npc(act[1]), b = npc(act[2]);
+        if (!a || !b) return true;
+        st.t = (st.t || 0) + dt;
+        st.next = (st.next ?? 0) - dt;
+        if (st.next <= 0) {
+          // alternate swings; the other one recoils
+          st.side = !st.side;
+          const [x, y] = st.side ? [a, b] : [b, a];
+          x.face(y.pos); y.face(x.pos);
+          x.play(['c2a1', 'c2a2', 'c2a3', 'f2a1'][(Math.random() * 4) | 0], false, 1.1, true);
+          y.play('c2d2', false, 1.3, true);
+          g.audio.sfx('sabClash', 0.5);
+          st.next = 0.75;
+        }
+        return st.t >= act[3];
+      }
+      case 'swap': {
+        const al = g.allies.find((x) => x.cfg === FIGHTERS[act[1]]);
+        if (al && L) {
+          const c = al.cfg;
+          const n = L.spawn({ resref: act[2], tag: act[2], model: c.body, head: c.head, pos: [0, 0, 0], gamePos: al.pos.clone(), face: [0, 1],
+            anim: c.anim, creature: false }, 'scripted');
+          if (n) { n.yaw = al.yaw; if (c.weapon) n.arm(c.weapon, c.saber); }
+        }
+        this._leave(act[1]);
+        return true;
+      }
+      case 'leave': this._leave(act[1]); return true;
+      case 'clearDead': { // ['clearDead']: the beaten fighters' bodies go (a boss who gets up and talks)
+        for (const e of g.enemies) if (e.dead && !e.removed) e.remove();
+        g.enemies = g.enemies.filter((e) => !e.removed);
+        return true;
+      }
+      case 'door': { // ['door', key, 'open' | 'shut' | 'auto']: a KOTOR door in a scene
+        const d = this.kdoors?.[act[1]];
+        if (d) { this.life.setDoor(d, act[2] || 'open'); g.audio.sfx('parryBlast', 0.35, 0.7); }
+        return true;
+      }
+      case 'seal': {
+        const kd = this.kdoors?.[act[1]];
+        if (kd) { this.life.setDoor(kd, 'shut'); g.audio.sfx('parryBlast', 0.8, 0.4); g.shake(0.3); return true; }
+        const d = this.part.doors[act[1]];
+        if (d && !this.fields[act[1]]) { this.fields[act[1]] = this._field(d, true); g.audio.sfx('parryBlast', 0.8, 0.4); g.shake(0.3); }
+        return true;
+      }
+      default: return true;
+    }
+  }
+
   _marker(goal, dt) {
     const g = this.game, m = this.el.mark;
-    this.beacon.visible = !!goal;
+    // (user: no beacon in the world, only this on-screen cursor with the distance)
     if (!goal) { m.style.display = 'none'; return; }
-    this.beacon.position.copy(goal);
-    const r = (this.step?.r || (this.step?.trigger?.[2] ?? 1.5));
-    const k = 1 + 0.08 * Math.sin(g.time * 4);
-    const rs = Math.min(r, 1.2) * k;
-    this.ring.scale.setScalar(rs); this.fill.scale.setScalar(rs);
     // HUD diamond: on the goal when on screen, pinned to the screen edge when not
     _v.copy(goal); _v.y += 1.6;
     _v.project(g.camera);
@@ -1309,15 +3074,36 @@ export class Campaign {
     g.camTarget.set(this.checkpoint.x, this.checkpoint.y + 1.3, this.checkpoint.z);
     for (const al of g.allies) al.pos.set(this.checkpoint.x + 1, this.checkpoint.y, this.checkpoint.z + 1);
     this.active = { started: false, enemies: [], hold: 0, said: true };
-    if (this.step && !this.step.trigger && this.step.type !== 'reach' && this.step.type !== 'interact' && this.step.type !== 'exit') this._begin();
+    if (this.step) this._placeDormant();
+    if (this.step && !this.step.trigger && this.step.type !== 'reach' && this.step.type !== 'interact' && this.step.type !== 'exit' && this.step.type !== 'scene') this._begin();
     g.popup('CHECKPOINT');
   }
 
   onHurt(dmg) { this.run.dmg += dmg; }
 
   // ---------------------------------------------------------------- dialogue
+  // conversation nodes -> [speaker, text, voice] lines (nodes whose conversation isn't built are skipped)
+  _lines(lines) {
+    const out = [];
+    for (const l of lines) {
+      if (Array.isArray(l)) { out.push(l); continue; }
+      const D = this.dlg?.[l.d];
+      if (!D) continue;
+      for (const i of l.e || []) {
+        const e = D.e[i];
+        if (e && e[1].trim()) out.push([l.who || SPEAKERS[e[0]] || e[0] || '', e[1].trim(), e[2]]);
+      }
+      for (const i of l.r || []) {
+        const r = D.r[i];
+        if (r && r[0].trim()) out.push([l.who || 'Revan', r[0].trim(), r[1]]);
+      }
+    }
+    return out;
+  }
+
   talk(lines, then) {
-    this.queue = lines.slice();
+    this.queue = this._lines(lines);
+    if (!this.queue.length) { then?.(); return; }
     this.afterTalk = then;
     this.modal = 'talk';
     this.el.dlg.style.display = 'block';
@@ -1334,8 +3120,16 @@ export class Campaign {
       f?.();
       return;
     }
-    const [who, text] = ln;
+    const [who, text, vo] = ln;
     this.el.dlg.querySelector('b').textContent = who;
+    // the line's KOTOR voice-over (assets/audio/vo, from the install)
+    if (this._vo) { this._vo.pause(); this._vo = null; }
+    if (vo) {
+      const a = new Audio('assets/audio/vo/' + vo);
+      a.volume = Math.min(1, (this.game.audio.sfxVol ?? 1) * 1.1);
+      a.play().catch(() => {});
+      this._vo = a;
+    }
     const p = this.el.dlg.querySelector('p');
     this._line = text; this._typing = true;
     let i = 0;
@@ -1357,8 +3151,8 @@ export class Campaign {
       this.modal = 'fade';
       this.el.fade.textContent = this.def.parts[nextIdx].title;
       this.el.fade.classList.add('on');
-      sessionStorage.setItem(RUN_KEY, JSON.stringify({ ...this.run, part: nextIdx, hp: Math.max(g.player.hp, 40) }));
-      setTimeout(() => { location.search = `?campaign=${this.id}&part=${nextIdx}`; }, 1600);
+      this._save(nextIdx, 0, null);
+      setTimeout(() => { location.search = `?campaign=${this.id}&part=${nextIdx}&resume=1`; }, 1600);
       return;
     }
     this._results();
@@ -1385,6 +3179,12 @@ export class Campaign {
     const best = JSON.parse(localStorage.getItem(key) || 'null');
     const better = !best || g.totalIdx > best.idx || (g.totalIdx === best.idx && r.time < best.time);
     if (better) localStorage.setItem(key, JSON.stringify({ rank: g.total, idx: g.totalIdx, time: r.time }));
+    // the story goes on: Continue starts the next campaign in the chain (or there is nothing left)
+    if (this.nextId) {
+      const n = CAMPAIGNS[this.nextId];
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ campaign: this.nextId, part: 0, step: 0, at: null, hp: null, run: null,
+        name: n.name, title: n.parts[0].title, obj: n.parts[0].steps[0]?.obj || '', t: Date.now() }));
+    } else localStorage.removeItem(SAVE_KEY);
     const row = (label, val, gr) => `<tr><td>${label}</td><td>${val}</td><td class="g g${gr}">${GRADES[gr]}</td></tr>`;
     this.el.res.innerHTML = `<h2>MISSION COMPLETE</h2><h3>${this.def.name}</h3>
       <table>${row('Clear time', fmtTime(r.time) + ` <small>(par ${fmtTime(this.def.par || 600)})</small>`, g.time)}
@@ -1397,17 +3197,16 @@ export class Campaign {
     this.el.res.querySelector('[data-a=menu]').onclick = () => { location.search = ''; };
     this.el.res.querySelector('[data-a=retry]').onclick = () => { location.search = '?campaign=' + this.id; };
     const nb = this.el.res.querySelector('[data-a=next]');
-    if (nb) nb.onclick = () => { location.search = '?campaign=' + this.nextId; };
+    if (nb) nb.onclick = () => { location.search = '?campaign=' + this.nextId + '&resume=1'; };
     this.el.res.style.display = 'flex';
     this.el.obj.style.display = 'none';
     this.el.mark.style.display = 'none';
-    this.beacon.visible = false;
     this.minimap?.hide();
     this.modal = 'results';
   }
 
   _resultsInput(input) {
-    if (input.uiPressed('jump')) location.search = this.nextId ? '?campaign=' + this.nextId : '';
+    if (input.uiPressed('jump')) location.search = this.nextId ? '?campaign=' + this.nextId + '&resume=1' : '';
     else if (this.nextId && input.uiPressed('devil')) location.search = '';
     else if (input.uiPressed('gun')) location.search = '?campaign=' + this.id;
   }

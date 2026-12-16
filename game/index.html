@@ -58,9 +58,10 @@ setTimeout(function () {
   <div id="pad"></div>
 </div>
 
-<div id="hintToast">Press <b>H</b> or <b>Start</b> to show the controls</div>
+<div id="hintToast">Press <b>H</b> (or Options Press <b>H</b> (or Options &gt; Controls) to show the controlsgt; Controls panel) to show the controls</div>
+<div id="photoHint" class="hidden"><b>PHOTO MODE</b> · move: left stick / WASD · look: right stick / mouse · up: A / RT / Space · down: LT / C · fast: RB / Shift · hide HUD: Y / H · exit: Start / P / B / Esc</div>
 <div id="help" class="hidden">
-  <h3>Controls <small>(H / Start to hide · layout A / B in Options)</small></h3>
+  <h3>Controls <small>(H to hide · layout A / B in Options · Start / P: photo mode)</small></h3>
   <div id="padDiagram"></div>
   <table>
     <tr><th></th><th>Gamepad</th><th>Keyboard / mouse</th></tr>
@@ -68,16 +69,17 @@ setTimeout(function () {
     <tr><td>Jump (enemy step in air)</td><td>A</td><td>Space</td></tr>
     <tr><td>Red Queen (melee)</td><td>Y</td><td>J / left click</td></tr>
     <tr><td>Blue Rose (hold = charge)</td><td id="hGun">X</td><td>K / right click</td></tr>
-    <tr><td>B: Nero Force Lightning · Dante Trickster · Yamato Trick · Force Edge Force Push</td><td>B</td><td>L</td></tr>
+    <tr><td>B: Nero Force Lightning · Dante Ataru Swordmaster / Shii-Cho Trickster · Teräs Käsi Swordmaster · Yamato Trick · Force Edge Force Push</td><td>B</td><td>L</td></tr>
     <tr><td>Lock-on (hold) + hand shield</td><td>RB</td><td>Shift</td></tr>
     <tr><td>Enemy fire on/off (free play)</td><td id="hFire">LB</td><td>F</td></tr>
     <tr><td id="hCharge">Force Charge (Nero only)</td><td>LT</td><td>E</td></tr>
+    <tr><td>Buster (Nero only: grab + slam, air slam in the air)</td><td>RT</td><td>U</td></tr>
     <tr><td>Options (pause) · Debug inside</td><td>Back</td><td>Tab</td></tr>
   </table>
   <p><b>Lock-on +</b> forward+melee = Streak · back+melee = High Roller (hold melee to follow) ·
   left/right+jump = side roll · back+jump = back hop. <b>Air:</b> melee = Aerial Rave · lock+forward+melee = Payline · lock+back+melee = Split. Hold gun = charge (3 levels, ring at the centre).
-  B = Nero: Force Lightning (up to 3 enemies within 10 m) · Dante: Trickster dash · Vergil Yamato: Trick (locked on far = Air Trick) · Vergil Force Edge: Force Push (cone, blasts enemies off their feet). Force powers only from Dantooine on. <b>LT / E</b> = Force Charge (rev; press right as a slash lands = full charge): next melee move becomes its Force version (Nero: Force Streak / High Roller / Split). <b>Lock-on + B</b> = Snatch, every style (pull the enemy to you: grappling hook as a soldier, Force pull as a Jedi; bosses pull you to them). Dante / Yamato: lock-on + forward + B on a far target = Air Trick.
-  <b>Styles (D-pad, keys 1-4, live):</b> left Nero · Soresu = balanced (-25% damage taken, guard blocks bolts from all sides) · left twice Nero · Djem So = brute, the Tomboy moveset (x2.4 damage, orange-hot blade, heavy hit pause, guard in front only) · right Dante · Ataru = max offense (+25% damage, faster, +15% taken) · right twice Dante · Shii-Cho = crowds (-10% damage, wider and longer swings, cuts disarm troopers 3 s; Y Y Y ends in Prop, pause = Shredder, lock-on + forward + Y = saber throw: flies to the target, grinds, comes back) · up Vergil Yamato · Makashi = precision (+15% damage, faster swings; blade lights on the draw; first two swings are hilt strikes from the off hand, blade off) · up twice V · Niman = unseen Force, cast while moving (Y unseen saber cuts paced like Shadow, lock-on + forward + Y Piercer, lock-on back-forward + Y Hedgehog, X Force lightning, lock-on + forward + X Griffon Strike, hold Y / X = charged, hold B Force Storm, lock-on + B = Final Attack cane stab that kills enemies at 35% health or less; force field always up while locked on) · down Vergil Force Edge · Juyo = max power (+40% damage, +25% taken; two sabers, red + blue). Vergil guns: Yamato = blaster rifle, Force Edge = repeating blaster (hold to fire). <b>Pause combos:</b> Y Y (pause) Y Y Y Y Y = Combo C · Y Y Y (pause) Y = Combo B.</p>
+  B = Nero: Force Lightning (up to 3 enemies within 10 m) · Dante: Ataru = Swordmaster (B = summoned swords strike from behind, air too; hold = Spiral Swords; lock-on + forward = Sword Lunge), Shii-Cho = Trickster dash (lock-on + forward = Air Trick, lock-on back, forward = Ground Trick) · Teräs Käsi (D-pad down twice): Punch lock-on + back + B = Real Impact (flared), lock-on + forward + B = Dragon chain; Kick lock-on + forward + B = Pyromania (flared); lock-on + back + Y switches Punch / Kick (in the air too) · Vergil Yamato: Trick (lock-on = Air Trick) · Vergil Force Edge: Force Push (cone, blasts enemies off their feet; lock-on = Air Trick). Force powers only from Dantooine on. <b>LT / E</b> = Force Charge (rev; press right as a slash lands = full charge): next melee move becomes its Force version (Nero: Force Streak / High Roller / Split). <b>Lock-on + B</b> = Snatch, Nero's Soresu only (pull the enemy to you: grappling hook as a soldier, Force pull as a Jedi; bosses pull you to them).
+  <b>Styles (D-pad, keys 1-4, live):</b> left Nero · Soresu = balanced (-25% damage taken, guard blocks bolts from all sides) · left twice Nero · Djem So = brute, the Tomboy moveset (x2.4 damage, orange-hot blade, heavy hit pause, guard in front only) · right Dante · Ataru = max offense (+25% damage, faster, +15% taken) · right twice Dante · Shii-Cho = crowds (-10% damage, wider and longer swings, cuts disarm troopers 3 s; Y Y Y ends in Prop, pause = Shredder, lock-on + forward + Y = saber throw: flies to the target, grinds, comes back) · up Vergil Yamato · Makashi = precision (+15% damage, faster swings; blade lights on the draw; first two swings are hilt strikes from the off hand, blade off) · up twice V · Niman = unseen Force, cast while moving (Y unseen saber cuts paced like Shadow, lock-on + forward + Y Piercer, lock-on back-forward + Y Hedgehog, X Force lightning, lock-on + forward + X Griffon Strike, hold Y / X = charged, hold B Force Storm, lock-on + B = Final Attack cane stab that kills enemies at 35% health or less; force field circles the body while locked on; soldier (no powers): Y sends a floating assault droid lunging into the target, X fires the blaster: 3-round burst, hold = charged shot, lock-on + forward = Piercing Bolt through a line) · down Vergil Force Edge · Juyo = max power (+40% damage, +25% taken; two sabers, red + blue). Vergil guns: Yamato = blaster rifle, Force Edge = repeating blaster (hold to fire). <b>Pause combos:</b> Y Y (pause) Y Y Y Y Y = Combo C · Y Y Y (pause) Y = Combo B.</p>
 </div>
 
 <div id="browser" class="hidden">
@@ -103,7 +105,7 @@ setTimeout(function () {
   <div class="row"><label>Moveset <select id="movesetSel"></select></label> (or switch live on the D-pad)</div>
   <div class="row"><label>Outfit <select id="outfitSel"></select></label>
     <label>Weapon <select id="weaponSel"></select></label>
-    <label>Saber <select id="saberSel"></select></label> (reloads)</div>
+    <label>Saber <select id="saberSel"></select></label> <label>Force Edge R <select id="feRightSel"></select></label> <label>L <select id="feLeftSel"></select></label> (reloads)</div>
   <div class="row"><label>Troopers per wave <select id="waveSel"></select></label> (from next wave)</div>
   <div class="row"><label>Music <select id="bgmSel"></select></label>
     <label>vol <input type="range" id="musicVol" min="0" max="1" step="0.05" style="width:70px"></label>

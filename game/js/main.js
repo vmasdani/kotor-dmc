@@ -6,14 +6,16 @@ import { fxSprite, fxTex, makeBoltVisual } from './kfx.js';
 import { Player, CHARGE_STEP, STYLE_FORM } from './player.js';
 import { Trooper, Bolt } from './enemy.js';
 import { DEFAULT_BINDINGS, ACTIONS, STYLE_RANKS, TUNING, DMC5_BINDINGS, DMC5_ACTIONS, LANDINGS, DANTE_BINDINGS, DANTE_ACTIONS,
-  VERGIL_BINDINGS, YAMATO_BINDINGS, FORCEEDGE_BINDINGS, VERGIL_ACTIONS, YAMATO_ACTIONS, FORCEEDGE_ACTIONS, V_BINDINGS, NIMAN_ACTIONS } from './moves.js';
+  VERGIL_BINDINGS, YAMATO_BINDINGS, FORCEEDGE_BINDINGS, VERGIL_ACTIONS, YAMATO_ACTIONS, FORCEEDGE_ACTIONS, V_BINDINGS, NIMAN_ACTIONS,
+  BALROG_BINDINGS, BALROG_ACTIONS, BALROG_KICK_BINDINGS, BALROG_KICK_ACTIONS } from './moves.js';
 import { ClipBrowser } from './browser.js';
 import { NERO_BONES, setNeroHandedness } from './stick.js';
 import { fetchModels, SABER_COLORS, KModel, makeProp, addSaberBlade } from './kotor.js';
 import { GameAudio, trackLabel } from './audio.js';
 import { ArenaWorld, KotorWorld } from './world.js';
 import { Fighter, FIGHTERS } from './boss.js';
-import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY } from './campaign.js';
+import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, SAVE_KEY } from './campaign.js';
+import { loadLife, lifeModels, fetchSome } from './life.js';
 
 // spawn points come from kotor_map.ps1 (centre of the largest walkable room)
 const MAPS = {
@@ -22,14 +24,42 @@ const MAPS = {
   // Star Forge viewing platform: Malak at his spot from sta_m45ad.git (KOTOR coords + facing), no troopers
   m45ad: { name: 'Star Forge (Malak)', bg: 0x03040a, fog: [40, 170], boss: { pos: [202.176, 247.608, 0.157], dir: [0, -1] } },
   m03af: { name: 'Taris Swoop Platform', bg: 0x1a1c24, fog: [40, 160] },
-  m05ab: { name: 'Taris Lower Sewers', bg: 0x0a0c0a, fog: [25, 110] },
+  m05ab: { name: 'Taris Upper Sewers', bg: 0x0a0c0a, fog: [25, 110] },
+  // Taris as KOTOR plays it (campaign.js tarisUpper / tarisLower / tarisSewers)
+  m02af: { name: 'Taris Hideout', bg: 0x0c0d10, fog: [20, 80] },
+  m02aa: { name: 'Taris Upper City Apartments', bg: 0x0c0d10, fog: [25, 110] },
+  m02ac: { name: 'Taris Upper City South', bg: 0x2a3446, fog: [60, 260] },
+  m02ab: { name: 'Taris Upper City North', bg: 0x2a3446, fog: [60, 260] },
+  m04aa: { name: 'Taris Undercity', bg: 0x14120e, fog: [35, 150] },
+  m05aa: { name: 'Taris Lower Sewers', bg: 0x0a0c0a, fog: [25, 110] },
   m10ac: { name: 'Black Vulkar Base Garage', bg: 0x0c0d10, fog: [30, 130] },
-  m41ad: { name: 'Lehon North Beach', bg: 0x9fc4dc, fog: [80, 400] },
+  m41aa: { name: 'Lehon Central Beach', bg: 0x9fc4dc, fog: [80, 400] },
+  m41ab: { name: 'Lehon South Beach', bg: 0x9fc4dc, fog: [80, 400] },
+  m41ac: { name: 'Lehon North Beach', bg: 0x9fc4dc, fog: [80, 400] },
+  m43aa: { name: "The One's Settlement", bg: 0x8fb0c8, fog: [60, 260] },
+  m44ab: { name: 'Temple Catacombs', bg: 0x0a0806, fog: [25, 110] },
+  m41ad: { name: 'Lehon Temple Exterior', bg: 0x9fc4dc, fog: [80, 400] },
   m14ad: { name: 'Dantooine Sandral Grounds', bg: 0x9fb4c8, fog: [60, 260] },
   m14ac: { name: 'Dantooine Grove', bg: 0x9fb4c8, fog: [60, 260] },
   m17aa: { name: 'Tatooine Anchorhead', bg: 0xd2bd92, fog: [60, 320] },
-  m18ac: { name: 'Tatooine Dune Sea', bg: 0xd8c08e, fog: [80, 420] },
+  m18ac: { name: 'Tatooine Eastern Dune Sea', bg: 0xd8c08e, fog: [80, 420] },
+  // Dantooine and Tatooine as KOTOR plays them (campaign.js dantEnclave / dantFeud / dantCave /
+  // dantRuins, tatAnchorhead / tatDunes)
+  m13aa: { name: 'Dantooine Jedi Enclave', bg: 0x9fb4c8, fog: [40, 180] },
+  m14ab: { name: 'Dantooine Matale Grounds', bg: 0x9fb4c8, fog: [60, 260] },
+  m14ae: { name: 'Dantooine Crystal Cave', bg: 0x080a0c, fog: [20, 90] },
+  m15aa: { name: 'Dantooine Ruins', bg: 0x0a0a08, fog: [25, 110] },
+  m16aa: { name: 'Dantooine Sandral Estate', bg: 0x0c0d10, fog: [25, 100] },
+  m17ab: { name: 'Tatooine Docking Bay', bg: 0xd2bd92, fog: [40, 160] },
+  m17ac: { name: "Tatooine Yuka Laka's Droid Shop", bg: 0x1a140e, fog: [15, 60] },
+  m17ad: { name: 'Tatooine Hunting Lodge', bg: 0x1a140e, fog: [15, 60] },
+  m17ae: { name: 'Tatooine Swoop Registration', bg: 0x1a140e, fog: [15, 60] },
+  m17af: { name: 'Tatooine Cantina', bg: 0x1a140e, fog: [15, 60] },
+  m18aa: { name: 'Tatooine Dune Sea', bg: 0xd8c08e, fog: [80, 420] },
+  m18ab: { name: 'Tatooine Sand People Territory', bg: 0xd8c08e, fog: [80, 420] },
   m23ad: { name: 'Kashyyyk Chieftain\'s Hall', bg: 0x14180c, fog: [30, 140] },
+  m40ac: { name: 'Leviathan Hangar', bg: 0x06080c, fog: [30, 140] },
+  m45ac: { name: 'Star Forge Deck Three', bg: 0x05060c, fog: [30, 150] },
   m40ad: { name: 'Leviathan Bridge', bg: 0x05060a, fog: [30, 120] },
   m42aa: { name: 'Lehon Rakatan Settlement', bg: 0x8fb0c8, fog: [60, 260] },
   m45aa: { name: 'Star Forge Deck', bg: 0x03040a, fog: [40, 170] },
@@ -52,6 +82,20 @@ const MAPS = {
   m25aa: { name: 'Kashyyyk Lower Shadowlands', bg: 0x0a0f08, fog: [20, 100] },
   m35aa: { name: 'Korriban Sith Academy', bg: 0x0a0605, fog: [30, 130] },
   m36aa: { name: 'Korriban Valley of the Dark Lords', bg: 0x6a3a26, fog: [60, 260] },
+  m26ad: { name: 'Manaan Docking Bay', bg: 0x0a1418, fog: [40, 180] },
+  m26ae: { name: 'Ahto City East Central', bg: 0x0c1820, fog: [40, 170] },
+  m28ab: { name: 'Manaan Sea Floor', bg: 0x02080c, fog: [12, 70] },
+  m28ac: { name: 'Hrakert Kolto Control', bg: 0x060a0c, fog: [25, 100] },
+  m28ad: { name: 'Hrakert Rift', bg: 0x02060a, fog: [12, 80] },
+  m22aa: { name: 'Kashyyyk Czerka Landing Port', bg: 0x18200e, fog: [40, 180] },
+  m22ab: { name: 'Kashyyyk Great Walkway', bg: 0x18200e, fog: [40, 180] },
+  m23aa: { name: 'Rwookrrorro', bg: 0x18200e, fog: [40, 180] },
+  m33aa: { name: 'Korriban Dreshdae', bg: 0x181210, fog: [40, 170] },
+  m33ab: { name: 'Korriban Academy Approach', bg: 0x181210, fog: [30, 130] },
+  m34aa: { name: 'Korriban Shyrack Cave', bg: 0x060504, fog: [20, 100] },
+  m37aa: { name: 'Tomb of Ajunta Pall', bg: 0x080504, fog: [25, 110] },
+  m38aa: { name: 'Tomb of Tulak Hord', bg: 0x080504, fog: [25, 110] },
+  m38ab: { name: 'Tomb of Marka Ragnos', bg: 0x080504, fog: [25, 110] },
   m39aa: { name: 'Tomb of Naga Sadow', bg: 0x080504, fog: [25, 110] },
 };
 
@@ -156,6 +200,29 @@ const ENEMY_KINDS = {
   tukata: { melee: 'tukata' },
   tukataQueen: { melee: 'tukataQueen' },
   terentatekS: { melee: 'terentatekS' },
+  // Taris (campaign.js fighters / the modules' own .utc looks): the apartment raid's Sith officer
+  // (Sith_Mal_Black), the Undercity patrol leader (Sith_Soldier_02 red armour), Davik's bounty hunter
+  sithPatrolOfc: { ranged: { body: 'n_sithcomm', head: 'comm_b_m', tex: 'n_sithcomm01', gun: 'w_blstrrfl_001', hp: 110 } },
+  trooperLead: { ranged: { body: 'n_sithsoldier', tex: 'n_sithsoldier02', gun: 'w_blstrrfl_001', hp: 140 } },
+  bountyHunter: { ranged: { body: 'n_smuggler', head: 'comm_b_m', tex: 'n_smuggler01', gun: 'w_blstrpstl_001', hp: 100 } },
+  rakghoul: { melee: 'rakghoul' }, rakghoulA: { melee: 'rakghoulA' },
+  gamorrean: { melee: 'gamorrean' }, gamorreanB: { melee: 'gamorreanB' }, gamorreanC: { melee: 'gamorreanC' }, gamorreanD: { melee: 'gamorreanD' },
+  gamorreanBoss: { melee: 'gamorreanBoss' }, probeDroid: { melee: 'probeDroid' },
+  // Dantooine ruins: the Builders' guardian droids (campaign.js fighter)
+  spyderDroid: { melee: 'spyderDroid' },
+  // Manaan: the Sith hangar guards on the docks (g_sithtroop02 / 06: Sith_Mal_White, uniform and
+  // comm_w_m head), the firaxa sharks (campaign.js fighters)
+  sithAgent: { ranged: { body: 'n_sithcomm', head: 'comm_w_m', gun: 'w_blstrrfl_001', hp: 95 } },
+  firaxa: { melee: 'firaxa' }, firaxaBull: { melee: 'firaxaBull' },
+  // Patrol Captain Dehno on the Great Walkway (kas22_dehno_01, Czerka_Commander)
+  czerkaCapt: { ranged: { body: 'n_czerkaoff', head: 'comm_b_m', gun: 'w_blstrrfl_001', hp: 150 } },
+  // Korriban (campaign.js fighters): Dreshdae's Sith students, the Shyrack cave, the Valley tombs' droids
+  sithStudentF2: { melee: 'sithStudentF2' }, sithStudentT: { melee: 'sithStudentT' },
+  shyrack: { melee: 'shyrack' }, shyrackAlpha: { melee: 'shyrackAlpha' }, tukataDire: { melee: 'tukataDire' },
+  mkOne: { melee: 'mkOne' }, mkTwo: { melee: 'mkTwo' },
+  warDroid3: { melee: 'warDroid3' }, warDroid4: { melee: 'warDroid4' }, warDroid5: { melee: 'warDroid5' },
+  // Lehon: the One's tribe (campaign.js fighter)
+  rakataBlack: { melee: 'rakataBlack' },
 };
 
 const BINDINGS_KEY_BASE ='kotordmc.bindings.v6'; // v6: DMC5 animation set (+ '.dmc4' without it)
@@ -167,10 +234,20 @@ const WAVE_KEY = 'kotordmc.waveSize.v1';
 const MOVESET_KEY = 'kotordmc.moveset.v1';
 const DUMMY_KEY = 'kotordmc.dummies.v1';
 const MOVENAMES_KEY = 'kotordmc.moveNames.v1'; // show move names (Rebellion, Combo B...): off by default
-const STYLE_LABEL = { nero: 'Nero', dante: 'Dante', yamato: 'Vergil · Yamato', forceedge: 'Vergil · Force Edge', niman: 'V' };
+const STYLE_LABEL = { nero: 'Nero', dante: 'Dante', yamato: 'Vergil · Yamato', forceedge: 'Vergil · Force Edge', niman: 'V',
+  balrog: 'Dante · Teräs Käsi (punch)', balrogKick: 'Dante · Teräs Käsi (kick)' };
+// bodies with their own head: the Sith armour's helmet; canon Revan's hood and mask are part of his
+// torso mesh (KOTOR's N_DarthRevanH head is an empty stub: nothing renders)
+const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm']);
+// the player's head: PMHC04, KOTOR's white male head 4, the face usually taken as canon Revan's
+const PLAYER_HEAD = 'pmhc04';
 const OUTFIT_KEY = 'kotordmc.outfit.v1', WEAPON_KEY = 'kotordmc.weapon.v1', SABER_KEY = 'kotordmc.saberColor.v1';
+// Vergil Force Edge (Juyo) sabers, one colour per hand: right purple, left blue by default
+const FE_RIGHT_KEY = 'kotordmc.feSaberRight.v1', FE_LEFT_KEY = 'kotordmc.feSaberLeft.v1';
+const feColor = (key, def) => (SABER_COLORS[localStorage.getItem(key)] ? localStorage.getItem(key) : def);
 // player body models (medium build): PMBB clothes, PMBI Jedi robe, PMBJ dark hooded robe
-const OUTFITS = { pmbim: 'Jedi robe', pmbjm: 'Dark Jedi robe', pmbbm: 'Clothes (Endar Spire)', pmbcm: 'Light armor (class 4)',
+// n_darthrevanm: canon Revan, the masked, hooded Dark Lord of KOTOR's flashbacks (Unique_Darth_Revan_Male_CUTSCN)
+const OUTFITS = { n_darthrevanm: 'Darth Revan (canon: hood and mask)', pmbim: 'Jedi robe', pmbjm: 'Dark Jedi robe', pmbbm: 'Clothes (Endar Spire)', pmbcm: 'Light armor (class 4)',
   pmbdm: 'Combat suit (class 5)', pmbem: 'Medium armor (class 6)', pmbfm: 'Heavy armor (class 7)', pmbgm: 'Battle armor (class 8)',
   pmbhm: 'Powered armor (class 9)' };
 // stage outfits, chosen on the start menu: soldier stages (before Dantooine) and Jedi stages
@@ -321,16 +398,16 @@ class FX {
     });
   }
   // Vergil's Summoned Swords: a pale blue spectral blade streaks from beside him to the target
-  spectralBlade(a, b) {
+  spectralBlade(a, b, color = 0x8fc8ff) {
     const len = 1.1;
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, len).translate(0, 0, -len / 2),
-      new THREE.MeshBasicMaterial({ color: 0x8fc8ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.position.copy(a);
     m.lookAt(b);
     m.rotateY(Math.PI); // box points along -Z after the translate: tip leads
     const from = a.clone(), to = b.clone();
     this.add(m, 0.16, (it, k) => { m.position.lerpVectors(from, to, Math.min(1, k * 1.25)); m.material.opacity = k > 0.8 ? (1 - k) * 5 : 1; });
-    this.flash(a, 0x8fc8ff, 0.1);
+    this.flash(a, color, 0.1);
   }
   // Force Charge move: an expanding pale-blue sphere of light + a flat shock ring + a quick flash,
   // and KOTOR's flare burst (fx_flare08 / fx_flare02), one fx_lensring shock ring per bar spent and
@@ -365,11 +442,46 @@ class FX {
     add(new THREE.RingGeometry(0.42, 0.5, 40), 0.8, red ? 0xff5a3a : 0x8fc8ff, 2.6, true);
     this.flash(p, red ? 0xff7a5a : 0xa8d8ff, 0.45 * size);
   }
+  // rising whirlwind (Teräs Käsi Rising Dragon / Real Impact's flying uppercut, user): a cone of
+  // three spiral ribbons, wide at the feet and narrowing upward (user: pointing up, not a funnel),
+  // spinning around the fighter and following them up
+  // (get(): their position each frame), embers thrown off as it climbs
+  whirlwind(get, color = 0xffb070, life = 0.75) {
+    const g = new THREE.Group(), mats = [];
+    const mk = (geo, op) => {
+      const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      m.userData.op = op; mats.push(m); g.add(new THREE.Mesh(geo, m));
+    };
+    for (let s = 0; s < 3; s++) {
+      const ph = (s * 2 * Math.PI) / 3, pts = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40, a = ph + t * Math.PI * 3.2, r = 1.05 - 0.75 * t;
+        pts.push(new THREE.Vector3(Math.cos(a) * r, t * 2.6, Math.sin(a) * r));
+      }
+      mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.035 + 0.01 * s, 5, false), 0.85);
+    }
+    mk(new THREE.CylinderGeometry(0.3, 1.05, 2.6, 28, 1, true).translate(0, 1.3, 0), 0.16);
+    const white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    white.userData.op = 0.5; mats.push(white);
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.55, 2.2, 20, 1, true).translate(0, 1.1, 0), white));
+    g.position.copy(get());
+    let emb = 0;
+    this.add(g, life, (it, k) => {
+      g.position.copy(get());
+      g.rotation.y = -k * 21 * life; // the same spin rate however long it lives
+      g.scale.set(0.8 + 0.4 * k, 0.7 + 0.5 * k, 0.8 + 0.4 * k);
+      const f = Math.min(1, k * 8) * (1 - k * k);
+      for (const m of mats) m.opacity = m.userData.op * f;
+      if (k > emb && k < 0.8) { emb = k + 0.12; this.sparks(g.position.clone().setY(g.position.y + 0.6 + Math.random()), color, 8, 5, 0.12, 0.4); }
+    });
+  }
   // Djem So ground slam (Tomboy Split landing, user): a shockwave rolling out over the floor -
   // two flat rings racing outward, a ground flash, dust and embers thrown up
-  groundQuake(p, color = 0xff8a30, radius = 5) {
+  // k: strength (ring / flash brightness, sparks), 1 = full
+  groundQuake(p, color = 0xff8a30, radius = 5, k = 1) {
     const at = p.clone().setY(p.y + 0.08);
-    for (const [delay, op, w] of [[0, 0.9, 0.18], [0.08, 0.6, 0.1]]) {
+    for (const [delay, op0, w] of [[0, 0.9, 0.18], [0.08, 0.6, 0.1]]) {
+      const op = op0 * Math.min(1, k);
       const m = new THREE.Mesh(new THREE.RingGeometry(1 - w, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true,
         opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }));
       m.position.copy(at);
@@ -383,21 +495,25 @@ class FX {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5,
       blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     disc.position.copy(at);
-    this.add(disc, 0.3, (it, k) => { disc.scale.setScalar(radius * 0.6 * (0.4 + k)); disc.material.opacity = 0.5 * (1 - k); });
-    this.flash(p.clone().setY(p.y + 0.4), color, 2.2);
-    this.sparks(p.clone().setY(p.y + 0.2), 0xffc080, 26, 8, 0.16, 0.5);
-    this.sparks(p.clone().setY(p.y + 0.2), 0x8a7a6a, 18, 5, 0.22, 0.6); // dust
+    const dop = 0.5 * Math.min(1, k);
+    this.add(disc, 0.3, (it, t) => { disc.scale.setScalar(radius * 0.6 * (0.4 + t)); disc.material.opacity = dop * (1 - t); });
+    this.flash(p.clone().setY(p.y + 0.4), color, 2.2 * k);
+    this.sparks(p.clone().setY(p.y + 0.2), 0xffc080, Math.round(26 * k), 8, 0.16, 0.5);
+    this.sparks(p.clone().setY(p.y + 0.2), 0x8a7a6a, Math.round(18 * k), 5, 0.22, 0.6); // dust
   }
   // Rapid Slash: a spectral streak along the dash path (a glow band crossed with a bright core)
   // (noFlash: one segment of a trail drawn while moving, player.js updateTrailDash)
-  dashTrail(a, b, noFlash = false) {
+  // hot: Tomboy Streak's flight (user: the jump trail glares orange like the blade)
+  dashTrail(a, b, noFlash = false, hot = false) {
     const len = a.distanceTo(b);
     if (len < (noFlash ? 0.2 : 0.5)) return;
     const g = new THREE.Group();
     g.position.lerpVectors(a, b, 0.5);
     g.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x); // local +X along a -> b
     const mats = [];
-    for (const [w, op, col, flat] of [[0.9, 0.3, 0x5fa8ff, false], [0.9, 0.3, 0x5fa8ff, true], [0.1, 0.95, 0xe8f4ff, false]]) {
+    const layers = hot ? [[1.1, 0.6, 0xff6a10, false], [1.1, 0.6, 0xff6a10, true], [0.35, 0.8, 0xffa040, false], [0.14, 1, 0xfff2d8, false]]
+      : [[0.9, 0.3, 0x5fa8ff, false], [0.9, 0.3, 0x5fa8ff, true], [0.1, 0.95, 0xe8f4ff, false]];
+    for (const [w, op, col, flat] of layers) {
       const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w), mat);
       if (flat) m.rotation.x = Math.PI / 2;
@@ -406,7 +522,7 @@ class FX {
       g.add(m);
     }
     this.add(g, 0.55, (it, k) => { for (const m of mats) m.opacity = m.userData.op * (1 - k); g.scale.set(1, 1 + k * 1.5, 1 + k * 1.5); });
-    if (!noFlash) this.flash(b, 0x8fc8ff, 0.35);
+    if (!noFlash) this.flash(b, hot ? 0xff8a30 : 0x8fc8ff, 0.35);
   }
   // Yamato Rapid Slash: a zig-zag of spatial cuts left along the dash path (a -> b, chest height):
   // thin white-core / blue-glow strokes snapping side to side, drawn in one after another from the
@@ -605,7 +721,7 @@ class Game {
     this.scene.add(new THREE.HemisphereLight(0x9fb0ff, 0x202018, 0.9));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(8, 16, 6);
-    sun.castShadow = true;
+    sun.castShadow = !location.search.includes('noshadow'); // &noshadow: no sun shadows (diagnostics)
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0006;      // no acne stripes on the area floors
     sun.shadow.normalBias = 0.03;
@@ -638,7 +754,7 @@ class Game {
       Object.assign(DEFAULT_BINDINGS, DMC5_BINDINGS);
       for (const [k, o] of Object.entries(DMC5_ACTIONS)) {
         const a = ACTIONS[k];
-        ACTIONS[k] = { ...a, ...o, ex: o.ex ? { ...a.ex, ...o.ex } : a.ex };
+        ACTIONS[k] = { ...a, ...o, ex: o.ex ? { ...a?.ex, ...o.ex } : a?.ex }; // a: undefined for DMC5-only moves (Roulette Spin)
       }
       Object.assign(ACTIONS, LANDINGS);
     }
@@ -652,13 +768,26 @@ class Game {
     this.movesets = { nero: { B: swapLR(structuredClone(DEFAULT_BINDINGS)), A: { ...ACTIONS } } };
     if (this.useDmc5) {
       try {
-        $('loading').textContent = 'Loading Dante animations (11 MB)…';
+        $('loading').textContent = 'Loading Dante animations (15 MB)…';
         const rd = await fetch('assets/dante_dmc5.json');
         if (rd.ok) {
           Object.assign(animData.banks, (await rd.json()).banks);
           const A = { ...ACTIONS };
           for (const [k, o] of Object.entries(DANTE_ACTIONS)) A[k] = A[k] ? { ...A[k], ...o } : o;
           this.movesets.dante = { B: swapLR({ ...structuredClone(DEFAULT_BINDINGS), ...structuredClone(DANTE_BINDINGS) }), A };
+          // Teräs Käsi (double-tap down) = Balrog, two modes = two movesets on Dante's body: Nero's
+          // base table (not Rebellion's sword moves), Ebony & Ivory, then the Balrog moves
+          const mkTk = (BB, BA) => {
+            const acts = { ...ACTIONS, shoot: { ...ACTIONS.shoot, ...DANTE_ACTIONS.shoot }, shootAir: { ...ACTIONS.shootAir, ...DANTE_ACTIONS.shootAir } };
+            // tk: every Teräs Käsi move counts as one (flare multiplier, the dive landing slam), the ones
+            // that only rename an inherited move too
+            for (const [k, o] of Object.entries(BA)) acts[k] = acts[k] ? { ...acts[k], ...o, tk: true } : { ...o, tk: true };
+            const B = { ...structuredClone(DEFAULT_BINDINGS), ...structuredClone(DANTE_BINDINGS), ...structuredClone(BB) };
+            for (const k of Object.keys(B)) if (!B[k]) delete B[k];
+            return { B: swapLR(B), A: acts };
+          };
+          this.movesets.balrog = mkTk(BALROG_BINDINGS, BALROG_ACTIONS);
+          this.movesets.balrogKick = mkTk(BALROG_KICK_BINDINGS, BALROG_KICK_ACTIONS);
         }
       } catch (err) { console.warn('Dante motions not loaded:', err); }
       // Vergil: two styles over the same banks, Yamato (D-pad up) and Force Edge (D-pad down)
@@ -711,6 +840,7 @@ class Game {
     // Force powers (Devil Bringer moves, Spiral Swords vs drones, Summoned Swords vs rifle): the
     // stage decides; free play has an Options switch (saved)
     this.powers = this.stage ? this.stage.powers : localStorage.getItem(POWERS_KEY) !== '0';
+    if (this.moveset === 'niman') this._applyMoveset('niman'); // soldier V takes Nero's clips
     try {
       // outfit / melee weapon chosen in the Tab menu: Jedi robe + lightsaber by default
       this.outfit = OUTFITS[localStorage.getItem(OUTFIT_KEY)] ? localStorage.getItem(OUTFIT_KEY) : 'pmbim';
@@ -720,17 +850,19 @@ class Game {
       const st = this.stage;
       if (st) {
         const pickO = (key, def) => (OUTFITS[localStorage.getItem(key)] ? localStorage.getItem(key) : def);
-        this.outfit = st.powers ? pickO(JEDI_OUTFIT_KEY, st.outfit) : pickO(SOLDIER_OUTFIT_KEY, st.outfit);
+        this.outfit = st.forceOutfit || (st.powers ? pickO(JEDI_OUTFIT_KEY, st.outfit) : pickO(SOLDIER_OUTFIT_KEY, st.outfit));
         const wk = localStorage.getItem(st.powers ? JEDI_WEAPON_KEY : SOLDIER_WEAPON_KEY);
         this.weapon = WEAPONS[wk] ? wk : st.weapon;
       }
-      const names = [this.outfit, 'pmhc01', 'n_sithsoldier', WEAPONS[this.weapon].model, 'w_lghtsbr_001', 'w_blstrrfl_001', 'w_rptnblstr_001', 'w_dblsbr_001', 'w_vbrdblswd_001', 'w_vbroswrd_001', 'w_shortswrd_001', 'w_blstrpstl_001', 'w_blstrrfl_001', 'anim_trooper'];
+      const names = [this.outfit, PLAYER_HEAD, 'n_sithsoldier', WEAPONS[this.weapon].model, 'w_lghtsbr_001', 'w_blstrrfl_001', 'w_rptnblstr_001', 'w_dblsbr_001', 'w_vbrdblswd_001', 'w_vbroswrd_001', 'w_shortswrd_001', 'w_blstrpstl_001', 'w_blstrrfl_001', 'anim_trooper',
+        'w_lngswrd_001', 'w_qtrstaff_001'];
       const fighter = (id) => { const f = FIGHTERS[id]; names.push(f.body, f.anim); if (f.head) names.push(f.head); if (f.weapon) names.push(f.weapon); };
       if (st) {
         for (const w of st.waves) for (const [k] of w) { const d = ENEMY_KINDS[k]; if (d.ranged) { names.push(d.ranged.body, d.ranged.gun); if (d.ranged.head) names.push(d.ranged.head); } else fighter(d.melee); }
         if (st.boss) fighter(st.boss);
         for (const a of st.allies || []) fighter(a);
         for (const f of st.fighters || []) fighter(f); // campaign bosses / teammates who join later
+        names.push(...(st.models || []));
       } else if (MAPS[this.requestedMap()]?.boss) fighter('malak');
       this.kotor = await fetchModels([...new Set(names)]);
     } catch (err) {
@@ -743,7 +875,7 @@ class Game {
     this.world = null;
     if (!location.search.includes('arena')) {
       const id = this.requestedMap();
-      const look = MAPS[id];
+      const look = MAPS[id] || { name: id, bg: 0x0a0b0e, fog: [30, 140] };
       this.mapId = id;
       $('loading').textContent = 'Loading ' + look.name + '…';
       try {
@@ -794,12 +926,17 @@ class Game {
     const K = this.kotor;
     if (K) {
       const wdef = WEAPONS[this.weapon];
-      this.player.fig.attachKotor({ body: K[this.outfit], head: K.pmhc01, sword: K[wdef.model], gun: K.w_blstrpstl_001,
-        saber: wdef.saber ? this.saberColor : null, dualGuns: this.moveset === 'dante',
+      // a forced body (the Sith uniform disguise) keeps the player's head unless it has its own helmet (NO_HEAD)
+      this.player.fig.attachKotor({ body: K[this.outfit] || K.pmbbm, head: NO_HEAD.has(this.outfit) ? null : K[PLAYER_HEAD] || K.pmhc01, sword: K[wdef.model], gun: K.w_blstrpstl_001,
+        saber: wdef.saber ? this.saberColor : null, dualGuns: this.moveset === 'dante' || this.moveset === 'balrog' || this.moveset === 'balrogKick',
         // Vergil: Yamato double blade, Force Edge main + off-hand blade; sabers only as a Jedi
         gunY: K.w_blstrrfl_001, gunFE: K.w_rptnblstr_001, // Vergil: Force Edge carries the rifle (gunY); Yamato has no gun (summoned swords); gunFE unused
-        vSaber: !!wdef.saber, yamato: wdef.saber ? K.w_dblsbr_001 : K.w_vbrdblswd_001,
-        fe1: wdef.saber ? K.w_lghtsbr_001 : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001 });
+        // soldier Yamato (user): the quarterstaff, collapsed like a hilt until the cut extends it
+        vSaber: !!wdef.saber, yamato: wdef.saber ? K.w_dblsbr_001 : (K.w_qtrstaff_001 || K.w_vbrdblswd_001),
+        // soldier Djem So (Tomboy, user): KOTOR's long sword instead of the vibroblade
+        longSword: wdef.saber ? null : K.w_lngswrd_001,
+        fe1: wdef.saber ? K.w_lghtsbr_001 : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001,
+        feRight: feColor(FE_RIGHT_KEY, 'purple'), feLeft: feColor(FE_LEFT_KEY, 'blue') });
       this.player.fig.setWeaponSet(this.moveset, this.powers);
       this.audio.saber = !!wdef.saber;
     }
@@ -824,6 +961,15 @@ class Game {
       if (this.allies.length) setTimeout(() => { const a = this.allies[(Math.random() * this.allies.length) | 0]; this.audio.bark(a.voice, 'bat', 1, a); }, 2500);
     }
     this.campaign = null;
+    // campaign: the area's props and people (tools/kotor_module.py digest); models that are not
+    // staged are left out, the rest of the area still works
+    if (this.campaignId && this.world instanceof KotorWorld && this.kotor) {
+      this.lifeDigest = await loadLife(this.mapId);
+      if (this.lifeDigest) {
+        const need = lifeModels(this.lifeDigest, { people: this.stage.people, actors: this.stage.actors }).filter((n) => !this.kotor[n]);
+        Object.assign(this.kotor, await fetchSome(need));
+      }
+    }
     if (this.campaignId && this.world instanceof KotorWorld) {
       this.popup(this.stage.name.toUpperCase());
       this.campaign = new Campaign(this, this.campaignId, this.campaignPart);
@@ -836,6 +982,7 @@ class Game {
     }
 
     this.browser = new ClipBrowser(this);
+    this.photo = new PhotoMode(this);
     this.options = new OptionsMenu(this); // Tab / Back pause menu (gamepad); Debug opens the browser
     // map picker: reloads with ?map=<id> (or ?arena)
     const ms = $('mapSel');
@@ -888,6 +1035,8 @@ class Game {
     pick('outfitSel', Object.entries(OUTFITS), this.outfit, sj ? (sj === 'jedi' ? JEDI_OUTFIT_KEY : SOLDIER_OUTFIT_KEY) : OUTFIT_KEY);
     pick('weaponSel', Object.entries(WEAPONS).map(([k, w]) => [k, w.name]), this.weapon, sj ? (sj === 'jedi' ? JEDI_WEAPON_KEY : SOLDIER_WEAPON_KEY) : WEAPON_KEY);
     pick('saberSel', Object.keys(SABER_COLORS).map((c) => [c, c]), this.saberColor, SABER_KEY);
+    pick('feRightSel', Object.keys(SABER_COLORS).map((c) => [c, c]), feColor(FE_RIGHT_KEY, 'purple'), FE_RIGHT_KEY);
+    pick('feLeftSel', Object.keys(SABER_COLORS).map((c) => [c, c]), feColor(FE_LEFT_KEY, 'blue'), FE_LEFT_KEY);
     // music picker (KOTOR soundtrack, tools/kotor_audio.py) + volumes
     const bs = $('bgmSel');
     bs.add(new Option('Off', ''));
@@ -960,7 +1109,13 @@ class Game {
   }
   // style tables -> the shared DEFAULT_BINDINGS / ACTIONS, plus the user's saved clip overrides
   _applyMoveset(m) {
-    const S = this.movesets[m];
+    let S = this.movesets[m];
+    // soldier V (user): Nero's animations (his shooting and aiming), V's command logic; Final
+    // Attack becomes a point-blank shot
+    if (m === 'niman' && this.powers === false && this.movesets.nero) {
+      const N = this.movesets.nero.B;
+      S = { B: { ...structuredClone(N), vFinal: structuredClone(N.shoot), vFinalAir: structuredClone(N.shootAir || N.shoot) }, A: S.A };
+    }
     for (const k of Object.keys(DEFAULT_BINDINGS)) delete DEFAULT_BINDINGS[k];
     Object.assign(DEFAULT_BINDINGS, structuredClone(S.B));
     for (const k of Object.keys(ACTIONS)) delete ACTIONS[k];
@@ -1130,9 +1285,10 @@ class Game {
     // Tomboy (Nero's Djem So form): orange-hot cut, flare burst, a longer hit pause and an extra
     // power thump on every connecting hit
     if (def.tomboyFx) {
-      this.fx.heavySlash(p, 0xff8a30);
-      this.fx.exceedBurst?.(p, 1.1, 2, true);
-      this.player.fig.tomboyFlare?.(); // the blade's scanline glow blazes up
+      // (user: no more glaring orange) the cut in the saber's colour, steel white for a soldier
+      const sc = WEAPONS[this.weapon]?.saber ? (SABER_COLORS[this.saberColor] || SABER_COLORS.blue) : 0xe8eeff;
+      this.fx.heavySlash(p, sc);
+      this.fx.exceedBurst?.(p, 1.1, 2, false);
       this.audio.sfx('blastPower', 0.35, 0.8);
       this.hitstop = Math.max(this.hitstop, 0.13);
       this.shake(0.3);
@@ -1171,7 +1327,7 @@ class Game {
     this.style = Math.min(1200, this.style + points * Math.pow(0.6, reps));
     this.styleHold = 2.5;
   }
-  // Controls panel (H / Start): controller diagram + table cells for the chosen pad layout
+  // Controls panel (H, Options > Controls): controller diagram + table cells for the chosen pad layout
   renderControls() {
     const B = this.input.layout === 'B';
     if ($('padDiagram')) $('padDiagram').innerHTML = padDiagram(this.input.layout, this.chargeName);
@@ -1192,8 +1348,8 @@ class Game {
     this.popup(on ? 'ENEMY FIRE ON' : 'ENEMY FIRE OFF');
   }
   // free play switch: Force powers on / off, live. Off = soldier kit rules: Dante's hold B gives
-  // attack drones instead of Spiral Swords, Vergil Yamato shoots the rifle burst instead of
-  // Summoned Swords (no sword shield), no Force Lightning / Push, Overcharge instead of Force Charge
+  // attack drones instead of Spiral Swords, Vergil's Summoned Swords are drone shots and his sword
+  // shield a ring of spinning drones, no Force Lightning / Push, Overcharge instead of Force Charge
   setPowers(on) {
     if (this.stage) { this.popup('FORCE POWERS: FREE PLAY ONLY'); return; }
     this.powers = on;
@@ -1203,6 +1359,15 @@ class Game {
     if (p) {
       p.fig.redCharge = this.fx.redCharge = !on;
       p.fig.setWeaponSet?.(this.moveset, on);
+      if (this.moveset === 'niman') { // V's clips (Force) or Nero's (soldier)
+        if (p.action) p.endAction();
+        p.anim.releaseOverlay();
+        this._applyMoveset('niman');
+        const bb = this.bindings.battleIdle;
+        p.anim.setBase(bb && this.lib.get(bb.bank, bb.clip));
+        p.loco = '';
+        p.setForm('niman'); // the HUD label: Niman (Force) / (Droid)
+      }
       if (p.swordShield && !p.swordShield.dead) p.swordShield.held = false;
       if (p.spiral && !p.spiral.dead) p.spiral.kill(); // the next hold B summons the matching kind
       this.hudExceed(p.exceed || 0);
@@ -1284,6 +1449,15 @@ class Game {
       this.renderer.render(this.scene, this.camera);
       return;
     }
+    // Start / P: photo mode. Everything stays frozen where it is (no update at all, effects and
+    // bolts included); the camera flies free; Y / H hides every overlay
+    if (input.uiPressed('photo') && !this.browser.open) this.photo.toggle();
+    if (this.photo.on) {
+      input.enabled = false;
+      this.photo.update(rawDt, input);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     if (input.uiPressed('help')) { $('help').classList.toggle('hidden'); $('hintToast')?.classList.remove('show'); }
     if (input.uiPressed('toggleFire')) this.setEnemyFire(!this.enemyFire);
 
@@ -1297,6 +1471,16 @@ class Game {
     // campaign dialogue / results / part fade: gameplay paused, only the camera turns
     if (this.campaign?.modal) {
       input.enabled = false;
+      // dialogue (user): nobody freezes mid-step; the player and the team settle into their idle
+      if (this.campaign.modal === 'talk' && this.player && !this.player.dead) {
+        const mv = input.move;
+        input.move = { x: 0, y: 0 };
+        this.player.update(rawDt, input);
+        // the team and any enemies on the field idle in place (no fighting during the talk)
+        for (const a of this.allies) a.idle ? a.idle(rawDt) : a.update(rawDt, this.player);
+        for (const e of this.enemies) e.idle?.(rawDt);
+        input.move = mv;
+      }
       this.campaign.update(rawDt, input);
       this.updateCamera(rawDt, input, true);
       this.updateHud();
@@ -1392,6 +1576,58 @@ class Game {
   }
 }
 
+// ---------- Photo mode (Start / P) ----------
+// The frame loop stops updating the game (main.js frame): every fighter, bolt and effect holds its
+// pose. The camera starts where the game camera is and flies free: left stick / WASD moves along
+// the view, right stick / mouse looks, A / RT / Space up, LT / C / Ctrl down, RB / Shift faster.
+// Y / H hides every overlay (HUD, objective, minimap, this hint) for a clean shot.
+// Start / P / B / Esc goes back; the game camera picks up from the player again
+class PhotoMode {
+  constructor(game) {
+    this.g = game;
+    this.on = false;
+    this.clean = false;
+    this.pos = new THREE.Vector3();
+    addEventListener('keydown', (e) => { if (this.on && e.code === 'Escape') { this.toggle(); e.preventDefault(); } });
+  }
+  toggle() {
+    const g = this.g;
+    this.on = !this.on;
+    if (this.on) {
+      this.pos.copy(g.camera.position);
+      this.yaw = g.camYaw; this.pitch = g.camPitch;
+      this.clean = false;
+    }
+    document.body.classList.toggle('photo', this.on);
+    document.body.classList.toggle('photoClean', this.on && this.clean);
+    $('photoHint').classList.toggle('hidden', !this.on);
+  }
+  update(dt, input) {
+    const g = this.g, c = input.cur;
+    if (input.uiPressed('help') || input.uiPressed('melee')) {
+      this.clean = !this.clean;
+      document.body.classList.toggle('photoClean', this.clean);
+    }
+    if (input.uiPressed('devil')) { this.toggle(); return; } // B
+    const ml = input.mouseLook, lr = input.lookRate;
+    this.yaw -= ml.x + lr.x * dt;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + ml.y + lr.y * dt, -1.45, 1.45);
+    const sp = (c.lock ? 12 : 4) * dt, cy = this.yaw, cp = Math.cos(this.pitch);
+    // forward = toward what the camera looks at (the game camera sits at target + (sin yaw cp,
+    // sin pitch, cos yaw cp) * d); the stick moves along it, strafes level
+    const fx = -Math.sin(cy) * cp, fy = -Math.sin(this.pitch), fz = -Math.cos(cy) * cp;
+    const mv = input.move;
+    this.pos.x += (fx * mv.y + Math.cos(cy) * mv.x) * sp;
+    this.pos.y += fy * mv.y * sp + ((c.jump || c.buster ? 1 : 0) - (c.photoDown ? 1 : 0)) * sp;
+    this.pos.z += (fz * mv.y - Math.sin(cy) * mv.x) * sp;
+    // stays within 60 m of the player
+    const p = g.player.pos, d = this.pos.distanceTo(p);
+    if (d > 60) this.pos.sub(p).multiplyScalar(60 / d).add(p);
+    g.camera.position.copy(this.pos);
+    g.camera.lookAt(this.pos.x + fx, this.pos.y + fy, this.pos.z + fz);
+  }
+}
+
 // ---------- Options: pause menu (Tab / Back), driven like the start menu ----------
 // D-pad / stick up-down = select, A / Enter = toggle or next, left-right = cycle back / forward,
 // B / Esc / Back / Tab = resume. Each row drives an existing control of the Debug panel (same
@@ -1436,13 +1672,17 @@ class OptionsMenu {
       sel('weaponSel', 'Weapon', true),
       sel('outfitSel', 'Outfit', true),
       sel('saberSel', 'Lightsaber colour', true),
+      sel('feRightSel', 'Force Edge saber, right hand', true),
+      sel('feLeftSel', 'Force Edge saber, left hand', true),
       chk('bDummies', 'Training dummies (free play)'),
       chk('bMoveNames', 'Show move names'),
       sel('bgmSel', 'Music'),
       rng('musicVol', 'Music volume'),
       rng('sfxVol', 'SFX volume'),
       chk('bMirror', 'Mirror: sword in right hand (reloads)'),
-      { label: 'Controls', act: () => { this.toggle(); $('help').classList.remove('hidden'); } },
+      // the controls panel on / off (Start is photo mode now: this is the pad's way to it)
+      { label: 'Controls panel', value: () => ($('help').classList.contains('hidden') ? 'Off' : 'On'),
+        step: () => { $('help').classList.toggle('hidden'); $('hintToast')?.classList.remove('show'); } },
       { label: 'Debug tools (keyboard + mouse)', sub: 'clip browser, bindings, grips, map / outfit', act: () => { this.toggle(); game.browser.toggle(); } },
       { label: 'Main menu', act: () => { location.search = ''; } },
     ];
@@ -1520,48 +1760,51 @@ const FORM_CARDS = [
     soul: 'A hot-headed outcast with a borrowed arm and something to prove. He takes the hit, revs the blade, and answers twice as hard: the wall that hits back.',
     stats: ['Damage taken −25%', 'Guard stops bolts from every side'],
     abilities: [['Red Queen combos', 'Y chains, pause combos B, C and D'], ['Force Charge', 'LT / E revs the blade: the next move becomes a Force move (Force Streak, Force High Roller, Force Split)'],
-      ['Charge Shot', 'hold X: the gun hand glows; release fires a homing energy blob that bursts'], ['Force Lightning', 'B, from Dantooine on: arcs into up to 3 enemies'],
+      ['Charge Shot', 'hold X: the gun hand glows; release fires a homing energy blob that bursts'], ['Force Lightning', 'B: arcs into up to 3 enemies (soldier, before Dantooine: a drone throws the electric strike)'],
       ['Streak · High Roller · Split', 'lock-on + direction + Y'], ['Shuffle', 'lock-on, back then forward + Y: step back, lunge; charged = EX Shuffle for that level'],
       ['Snatch', 'lock-on + B: grappling hook, or a Force pull as a Jedi']] },
   { key: 'D-pad ◀ ◀ / 1 1 (double tap)', title: 'Nero · Tomboy', form: 'Form V · Djem So', color: '#ff8a30',
     lore: 'The brute-strength form. Djem So meets every blow head-on and answers with raw power: heavy, committed strikes that batter through a guard instead of slipping past it. Its masters held the ground and made the enemy break on them.',
-    soul: 'Nero with the limiter off: the Tomboy breaker floods Red Queen with power until the blade runs white-hot. Every swing lands like a hammer, and there is no holding back to charge it.',
+    soul: 'Nero with the limiter off: the Tomboy breaker floods Red Queen with power and the blade grows a guard of its own. Every swing lands like a hammer, and there is no holding back to charge it.',
     stats: ['Damage x2.4', 'Air damage x1.8', 'Damage taken −5%', 'Guard: front only', 'No Force Charge / Overcharge'],
     abilities: [['Tomboy combo', 'Y: right, left, third strike, two-hit finisher; every hit flares with a heavy pause'],
       ['Tomboy Streak', 'lock-on + forward + Y: the slash comes out at once as Nero flies forward and up at the target'],
       ['Tomboy Split', 'in the air, lock-on + back + Y: a diving smash'], ['Air slash', 'Y in the air: the Tomboy cut opens the aerial rave'],
-      ['Hot blade', 'scanline glow that burns brighter with each swing and blazes on every hit'],
-      ['Charge Shot · Snatch · High Roller', 'as Soresu']] },
+      ['Cross-guard', 'a Jedi\'s saber grows two short vents at the hilt; a soldier swings KOTOR\'s long sword'],
+      ['Charge Shot · High Roller', 'as Soresu (no Snatch: Soresu only); lock-on + B = Force Lightning']] },
   { key: 'D-pad ▶ / 2', title: 'Dante', form: 'Form IV · Ataru', color: '#ff5a4a',
     lore: 'The aggressive form. Ataru draws on the Force to fuel acrobatics: leaps, flips and spinning strikes from every angle, overwhelming the foe before they can answer. Strong in the open, it leaves little room for defence.',
     soul: 'A grinning demon hunter who never stops moving and never takes anything seriously, least of all the fight. Hits harder, takes harder, and enjoys every second.',
     stats: ['Damage +25%', 'Air damage +25%', 'Speed +15%', 'Jump +10%', 'Damage taken +15%'],
-    abilities: [['Rebellion combos', 'Y chains with their own pause branches'], ['Ebony & Ivory', 'X: twin blasters, one per hand'],
-      ['Trickster', 'tap B: dash in any direction; lock-on + B = Ground Trick (in the air: Air Trick)'],
+    abilities: [['Rebellion combos', 'Y chains with their own pause branches'], ['Ebony & Ivory', 'X: twin blasters, one shot per press, as fast as you can press'],
+      ['Swordmaster (Devil Sword Dante)', 'B (ground or air): summoned swords strike from behind Dante, like DSD; lock-on + back + B = Round Trip'],
       ['Spiral Swords', 'hold B: spinning Force swords for 10 s (attack drones as a soldier)'],
+      ['Sword Lunge', 'lock-on + forward + B: six summoned swords fan out behind Dante and lunge into the target (a drone volley as a soldier)'],
       ['Dance Macabre', 'lock-on, back then forward + B'], ['Stinger · High Time · Helm Breaker', 'lock-on + direction + Y'],
       ['Drive · Over Drive', 'lock-on, back then forward + Y: wind up and cut a ground wave (keep Y held to ready it: bigger waves); Y again = Over Drive, two more'],
       ['Force Charge', 'LT / E: the next move hits as a Force move']] },
   { key: 'D-pad ▶ ▶ / 2 2 (double tap)', title: 'Dante · Round Trip', form: 'Form I · Shii-Cho', color: '#ffd166',
     lore: 'The first form, and the oldest. Shii-Cho was made for battlefields, not duels: wide, sweeping cuts that keep a ring of enemies at bay, and strikes meant to disarm rather than kill. Simple to learn, endless to master.',
     soul: 'Dante when the room is full: the blade goes wide, spins, and leaves his hand altogether, flying out to carve through the crowd and coming home on its own. Why fight one when you can fight all of them?',
-    stats: ['Damage −10%', 'Swings reach further and wider', 'Air damage +10%', 'Speed +10%', 'Cuts disarm troopers (3 s no fire)'],
+    stats: ['Damage −10%', 'Swings reach further and wider', 'Air damage +10%', 'Speed +10%', 'Cuts disarm troopers (3 s no fire)', 'Blocks blaster bolts by itself, lock-on or not'],
     abilities: [['Saber Throw', 'lock-on + forward + Y: Round Trip. The blade flies at the target spinning, grinds through everyone near it, then comes back; press again to call it back early'],
       ['Prop · Shredder', 'Y Y Y Y: the third swing is Prop (a spinning sword, five cuts all around), the fourth the second spin, Shredder, Swordmaster style (mash Y to keep it grinding, then the finisher)'],
       ['Shredder', 'Y (pause) Y or Y Y (pause) Y: a spinning grind; mash Y to keep it going, then the finisher'],
       ['Disarm', 'a trooper cut by any Shii-Cho swing or the thrown blade drops his aim and can\'t shoot for 3 s'],
       ['Drive', 'lock-on, back then forward + Y: one plain cut and wave, Sparda style (no readied charge, no Over Drive)'],
-      ['Sparda, not DSD', 'Ataru fights like Devil Sword Dante (readied Drive, Over Drive); Shii-Cho like Sparda: Round Trip, Prop and Shredder. Spiral Swords (hold B) in both'],
-      ['Ebony & Ivory · Trickster · Dance Macabre', 'as Ataru']] },
+      ['Auto-block', 'bolts are stopped from every side without lock-on: a saber sends them back, a soldier\'s blade stops them'],
+      ['Trickster', 'B (tap): dash in any direction; hold B = Spiral Swords (soldier: attack drones); air B = Sky Star (air dash, once per jump); lock-on + forward + B = Air Trick; lock-on, back then forward + B = Ground Trick (in the air: Air Trick). Shii-Cho is the Trickster form: no summoned swords'],
+      ['Sparda, not DSD', 'Ataru fights like Devil Sword Dante (Swordmaster, summoned swords, readied Drive, Over Drive); Shii-Cho like Sparda'],
+      ['Ebony & Ivory', 'as Ataru']] },
   { key: 'D-pad ▲ / 3', title: 'Vergil · Yamato', form: 'Form II · Makashi', color: '#8fd0ff',
     lore: 'The duellist\'s form, made for blade against blade. Makashi is elegant and exact: economy of motion, perfect footwork, and a single precise cut where a wild swing would fail. A favourite of proud masters who walked close to the dark.',
     soul: 'A cold swordsman who craves power above all, drawing his blade only for the instant it cuts. Precise, patient, deadly.',
     stats: ['Damage +15%', 'Speed +10%'],
-    abilities: [['Iaido', 'double-bladed saber (double vibrosword as a soldier) that ignites only on the cut; the opening hilt strikes stay dark'],
-      ['Rapid Slash', 'lock-on + forward + Y: dash straight through the enemy, leaving a streak'], ['Summoned Swords', 'tap X: three spectral blades fly at the target (Force powers off: three-round rifle burst)'],
-      ['Sword Shield', 'hold X: a turning ring of flat swords guards you for 5 s: stops bolts, blunts blows, cuts whoever comes close'],
+    abilities: [['Iaido', 'double-bladed saber that ignites only on the cut (as a soldier, a telescoping quarterstaff: a short hilt until the cut extends it); the opening hilt strikes stay dark'],
+      ['Rapid Slash', 'lock-on + forward + Y: dash straight through the enemy, leaving a streak; keep Y held and, if the dash reaches the enemy, it becomes Rising Star: Vergil stops at it, launches it and rises after it'], ['Combo C', 'Y Y Y, pause, then keep pressing Y: a flurry of cuts for as long as Y keeps coming, then the finisher'], ['Summoned Swords', 'tap X: three spectral blades fly at the target (Force powers off: three-round rifle burst)'],
+      ['Sword Shield', 'tap X = Summoned Swords; hold X: a turning ring of flat swords guards you for 5 s: stops bolts, blunts blows, cuts whoever comes close (soldier: drone shots and a spinning drone ring)'],
       ['Void Slash', 'lock-on, back then forward + Y: one huge cut that splits the space in front'],
-      ['Trick', 'B: dash; lock-on + forward + B on a far target = Air Trick'], ['Snatch', 'lock-on + B'], ['Helm Splitter', 'in the air, lock-on + back + Y'], ['Force Charge', 'LT / E']] },
+      ['Trick', 'B with the stick: dash; B alone = Trick Up; in the air, B = Trick Down (teleport to the ground); lock-on + B = Trick to the ground in front of the target'], ['Helm Splitter', 'in the air, lock-on + back + Y'], ['Force Charge', 'LT / E']] },
   { key: 'D-pad ▲ ▲ / 3 3 (double tap)', title: 'V · Unseen Force', form: 'Form VI · Niman', color: '#9a7cff',
     lore: 'The moderate form, the diplomat\'s form. Niman balances every earlier form and leaves the mind free for the Force itself: its masters fought as much with telekinesis and lightning as with the blade, the saber only one tool among many.',
     soul: 'A poet who points with his cane and lets the Force do the cutting: unseen blades, lightning from an open hand, and he never stops walking while they land.',
@@ -1577,9 +1820,20 @@ const FORM_CARDS = [
     soul: 'A fallen son with his father\'s sword and nothing left to lose. Fury with discipline: two blades, no guard, no mercy.',
     stats: ['Damage +40%', 'Air damage +10%', 'Damage taken +25%'],
     abilities: [['Dual blades', 'red saber + short blue saber (vibrosword + short sword as a soldier); opening swings hit twice'],
-      ['Force Push', 'B, from Dantooine on: a cone that blasts enemies off their feet'], ['Blaster rifle', 'X: a three-round burst'], ['Snatch', 'lock-on + B'],
-      ['Drive', 'lock-on, back then forward + Y: three swings, three waves'],
+      ['Force Push', 'B, from Dantooine on: a cone that blasts enemies off their feet'], ['Summoned Swords', 'tap X; hold X = Sword Shield (soldier: drone shots and a spinning drone ring)'], ['Trick', 'lock-on + B: to the ground in front of the target; in the air, B = Trick Down (teleport to the ground)'], ['Combo B', 'Y Y, pause, Y, then keep pressing Y: rapid forward thrusts, then a rising spin that lifts enemies, and its finisher'],
+      ['Drive', 'lock-on, back then forward + Y: two swings, two waves; keep Y held = Over Drive: hold to charge, let go for a vertical cut with one big wave'],
       ['Helm Breaker', 'in the air, lock-on + back + Y'], ['Force Charge', 'LT / E']] },
+  { key: 'D-pad ▼ ▼ / 4 4 (double tap)', title: 'Dante · Balrog', form: 'Teräs Käsi', color: '#ff9a5a',
+    lore: 'The steel hand. Teräs Käsi is the unarmed art of the old Republic\'s fringe: fists, feet and Force-hardened bone against blade and blaster, taught to those who would fight with nothing in their hands.',
+    soul: 'Dante with the sword left at home: gauntlets on, one fight in two styles, switching between boxing and capoeira mid-combo, and he burns hotter the longer he keeps hitting.',
+    stats: ['Damage +10%', 'Two modes: Punch and Kick', 'Flare-up: x2 damage for 30 s'],
+    abilities: [['Gauntlets', 'soldier: Republic commando wrist vibroblades; Jedi: twin lightsaber gauntlets, two short blades side by side out past each fist'],
+      ['Punch', 'Y Y Y Y jabs (Y Y, pause, Y = body blows); lock-on + forward + Y = hook, Y again = second strike; back then forward + Y = Corkscrew Blow; air Y = punch combo'],
+      ['Kick', 'Y Y Y = Combo A; Y Y, pause, Y Y Y Y Y = Combo B (seven kicks); lock-on + forward + Y = Updraft; back then forward + Y = Whirlwind Kick; air Y = Friction (homing dive kick); hold Y = Heat Up'],
+      ['Swordmaster (B)', 'Punch: B = Middle Break (one punch, then unseen blows keep landing on the target while you keep attacking), air B = Cruiser Dive, lock-on + forward + B = Minimum Dragon (B again: Rising Dragon, again: Divine Dragon), lock-on + back + B = Real Impact (flared only). Kick: B = Break Spiral (B again: more spins), air B = Firestorm, lock-on + back + B = Flint Wheel, lock-on + forward + B = Pyromania (flared only)'],
+      ['Switch', 'lock-on + back + Y: change mode with the Switch move, on the ground or in the air'],
+      ['Flare-up', 'Punch: every 10 hits (the style label counts them). Kick: Heat Up (hold Y), flared by the end of the dance (cancellable from there). 30 s: the gauntlets burn (red as a soldier, blue as a Jedi) and every hit does x2 damage'],
+      ['Ebony & Ivory', 'X, rapid']] },
 ];
 
 // Loadout page preview: Revan turning slowly in the chosen soldier (vibroblade) or Jedi (robe +
@@ -1607,7 +1861,7 @@ function loadoutPreview(host) {
     const sun = new THREE.DirectionalLight(0xfff2e0, 2.2); sun.position.set(2, 4, 3); scene.add(sun);
     turn = new THREE.Group(); scene.add(turn);
     label.textContent = 'Loading…';
-    K = await fetchModels([...Object.keys(OUTFITS), 'pmhc01', 'w_lghtsbr_001', 'w_vbroswrd_001']);
+    K = await fetchModels([...Object.keys(OUTFITS), PLAYER_HEAD, 'w_lghtsbr_001', 'w_vbroswrd_001']);
     build();
     (function loop() { if (!live) return; turn.rotation.y += 0.012; renderer.render(scene, camera); requestAnimationFrame(loop); })();
   }
@@ -1617,7 +1871,7 @@ function loadoutPreview(host) {
     const key = mode === 'jedi' ? JEDI_OUTFIT_KEY : SOLDIER_OUTFIT_KEY, def = mode === 'jedi' ? 'pmbim' : 'pmbbm';
     const outfit = OUTFITS[localStorage.getItem(key)] ? localStorage.getItem(key) : def;
     const color = localStorage.getItem(SABER_KEY) || 'blue';
-    const model = new KModel(K[outfit], K.pmhc01);
+    const model = new KModel(K[outfit], NO_HEAD.has(outfit) ? null : K[PLAYER_HEAD]);
     turn.add(model.root);
     const wkey = localStorage.getItem(mode === 'jedi' ? JEDI_WEAPON_KEY : SOLDIER_WEAPON_KEY);
     const wid = WEAPONS[wkey] ? wkey : mode === 'jedi' ? 'saber' : 'vibro';
@@ -1654,14 +1908,42 @@ function startMenu() {
     return b;
   };
   const camp = $('menuCampaign');
+  // Continue: the last checkpoint of the campaign story (written by campaign.js)
+  const sv = loadSave();
+  if (sv && CAMPAIGNS[sv.campaign] && !CAMPAIGNS[sv.campaign].planned) {
+    const b = btn('Continue', () => { location.search = `?campaign=${sv.campaign}&part=${sv.part}&resume=1`; }, main,
+      `${sv.name}: ${(sv.title || '').replace(/^.*?: /, '')}${sv.obj ? ' · ' + sv.obj : ''}`);
+    b.classList.add('continue');
+  }
   btn('Campaign', () => { main.style.display = 'none'; camp.style.display = 'flex'; focus(camp); }, main, 'play through KOTOR areas start to end: objectives, checkpoints, mission rank');
   btn('Arena stages', () => { main.style.display = 'none'; list.style.display = 'flex'; focus(list); }, main, 'KOTOR story fights in waves, with preset loadouts');
-  Object.entries(CAMPAIGNS).forEach(([id, c], i) => {
+  // Campaigns are grouped by planet (the name before ':'). A planet with one campaign is a
+  // single entry; a planet with several (Taris, Manaan) opens a sub-list of its parts.
+  const campBtn = (id, c, label, parent) => {
     const best = JSON.parse(localStorage.getItem(BEST_KEY + id) || 'null');
     const kit = c.powers ? 'lightsaber · Force powers' : 'vibroblade + blaster · no powers';
-    const b = btn(`${i + 1}. ${c.name}${best ? ` <span class="best">${best.rank}</span>` : ''}`, c.planned ? () => {} : () => { location.search = '?campaign=' + id; },
-      camp, (c.planned ? 'coming later · ' : '') + c.blurb + ' · ' + kit);
+    const b = btn(`${label}${best ? ` <span class="best">${best.rank}</span>` : ''}`, c.planned ? () => {} : () => { location.search = '?campaign=' + id; },
+      parent, (c.planned ? 'coming later · ' : '') + c.blurb + ' · ' + kit);
     if (c.planned) b.classList.add('planned');
+  };
+  const planets = [];
+  for (const [id, c] of Object.entries(CAMPAIGNS)) {
+    const p = c.name.includes(':') ? c.name.split(':')[0].trim() : c.name;
+    let g = planets.find((x) => x.name === p);
+    if (!g) planets.push(g = { name: p, parts: [] });
+    g.parts.push([id, c]);
+  }
+  planets.forEach((g, i) => {
+    if (g.parts.length === 1) { const [id, c] = g.parts[0]; campBtn(id, c, `${i + 1}. ${c.name}`, camp); return; }
+    const sub = document.createElement('div');
+    sub.className = 'col';
+    sub.style.display = 'none';
+    camp.after(sub);
+    g.parts.forEach(([id, c], j) => campBtn(id, c, `Part ${j + 1}: ${c.name.replace(/^.*?:\s*/, '')}`, sub));
+    btn('Back', () => { sub.style.display = 'none'; camp.style.display = 'flex'; focus(camp); }, sub);
+    const open = g.parts.filter(([, c]) => !c.planned).length;
+    btn(`${i + 1}. ${g.name} ▸`, () => { camp.style.display = 'none'; sub.style.display = 'flex'; focus(sub); }, camp,
+      `${g.parts.length} parts${open < g.parts.length ? ` (${open} playable)` : ''}: ` + g.parts.map(([, c]) => c.name.replace(/^.*?:\s*/, '')).join(' · '));
   });
   btn('Back', () => { camp.style.display = 'none'; main.style.display = 'flex'; focus(main); }, camp);
   btn('Styles', () => { main.style.display = 'none'; fm.style.display = 'flex'; focus(fm); }, main, 'the four lightsaber forms and what each can do');
@@ -1698,6 +1980,8 @@ function startMenu() {
   cycler('Soldier weapon', Object.fromEntries(Object.entries(WEAPONS).map(([k, w]) => [k, w.name])), SOLDIER_WEAPON_KEY, 'vibro', 'soldier');
   cycler('Jedi weapon', Object.fromEntries(Object.entries(WEAPONS).map(([k, w]) => [k, w.name])), JEDI_WEAPON_KEY, 'saber', 'jedi');
   cycler('Lightsaber colour', Object.fromEntries(Object.keys(SABER_COLORS).map((c) => [c, c])), SABER_KEY, 'blue', 'jedi');
+  cycler('Force Edge saber, right hand', Object.fromEntries(Object.keys(SABER_COLORS).map((c) => [c, c])), FE_RIGHT_KEY, 'purple', 'jedi');
+  cycler('Force Edge saber, left hand', Object.fromEntries(Object.keys(SABER_COLORS).map((c) => [c, c])), FE_LEFT_KEY, 'blue', 'jedi');
   btn('Back', () => { lo.style.display = 'none'; main.style.display = 'flex'; focus(main); preview.show(false); }, lo);
   // gamepad: d-pad / stick up-down to move, A to choose, B back
   let idx = 0, cur = main, prev = {};

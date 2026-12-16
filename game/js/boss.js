@@ -164,6 +164,7 @@ export class Fighter {
     this.yaw = this.homeYaw = yaw;
     this.model = new KModel(K[cfg.body], cfg.head ? K[cfg.head] : undefined);
     this.group.add(this.model.root);
+    this.model.retexture(cfg.tex); // appearance.2da skin variant (chieftain, Sith officer armour...)
     if (cfg.scale) this.model.root.scale.setScalar(cfg.scale);
     this.anim = new KAnimator(this.model, K[cfg.anim]);
     // only the attacks / recoils this animation set has
@@ -214,8 +215,9 @@ export class Fighter {
     this.sBg = mk(0x000000, 0.55); this.sFg = mk(0xe03030, 1);
   }
 
-  get targetable() { return !this.dead && !this.removed; }
-  get hittable() { return !this.removed && (!this.dead || this.air); }
+  // dormant (campaign.js): placed before its objective starts, idling at its spot (see enemy.js)
+  get targetable() { return !this.dead && !this.removed && !this.dormant; }
+  get hittable() { return !this.removed && !this.dormant && (!this.dead || this.air); }
   get stunned() { return this.state === 'light' || this.state === 'heavy'; }
 
   chestPos(out) {
@@ -362,19 +364,39 @@ export class Fighter {
     } else if (this.state === 'walk') this._idle();
   }
 
+  // dialogue: idle where he stands (no AI)
+  idle(dt) {
+    if (this.dead || this.removed) return;
+    if (this.state !== 'idle') this._idle();
+    this.group.rotation.y = this.yaw;
+    this.anim.update(dt);
+    this._trails(); // keeps fading a swing's trail (user: trails got left hanging in the air)
+  }
+
   update(dt, player) {
     if (this.cfg.ally) {
       this.stateT += dt;
       const gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
       if (gy !== null) this.pos.y = gy;
-      // left behind (other floor, stuck): catch up next to the player
-      if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > 30 || Math.abs(player.pos.y - this.pos.y) > 4) {
-        this.pos.set(player.pos.x - Math.sin(player.yaw) * 2, player.pos.y, player.pos.z - Math.cos(player.yaw) * 2);
+      // left behind (other floor, stuck): catch up next to the player. The height test only counts
+      // with the player on the ground (user: a launcher or air combo 4 m up teleported the
+      // teammates up into the air after him), and they land on the floor below that spot
+      if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > 30 || (player.onGround && Math.abs(player.groundY - this.pos.y) > 4)) {
+        const x = player.pos.x - Math.sin(player.yaw) * 2, z = player.pos.z - Math.cos(player.yaw) * 2;
+        this.pos.set(x, this.game.world.groundAt(x, z, player.groundY) ?? player.groundY, z);
       }
       this._allyAI(dt, player);
       this.group.rotation.y = this.yaw;
       this.anim.update(dt);
       this._trails();
+      return;
+    }
+    if (this.dormant) {
+      const gy0 = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
+      if (gy0 !== null) this.pos.y = gy0;
+      this.group.rotation.y = this.yaw;
+      this.anim.update(dt);
+      if (this.sBg) this.sBg.visible = this.sFg.visible = false;
       return;
     }
     this.stateT += dt;
@@ -542,7 +564,7 @@ export class Fighter {
     this.group.rotation.y = this.yaw;
     this.anim.update(dt);
     this._trails();
-    for (const m of this.mats) m.emissive.setRGB(this.flash * 0.9, this.flash * 0.25, this.flash * 0.2);
+    // no red hit-flash overlay on the body (user: removed); the hit sparks / flinch show the hit
     this._bar();
   }
 

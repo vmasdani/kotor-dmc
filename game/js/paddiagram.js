@@ -1,5 +1,5 @@
 // Controller diagram (SVG): a generic gamepad drawing with every button labelled for the current
-// layout (input.js PAD_LAYOUTS A / B). Shown in the Controls panel (H / Start) and in the Options
+// layout (input.js PAD_LAYOUTS A / B). Shown in the Controls panel (H / Options > Controls) and in the Options
 // menu while the "Controller layout" row is selected. Buttons that differ between the layouts
 // are drawn in orange.
 
@@ -14,14 +14,14 @@ export function padDiagram(layout = 'A', chargeName = 'Force Charge') {
     ['Options (pause)', 'l', 100, 296, 126],
     ['Move', 'l', 134, 232, 136],
     ['Style: ◀ Nero  ▶ Dante  ▲ Yamato  ▼ Force Edge', 'l', 222, 278, 188],
-    ['(unused)', 'r', 34, 426, 58],
+    ['Buster (Nero only)', 'r', 34, 426, 58],
     ['Lock-on (hold) + hand shield', 'r', 66, 426, 80],
     ['Melee', 'r', 100, 410, 113],
-    ['Style move (B) · lock-on + B = Snatch', 'r', 128, 432, 135],
+    ['Style move (B) · lock-on + B = Snatch (Soresu)', 'r', 128, 432, 135],
     [B ? fire : gun, 'r', 156, 388, 135, true],
     ['Jump', 'r', 184, 410, 157],
     ['Camera', 'r', 222, 362, 188],
-    ['Controls help', 'r', 250, 344, 126],
+    ['Photo mode', 'r', 250, 344, 126],
   ];
   const ORANGE = '#ffb347', TXT = '#e8ecf4', LINE = '#ffffff55';
   let s = `<svg viewBox="-120 0 870 272" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif" font-size="12">`;

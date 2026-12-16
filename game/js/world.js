@@ -3,15 +3,28 @@
 // position on walkable ground, sliding along walls).
 import * as THREE from 'three';
 import { KModel, K2G, textureHasAlpha } from './kotor.js';
+
+// texture flags from their TXI (tools/kotor_txi.py, built by setup): alpha = mask, additive
+let _txi = null;
+function txiFlags() {
+  return (_txi ||= fetch('assets/kotor/tex/_txi.json').then((r) => r.json())
+    .then((j) => ({ loaded: true, mask: new Set(j.mask), additive: new Set(j.additive) }))
+    .catch(() => ({ loaded: false, mask: new Set(), additive: new Set() })));
+}
 import { NavGrid } from './nav.js';
 
 // Extra lightmap brightness for areas whose baked lighting is very dark (mean lightmap
 // brightness measured from the staged PNGs, about 30 for Kashyyyk, 21 for Hrakert, 32-54 for
-// the Star Forge, 30 for the Lehon temple main floor, against 90-120 for most areas)
-const LM_GAIN = { m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m45ad: 1.4, m44aa: 2.1 };
+// the Star Forge, 30 for the Lehon temple main floor, against 90-120 for most areas; Taris
+// sewers 24 / 33, Undercity 48, Korriban academy 48 and tomb 43; user: the sewers were too dark.
+// Also the swoop platform 35, the Sand People enclave 44, the Leviathan 47-54, the Star Forge
+// command centre 37)
+const LM_GAIN = { m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m45ad: 2, m44aa: 2.1,
+  m05aa: 3, m05ab: 2.3, m04aa: 1.5, m35aa: 1.5, m39aa: 1.6, m03af: 2, m20aa: 1.6, m40aa: 1.3, m40ab: 1.5, m40ad: 1.4 };
 
 const STEP = 0.7; // highest step a character walks up, meters
 const _wr = new THREE.Raycaster(), _wd = new THREE.Vector3();
+const _wr2 = new THREE.Raycaster(), _wo = new THREE.Vector3();
 
 export class ArenaWorld {
   constructor(scene, radius) {
@@ -102,11 +115,18 @@ export class KotorWorld {
           return;
         }
         if (o.material.lightMap) o.material.lightMapIntensity *= lmGain;
-        // unlit foliage cards (no lightmap) whose texture has see-through texels: alpha cut-out
-        else if (o.material.map) {
-          const mat = o.material;
-          textureHasAlpha(mat.map).then((a) => {
-            if (!a) return;
+        // see-through texels (KOTOR: a texture's alpha is transparency unless its TXI gives it an
+        // environment / bump map, tools/kotor_txi.py): alpha cut-out. Lightmapped meshes too: the
+        // Endar Spire's scorch-mark decals showed as black squares (user). Unlit ones without the
+        // manifest: as before (foliage cards)
+        if (o.material.map) {
+          const mat = o.material, tn2 = mat.map.name;
+          Promise.all([txiFlags(), textureHasAlpha(mat.map)]).then(([f, a]) => {
+            if (f.additive.has(tn2)) {
+              mat.transparent = true; mat.blending = THREE.AdditiveBlending; mat.depthWrite = false; mat.needsUpdate = true;
+              return;
+            }
+            if (!a || f.mask.has(tn2) || (mat.lightMap && !f.loaded)) return;
             mat.alphaTest = 0.5; mat.side = THREE.DoubleSide; mat.needsUpdate = true;
           });
         }
@@ -164,19 +184,49 @@ export class KotorWorld {
   // distance along a unit dir from `from` to the first room surface (wall, floor, ceiling), up
   // to far; Infinity if nothing. Used so blaster bolts stop at walls instead of passing through.
   wallDist(from, dir, far = 60) {
-    if (!this.colliders.length) return Infinity;
+    // closed doors (life.js blockers, also stamped in the nav grid): KOTOR's door models aren't
+    // room meshes, so without this a shut door stopped walking but not shots or line of sight
+    let best = this._blockerDist(from, dir, far);
+    if (!this.colliders.length) return best;
     _wr.set(from, dir);
-    _wr.far = far;
+    _wr.far = Math.min(far, best);
     // the colliders are every drawn room mesh: walls, but also railings, consoles, light cones,
     // hanging pipes. A hit with walkable floor running straight on past it (walkmesh line, nav.js)
     // is decoration standing in the room, not a wall: shots and line of sight go through it.
     // Real walls (and force fields, stamped in the nav grid) have no floor behind them on that line.
+    // A wall thinner than a nav cell (Davik's estate: rooms back to back) also has floor on both
+    // sides, so a hit is a wall too when the same line 0.9 m higher and 0.6 m lower hits it as well:
+    // railings and consoles are low, pipes and light cones high, a wall is both
     for (const hit of _wr.intersectObjects(this.colliders, false)) {
       const px = hit.point.x + dir.x * 0.6, pz = hit.point.z + dir.z * 0.6;
-      if (this.nav && this.nav.line(from.x, from.z, px, pz)) continue;
+      if (this.nav && this.nav.line(from.x, from.z, px, pz) && !this._tall(from, dir, hit.distance)) continue;
       return hit.distance;
     }
-    return Infinity;
+    return best;
+  }
+
+  _tall(from, dir, d) {
+    const near = (dy) => {
+      _wr2.set(_wo.set(from.x, from.y + dy, from.z), dir);
+      _wr2.near = Math.max(0, d - 0.8); _wr2.far = d + 0.8;
+      return _wr2.intersectObjects(this.colliders, false).length > 0;
+    };
+    return near(0.9) && near(-0.6);
+  }
+
+  // distance along dir (floor plane) to the nearest blocker segment, up to far
+  _blockerDist(from, dir, far) {
+    let best = Infinity;
+    const h = Math.hypot(dir.x, dir.z);
+    if (!this.blockers.length || h < 1e-4) return best;
+    for (const b of this.blockers) {
+      const den = dir.x * b.dz - dir.z * b.dx;
+      if (Math.abs(den) < 1e-6) continue;
+      const wx = b.ax - from.x, wz = b.az - from.z;
+      const t = (wx * b.dz - wz * b.dx) / den, sg = (wx * dir.z - wz * dir.x) / den;
+      if (t > 0.05 && t < far && t < best && sg >= -0.2 && sg <= b.len + 0.2) best = t;
+    }
+    return best;
   }
 
   // true if nothing solid sits between a and b (line of sight)

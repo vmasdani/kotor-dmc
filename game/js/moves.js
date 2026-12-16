@@ -95,9 +95,15 @@ export const DMC5_BINDINGS = {
   streakStart: { bank: 'dmc5_rq_skill', clip: 16 },             // RQ_Skill_Stleak_Start
   streak:     { bank: 'dmc5_rq_skill', clip: 18 },              // RQ_Skill_Stleak_Finish
   exStreak:   { bank: 'dmc5_rq_skill', clip: 24 },              // Streak-EX_Roll_Finish
+  exStreakRush: { bank: 'dmc5_rq_skill', clip: 21 },            // Streak-EX_Rush
+  exStreakRoll: { bank: 'dmc5_rq_skill', clip: 23, loop: true }, // Streak-EX_Roll_loop
   highRoller: { bank: 'dmc5_rq_skill', clip: 6 },               // RQ_Skill_HR
   highRollerUp: { bank: 'dmc5_rq_skill', clip: 7 },             // RQ_Skill_HR_Jump
   exHighRoller: { bank: 'dmc5_rq_skill', clip: 9 },             // RQ_Skill_HR-EX
+  exHRStart:  { bank: 'dmc5_rq_skill', clip: 8 },               // HR-EX_Start (the first strike)
+  exHRSpin:   { bank: 'dmc5_rq_skill', clip: 13 },              // HR-EX_Air_Roll_Start
+  exHRSpinLoop: { bank: 'dmc5_rq_skill', clip: 14 },            // HR-EX_Air_Roll_Fly_loop
+  exHRSpinFin: { bank: 'dmc5_rq_skill', clip: 15 },             // HR-EX_Air_Finish_Fly
   split:      { bank: 'dmc5_rq_skill', clip: 0 },               // RQ_Skill_Split_Air_Fly
   splitLand:  { bank: 'dmc5_rq_skill', clip: 2 },               // RQ_Skill_Split_Landing
   exSplit:    { bank: 'dmc5_rq_skill', clip: 3 },               // Split-EX_L1_Air_Fly
@@ -110,6 +116,7 @@ export const DMC5_BINDINGS = {
   air1:       { bank: 'dmc5_rq', clip: 17 },                    // RQ_AT-Jump_1..3_Fly
   air2:       { bank: 'dmc5_rq', clip: 18 },
   air3:       { bank: 'dmc5_rq', clip: 19 },
+  roulette:   { bank: 'dmc5_rq', clip: 20 },                    // RQ_Air-ComboB_2_Fly (Roulette Spin)
   shoot:      { bank: 'dmc5_br', clip: 13 },                    // BR_LockOn_F_Front_loop
   lockAim:    { bank: 'dmc5_br', clip: 13 },                    // arm pose held while locked on
   shootAir:   { bank: 'dmc5_br', clip: 27 },                    // BR_Air_Shoot_Front_Fly
@@ -120,6 +127,7 @@ export const DMC5_BINDINGS = {
   payline:    { bank: 'dmc5_rq_skill', clip: 42 },              // RQ_Skill_Air-Dive_Slash_Start (Payline)
   paylineLand: { bank: 'dmc5_rq_skill', clip: 44 },             // RQ_Skill_Air-Dive_Slash_Finish
   buster:     { bank: 'dmc5_buster', clip: 4 },                 // Buster_Strike_Common
+  busterAir:  { bank: 'dmc5_buster', clip: 5 },                 // Buster_Strike_Common_Air_Fly
   hurt:       { bank: 'dmc5_damage', clip: 0 },                 // Damage_Common
   knockdown:  { bank: 'dmc5_damage', clip: 14 },                // Damage_Away_Fly
   backHop:    { bank: 'dmc5_basic', clip: 47 },                 // Evade_Just_Back
@@ -153,9 +161,13 @@ export const TOMBOY_ACTIONS = {
   combo4: { ...TB, anim: 'tbCombo4', name: 'Tomboy Finisher', hits: [[0.1, 0.15], [0.27, 0.32]], cancel: 0.45, end: 0.55 }, // 190 f, 23 / 57
   air1: { ...TB, anim: 'tbAir', hits: [[0.12, 0.2]], cancel: 0.35, end: 0.6 },   // 86 f, peak 14
   // Streak (lock-on + forward + Y, user): the slash comes out at once while Nero flies forward and
-  // up at the target (def.launchSelf + launchFwd, player.js startAction), no run-up
-  streak: { ...TB, anim: 'tbStreak', name: 'Tomboy Streak', dmg: 16, range: 3.4, arc: 0, push: 10, hits: [[0.02, 0.35]],
-    rootScale: 0, launchSelf: 9, launchFwd: 12, then: null, cancel: 1, end: 0.5, noExceed: true },
+  // up at the target (def.launchSelf + launchFwd, player.js startAction), no run-up.
+  // (user: the hop wasn't smooth and no air combo could follow) a lower, flatter hop (7 m/s up,
+  // ~0.54 s in the air); landEnds: landing ends it cleanly (no slide on the ground in the slash pose);
+  // the swing (motion peak 0.03-0.15 of GT_Reinf_Streak_Finish) is done by 0.22, from where Y
+  // goes straight into the air combo mid-flight
+  streak: { ...TB, anim: 'tbStreak', name: 'Tomboy Streak', dmg: 16, range: 3.4, arc: 0, push: 10, hits: [[0.02, 0.2]],
+    rootScale: 0, launchSelf: 7, launchFwd: 12, then: null, landEnds: true, cancel: 0.22, end: 0.5, noExceed: true, trail: false }, // (user) no dash trail: too flashy
   split: { ...TB, anim: 'tbSplit', name: 'Tomboy Split' },
   splitLand: { anim: 'tbSplitLand', name: 'Tomboy Split', end: 0.4 },                                      // 144 f
 };
@@ -170,11 +182,51 @@ export const DMC5_ACTIONS = {
   combo3: { hits: [[0.1, 0.17]], cancel: 0.25, pauseAt: 0.38, end: 0.66 },   // 12-16 of 101
   combo4: { hits: [[0.14, 0.19]], cancel: 0.35, end: 0.5 },    // 20-22 of 131
   streakSlash: { hits: [[0.04, 0.1]], cancel: 1, end: 0.4 },   // 6-10 of 120; uncancellable
-  streak: { ex: { hits: [[0.02, 0.08]], cancel: 0.3, end: 0.45 } },
+  // Force Charge (user): Lv 1 = the EX clip (the roll finish), Lv 2-3 = the multi-spin: the EX
+  // rush, the roll spinning on toward the target (lunge) cutting each turn, then the roll finish
+  streak: { ex: { hits: [[0.02, 0.08]], cancel: 0.3, end: 0.45 },
+    exByLv: {
+      1: { anim: 'exStreak', name: 'EX Streak', dmg: 14, hits: [[0.02, 0.08]], cancel: 0.3, end: 0.45, then: null, rootScale: 1.5 },
+      2: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin' },
+      3: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin' },
+    } },
+  exStreakSpin: { anim: 'exStreakRoll', kind: 'melee', name: 'EX Streak', dmg: 6, push: 0.5, hits: [[0.1, 0.9]], range: 3, arc: -1,
+    lunge: 12, lungeStop: 1.8, cancel: 1, end: 1, then: 'exStreakSpin', maxLoops: 3, loopEnd: 'exStreakFin', noExceed: true, trail: true },
+  exStreakFin: { anim: 'exStreak', kind: 'melee', name: 'EX Streak', dmg: 20, push: 10, hits: [[0.02, 0.08]], range: 3.4, arc: 0,
+    rootScale: 0.3, stopAt: 1.6, cancel: 0.3, end: 0.45, noExceed: true, heavyFx: true },
   highRoller: { hits: [[0.09, 0.14]], followAt: 0.15, cancel: 0.25, end: 0.45,  // 18-20 of 166
-    ex: { hits: [[0.06, 0.12]], followAt: 0.2, cancel: 0.4, end: 0.6 } },        // 10-12 of 120
-  air1: { hits: [[0.2, 0.32]], cancel: 0.38, end: 0.6 },       // 14-18 of 60
-  air2: { hits: [[0.12, 0.22]], cancel: 0.3, end: 0.55 },      // 8-12 of 59
+    ex: { hits: [[0.06, 0.12]], followAt: 0.2, cancel: 0.4, end: 0.6 },        // 10-12 of 120
+    // Force Charge (user): DMC5's ground EX High Roller, two strikes, Nero stays on the ground:
+    // HR-EX_Start (strike 1, a small pop) then HR-EX (strike 2, the launch). Melee held through
+    // strike 2: Lv 1 = the plain jump after the enemy, Lv 2-3 = the multi-spin rise
+    exByLv: {
+      1: { anim: 'exHRStart', name: 'EX High Roller', dmg: 10, launch: 4, hits: [[0.15, 0.8]], follow: null, cancel: 1, end: 1, then: 'exHRStrike' },
+      2: { anim: 'exHRStart', name: 'EX High Roller', dmg: 10, launch: 4, hits: [[0.15, 0.8]], follow: null, cancel: 1, end: 1, then: 'exHRStrike2' },
+      3: { anim: 'exHRStart', name: 'EX High Roller', dmg: 10, launch: 4, hits: [[0.15, 0.8]], follow: null, cancel: 1, end: 1, then: 'exHRStrike2' },
+    } },
+  exHRStrike: { anim: 'exHighRoller', kind: 'melee', name: 'EX High Roller', dmg: 18, hits: [[0.02, 0.17]], range: 3, arc: 0.2, push: 0.5, launch: 10.5,
+    follow: 'highRollerUp', followAt: 0.2, cancel: 0.4, end: 0.6, noExceed: true, magnet: 4, heavyFx: true },
+  exHRStrike2: { anim: 'exHighRoller', kind: 'melee', name: 'EX High Roller', dmg: 18, hits: [[0.02, 0.17]], range: 3, arc: 0.2, push: 0.5, launch: 10.5,
+    follow: 'exHRSpin', followAt: 0.2, cancel: 0.4, end: 0.6, noExceed: true, magnet: 4, heavyFx: true },
+  // EX High Roller Lv 2-3, melee held (user: DMC5's multi-spin): instead of the plain jump, Nero rises after the
+  // enemy in DMC5's EX air roll, the exhaust spinning him (roll start, the roll loop twice: 3 spins (user), each
+  // a cut that keeps the enemy up), then the finishing cut
+  exHRSpin: { anim: 'exHRSpin', kind: 'melee', air: true, name: 'EX High Roller', dmg: 4, push: 0.2, juggle: 9, launchSelf: 10.5,
+    hits: [[0.1, 0.9]], range: 3, arc: -1, cancel: 1, end: 1, then: 'exHRSpinLoop', noExceed: true },
+  exHRSpinLoop: { anim: 'exHRSpinLoop', kind: 'melee', air: true, name: 'EX High Roller', dmg: 4, push: 0.2, juggle: 6,
+    hits: [[0.1, 0.9]], range: 3, arc: -1, vReach: 3, cancel: 1, end: 1, then: 'exHRSpinLoop', maxLoops: 2, loopEnd: 'exHRSpinFin', noExceed: true },
+  exHRSpinFin: { anim: 'exHRSpinFin', kind: 'melee', air: true, name: 'EX High Roller', dmg: 12, push: 2, juggle: 4, hover: 2,
+    hits: [[0.08, 0.25]], range: 3.2, arc: -1, vReach: 3, cancel: 0.45, end: 0.7, noExceed: true, heavyFx: true },
+  // juggle 5.5 (base 3.5): Aerial Rave 1-2 pop the enemy higher, so it is still up at Nero's height
+  // after the pause before Roulette Spin (user: the spin missed falling enemies)
+  air1: { hits: [[0.2, 0.32]], cancel: 0.38, end: 0.6, juggle: 5.5 },       // 14-18 of 60
+  // Roulette Spin (DMC5: in the air Y, Y, pause, Y): the air combo's delayed branch, a rising
+  // spin (3 cuts) that lifts Nero and the enemy together (syncLaunch) so the juggle goes on
+  // pauseAt 0.34: a press from there on (or after the clip, pauseAfter, for 1.2 s) = the spin (user:
+  // the window was too short, the press fell back to Aerial Rave 1)
+  air2: { hits: [[0.12, 0.22]], cancel: 0.3, pauseAt: 0.34, pauseNext: 'roulette', pauseAfter: true, pauseWin: 1.2, end: 0.62, juggle: 5.5 }, // 8-12 of 59
+  roulette: { anim: 'roulette', kind: 'melee', air: true, name: 'Roulette Spin', dmg: 7, hits: [[0.1, 0.22], [0.26, 0.38], [0.42, 0.55]], lastMul: 1.4,
+    range: 3.2, arc: -1, push: 0.3, launch: 6, syncLaunch: true, vReach: 3.5, hover: 2.5, cancel: 0.58, end: 0.75, next: 'air1', magnet: 5 }, // vReach: reaches a little further down than other air cuts
   air3: { hits: [[0.15, 0.25]], cancel: 0.35, end: 0.6 },      // 12-16 of 70
   // EX Split dives too (its DMC4 version was a hovering slash): clear the DMC4 hit window
   split: { land: 'splitLand', ex: { dive: true, hits: undefined, land: 'exSplitLand', cancel: 1, end: 1 } },
@@ -232,6 +284,7 @@ export const DANTE_BINDINGS = {
   trickR:     { bank: 'dante_trickster', clip: 2 },             // Dash_Left (mirrored)
   airTrick:   { bank: 'dante_trickster', clip: 7 },             // AirTrick_Air_Fly
   groundTrick: { bank: 'dante_trickster', clip: 9 },            // TrickStar_GroundTrick_End (lock + B)
+  skyStar:    { bank: 'dante_trickster', clip: 5 },             // Trickstar_Skystar_Fly (air B)
   // lock, back-forward Y: Drive (wind-up, hold Y = readied charge, cut), then Y = Over Drive.
   // Rebellion's set has only Drive_Finish; the rest is in Devil Sword Dante's (maken_skill)
   driveStart: { bank: 'dante_maken_skill', clip: 17 },          // Maken_Skill_Drive_Start
@@ -243,7 +296,7 @@ export const DANTE_BINDINGS = {
   danceM2:    { bank: 'dante_rebellion_skill', clip: 22 },      // Dance-M_8
   danceM3:    { bank: 'dante_rebellion_skill', clip: 23 },      // Dance-M_Finish
   // Shii-Cho form (double-tap right): Round Trip as a saber throw, Prop and Shredder spins
-  scThrow:    { bank: 'dante_rebellion_skill', clip: 9 },       // Rebe_Skill_RT (wind-up, throw at ~0.18)
+  scThrow:    { bank: 'dante_rebellion_skill', clip: 9 },       // Rebe_Skill_RT (wind-up to ~0.2, the throw at ~0.5-0.6)
   scProp:     { bank: 'dante_rebellion_skill', clip: 12 },      // Rebe_Skill_Prop
   scShredStart: { bank: 'dante_rebellion_skill', clip: 13 },    // Rebe_Skill_Shredder_Start
   scShredLoop: { bank: 'dante_rebellion_skill', clip: 14 },     // Rebe_Skill_Shredder_loop
@@ -264,23 +317,25 @@ export const DANTE_ACTIONS = {
   combo1: { name: 'Rebellion', hits: [[0.11, 0.22]], cancel: 0.2, pauseAt: 0.32, end: 0.45, next: 'combo2', pauseNext: 'dComboB1' },
   combo2: { name: 'Rebellion', hits: [[0.08, 0.17]], cancel: 0.18, pauseAt: 0.3, end: 0.42, next: 'combo3', pauseNext: 'dComboB1' },
   combo3: { name: 'Rebellion Finisher', dmg: 18, push: 9, hits: [[0.11, 0.2]], cancel: 0.3, end: 0.45, next: null, pauseNext: undefined },
-  streak: { name: 'Stinger' },
-  streakSlash: { name: 'Stinger', hits: [[0.0, 0.12]], cancel: 1, end: 0.45 },
+  streak: { name: 'Stinger', rootScale: 6 },                                     // ~7 m with the slash (clips: 0.98 + 0.47 m)
+  streakSlash: { name: 'Stinger', hits: [[0.0, 0.12]], cancel: 1, end: 0.45, rootScale: 3 },
   highRoller: { name: 'High Time', hits: [[0.22, 0.33]], followAt: 0.33, cancel: 0.45, end: 0.6 },
   highRollerUp: { name: 'High Time' },
   air1: { hits: [[0.2, 0.34]], cancel: 0.45, end: 0.75 },
-  air2: { hits: [[0.15, 0.3]], cancel: 0.45, end: 0.75 },
+  air2: { pauseNext: undefined, hits: [[0.15, 0.3]], cancel: 0.45, end: 0.75 },
   air3: { hits: [[0.2, 0.34]], cancel: 0.45, end: 0.75 },
   split: { name: 'Helm Breaker' },
   splitLand: { name: 'Helm Breaker' },
   payline: { name: 'Helm Breaker', land: 'splitLand' },
   // the aim-pose clip (57 frames): Ebony then Ivory
-  shoot: { name: 'Ebony & Ivory', shots: [0.05, 0.25], dmg: 2.5, cancel: 0.3, end: 0.45 },
-  shootAir: { name: 'Ebony & Ivory', shots: [0.05, 0.25], dmg: 2.5 },
+  // (user) rapid fire, as fast as the button is pressed: each press fires one shot at once
+  // (player.rapidShot); the clip is only the pose, it fires nothing itself
+  shoot: { name: 'Ebony & Ivory', shots: [], dmg: 2.5, cancel: 0.3, end: 0.45, rapid: true },
+  shootAir: { name: 'Ebony & Ivory', shots: [], dmg: 2.5, rapid: true },
   // Combo B: Y Y (pause) Y, then mash Y to keep stabbing; stop and the finisher plays
   dComboB1: { anim: 'dComboB1', kind: 'melee', name: 'Combo B', dmg: 7, hits: [[0.07, 0.12], [0.14, 0.19], [0.26, 0.32]], range: 2.9, arc: 0.1, push: 1.5, cancel: 0.36, end: 0.5, next: 'dComboB2', magnet: 4 },
   dComboB2: { anim: 'dComboB2', kind: 'melee', name: 'Combo B', dmg: 6, hits: [[0.1, 0.25], [0.5, 0.66]], range: 2.9, arc: 0.1, push: 1, cancel: 0.7, end: 1, next: 'dComboBLoop', then: 'dComboBFinish', magnet: 4 },
-  dComboBLoop: { anim: 'dComboBLoop', kind: 'melee', name: 'Million Stab', dmg: 4, hits: [[0.3, 0.42], [0.62, 0.72], [0.8, 0.9]], range: 2.9, arc: 0.2, push: 0.5, cancel: 0.85, end: 1, next: 'dComboBLoop', then: 'dComboBFinish', magnet: 4 },
+  dComboBLoop: { anim: 'dComboBLoop', kind: 'melee', name: 'Million Stab', dmg: 4, hits: [[0.3, 0.42], [0.62, 0.72], [0.8, 0.9]], range: 2.9, arc: 0.2, push: 0.5, cancel: 0.85, end: 1, next: 'dComboBLoop', then: 'dComboBFinish', maxLoops: 3, magnet: 4 },
   dComboBFinish: { anim: 'dComboBFinish', kind: 'melee', name: 'Combo B Finisher', dmg: 16, hits: [[0.1, 0.2], [0.48, 0.56]], range: 3.2, arc: 0.0, push: 9, cancel: 0.6, end: 0.7, next: null, magnet: 4 },
   // Trickster: quick dash with i-frames (root motion from the clip)
   trickF: { anim: 'trickF', kind: 'evade', name: 'Trickster Dash', iframes: 0.3, cancel: 0.45, end: 0.6 },
@@ -291,6 +346,8 @@ export const DANTE_ACTIONS = {
   airTrick: { anim: 'airTrick', kind: 'evade', name: 'Air Trick', air: true, teleport: true, iframes: 0.3, cancel: 0.5, end: 1 },
   // lock + B on the ground: Ground Trick, appear right in front of the target (player.js teleport)
   groundTrick: { anim: 'groundTrick', kind: 'evade', name: 'Ground Trick', teleport: true, ground: true, iframes: 0.35, cancel: 0.3, end: 0.55 },
+  // air B (Trickster): Sky Star, DMC5's air dash along the stick (player.js startAction: skyStar), once per jump
+  skyStar: { anim: 'skyStar', kind: 'evade', name: 'Sky Star', air: true, skyStar: true, iframes: 0.3, cancel: 0.35, end: 0.42 },
   // Drive (lock, back-forward Y), DMC5 style: wind-up (Drive_Start; its 0.56 peak is the sword
   // going back), then the cut. Keep Y held through the wind-up = the readied pose (driveCharge):
   // the blade charges up to 2 more levels (0.5 s each, bigger waves) until Y is let go.
@@ -356,15 +413,206 @@ export const SHIICHO_ACTIONS = {
     range: 3.4, push: 2.5, cancel: 0.55, end: 0.62, next: 'scShredder', pauseNext: undefined }, // Y again = the second spin (Swordmaster: Prop -> Shredder)
   scShredder: { ...SC, anim: 'scShredStart', name: 'Shredder', dmg: 4, hits: [[0.02, 0.3]], range: 3.2, push: 0.5, cancel: 1, end: 1, then: 'scShredLoop' },
   scShredLoop: { ...SC, anim: 'scShredLoop', name: 'Shredder', dmg: 4, hits: [[0, 0.16], [0.38, 0.54]], range: 3.2, push: 0.4, cancel: 0.85, end: 1,
-    next: 'scShredLoop', then: 'scShredEnd' },
+    next: 'scShredLoop', then: 'scShredEnd', maxLoops: 3 },
   scShredEnd: { ...SC, anim: 'scShredEnd', name: 'Shredder Finisher', dmg: 15, hits: [[0.03, 0.12]], range: 3.5, push: 9, cancel: 0.35, end: 0.45, next: null },
   // Ataru = Devil Sword Dante, Shii-Cho = Sparda (user): DMC5's three swords share the same combo
   // animations; what differs is the skill list. DSD's readied Drive / Over Drive and Spiral Swords stay
   // Ataru's; Sparda's Drive is the single plain cut (Drive_Finish), no charge, no Over Drive
   backFwd: { anim: 'drive', kind: 'melee', name: 'Drive', skill: undefined, exByLv: undefined, driveStart: undefined, thenHeld: undefined, then: null,
     noExceed: true, dmg: 10, hits: [[0.1, 0.18]], range: 3, arc: 0.1, push: 4, waves: [[0.12, 1.2]], waveDmg: 16, cancel: 0.3, end: 0.5, next: null, magnet: 6 },
-  streak: { anim: 'scThrow', kind: 'melee', name: 'Saber Throw', hits: [], dmg: 0, throwAt: 0.17, speed: 1.3, rootScale: 0, magnet: 0,
-    trail: false, then: null, ex: undefined, noExceed: true, cancel: 0.3, end: 0.45 },
+  // (user) the clip's first half is only the wind-up (and the move used to end there): it starts
+  // at the second half now, the throw itself comes at ~0.52
+  streak: { anim: 'scThrow', kind: 'melee', name: 'Saber Throw', hits: [], dmg: 0, from: 0.44, throwAt: 0.52, speed: 1.3, rootScale: 0, magnet: 0,
+    trail: false, then: null, ex: undefined, noExceed: true, cancel: 0.62, end: 0.72 },
+};
+
+// Ataru (user): full Swordmaster on B. B = Prop, B again = Shredder; in the air B = Aerial Rave
+// (B again for the next swing); lock-on back, forward + B = Dance Macabre; lock-on back + B =
+// Round Trip (the saber throw); lock-on + B = Snatch. No Trickster here (Shii-Cho only).
+// nextB: the follow-up a B press during the move's cancel window starts (player.js 'devil')
+Object.assign(DANTE_ACTIONS, {
+  smProp: { ...SHIICHO_ACTIONS.combo3, next: null, nextB: 'scShredder' },
+  scShredder: SHIICHO_ACTIONS.scShredder,
+  scShredLoop: { ...SHIICHO_ACTIONS.scShredLoop, next: null, nextB: 'scShredLoop' },
+  scShredEnd: SHIICHO_ACTIONS.scShredEnd,
+  smRoundTrip: { ...SHIICHO_ACTIONS.streak, name: 'Round Trip' },
+  smAir1: { anim: 'air1', kind: 'melee', air: true, name: 'Aerial Rave', dmg: 8, hits: [[0.2, 0.34]], range: 2.8, arc: 0, push: 1, juggle: 3.5, hover: 3.2, cancel: 0.45, end: 0.75, magnet: 5, nextB: 'smAir2' },
+  smAir2: { anim: 'air2', kind: 'melee', air: true, name: 'Aerial Rave', dmg: 8, hits: [[0.15, 0.3]], range: 2.8, arc: 0, push: 1, juggle: 3.5, hover: 3.2, cancel: 0.45, end: 0.75, magnet: 5, nextB: 'smAir3' },
+  smAir3: { anim: 'air3', kind: 'melee', air: true, name: 'Aerial Rave', dmg: 9, hits: [[0.2, 0.34]], range: 2.8, arc: 0, push: 1, juggle: 3.5, hover: 3.2, cancel: 0.45, end: 0.75, magnet: 5, nextB: 'smAir4' },
+  smAir4: { anim: 'smAir4', kind: 'melee', air: true, name: 'Aerial Rave Finisher', dmg: 14, hits: [[0.18, 0.36]], range: 3, arc: 0, push: 6, juggle: -6, hover: 2, cancel: 0.5, end: 0.8, magnet: 5 },
+});
+DANTE_BINDINGS.smAir4 = { bank: 'dante_rebellion_skill', clip: 19 }; // Rebe_Skill_AR_4_Fly
+
+// ---------- Teräs Käsi (Dante, double-tap down) = DMC5's Balrog ----------
+// The unarmed art: gauntlets (soldier: Republic commando wrist vibroblades; Jedi: twin lightsaber
+// gauntlets, two short parallel blades out past each fist). Two modes like Balrog's Blow / Kick,
+// each its own moveset ('balrog' / 'balrogKick'). Inputs follow DMC5's Balrog command list (user:
+// "browse dmc5 for balrog moves"; wiki.biligame.com/dmc5/Balrog):
+//   both: lock-on + back + Y = switch mode (the Switch move of the mode switched into)
+//   Punch: Y combo (Y Y, pause, Y = body blows); lock-on + forward + Y = hook, Y again = second
+//     strike; air Y = punch combo. B = Middle Break (the weaving rush); air B = Cruiser Dive (the
+//     Shocking slam); lock-on + forward + B = Minimum Dragon, B again = Rising Dragon, B again =
+//     Divine Dragon; lock-on + back + B = Real Impact (a hit freezes, then the uppercut follow-up).
+//   Kick: Y Y Y = Combo A; Y Y, pause, Y Y Y Y Y = Combo B (seven kicks); air Y = Friction (the
+//     homing Full House dive); lock-on + forward + Y = Updraft (Somersault); hold Y = Heat Up
+//     (Performance: flares when it finishes). B = Break Spiral (capoeira spin, B again = more
+//     spins); air B = Firestorm; lock-on + back + B = Flint Wheel (backflip kick); lock-on +
+//     forward + B = Pyromania (Kick 13).
+// Flare-up (DMC5 Ignition): Punch every 10 hits, Kick by Heat Up (player.js tkFlare): the gauntlets
+// burn (soldier red, Jedi blue) and hit harder for a while.
+// Hit windows: the motion-energy peaks of each clip (bank dante_balrog_punch / _kick / _common).
+const BP = (clip) => ({ bank: 'dante_balrog_punch', clip }), BK = (clip) => ({ bank: 'dante_balrog_kick', clip }), BC = (clip) => ({ bank: 'dante_balrog_common', clip });
+export const BALROG_BINDINGS = {
+  battleIdle: BP(0), walkBattle: null, runBattle: null,           // Balrog_Idle_loop (plain walk / run)
+  combo1: BP(4), combo2: BP(5), combo3: BP(6), combo4: BP(7),       // ComboP_1..4
+  tkBody1: BP(13), tkBody2: BP(14),                                 // Body blow L / R (pause combo)
+  streakStart: BP(19), streak: BP(20),                              // Lothian hook start / hit
+  highRoller: BP(27), highRollerUp: BP(30),                         // Beast Uppercut -> Rising Dragon
+  tkCork: BP(21),                                                   // Corkscrew Blow
+  air1: BP(15), air2: BP(16),                                       // Aer_Punch_Combo / Finish
+  split: BP(22), splitLand: BP(24), payline: BP(22), paylineLand: BP(24), // Shocking dive / slam
+  tkImpact: BP(25), tkImpactAir: BP(26),                            // Real Impact (Swordmaster)
+  tkDuckL: BP(9), tkDuckR: BP(8),                                   // Ducking (mirrored sides)
+  tkMinDragon: BP(27),                                              // Skill_BeastUp: Minimum Dragon
+  tkDDragon: BP(32), tkDDragonEnd: BP(34),                          // D-Dragon start / finish: Divine Dragon
+  tkImpactUp: BP(26),                                               // RealImpact_Fly: Real Impact's follow-up uppercut
+  tkHook2: BP(14),                                                  // Body blow_R: the Lothian Hook's second strike
+  tkWeave: BP(7),                                                   // ComboP_4: Middle Break's punch (the Weaving clips are guard / dodge moves)
+  tkSwitch: BP(17),                                                 // Switch_Punch: played on arriving in Punch mode (tkSwitchMode switches first)
+  tkSwitchAir: BP(18),                                              // Switch_Punch_Fly: the same, in the air
+  tkFlare: BC(3),                                                   // Flush_Front
+};
+export const BALROG_KICK_BINDINGS = {
+  battleIdle: BK(0), walkBattle: null, runBattle: null,           // Balrog_Idle_K_loop
+  // ComboK_1..5 (Idle_Flamingo_loop is a stance, not a kick: one leg up, held)
+  // (user) Y Y Y = the capoeira kicks; after the pause, the five ComboK kicks
+  combo1: BK(3), combo2: BK(4), combo3: BK(5), combo4: null, combo5: null, combo6: null, // CapoeiraComboK_1..3
+  tkK1: BK(18), tkK2: BK(19), tkK3: BK(20), tkK4: BK(21), tkK5: BK(22),                 // ComboK_1..5 (Combo B)
+  tkBackflip: BK(26),                                               // Backflip
+  tkWhirl: BK(12),                                                  // Whirlwind Kick
+  highRoller: BK(15),                                               // Somersault (launcher)
+  tkCapB: BK(6), tkCapBLoop: BK(7), tkCapBEnd: BK(8),               // Capoeira B (hold Y = more spins)
+  air1: BK(14),                                                     // Switch_Kick_Fly
+  split: BK(23), splitLand: BK(25), payline: BK(23), paylineLand: BK(25), // Full House
+  tk13: BK(27),                                                     // Kick 13 (Swordmaster)
+  tkPerf: BK(9), tkPerfEnd: BK(11),                                 // Performance (Swordmaster)
+  tkSwitch: BK(13),                                                 // Switch_Kick: played on arriving in Kick mode
+  tkSwitchAir: BK(14),                                              // Switch_Kick_Fly: the same, in the air
+  tkFlare: BC(0),                                                   // Flush_Vertical
+};
+const TK = { kind: 'melee', range: 2.5, arc: 0.1, magnet: 4, tk: true };
+const TK_SHARED = {
+  tkDuckL: { anim: 'tkDuckL', kind: 'evade', name: 'Ducking', iframes: 0.35, cancel: 0.4, end: 0.55 },
+  tkDuckR: { anim: 'tkDuckR', kind: 'evade', name: 'Ducking', iframes: 0.35, cancel: 0.4, end: 0.55 },
+};
+export const BALROG_ACTIONS = {
+  ...TK_SHARED,
+  combo1: { ...TK, anim: 'combo1', name: 'Teräs Käsi', dmg: 6, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo2', pauseNext: undefined },
+  combo2: { ...TK, anim: 'combo2', name: 'Teräs Käsi', dmg: 6, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, pauseAt: 0.3, end: 0.42, next: 'combo3', pauseNext: 'tkBody1' },
+  combo3: { ...TK, anim: 'combo3', name: 'Teräs Käsi', dmg: 7, push: 1.5, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo4', pauseNext: undefined },
+  combo4: { ...TK, anim: 'combo4', name: 'Teräs Käsi Finisher', dmg: 12, push: 7, hits: [[0.02, 0.12]], cancel: 0.3, end: 0.5, next: null, pauseNext: undefined },
+  tkBody1: { ...TK, anim: 'tkBody1', name: 'Body Blow', dmg: 8, push: 1, hits: [[0.01, 0.08], [0.28, 0.35]], cancel: 0.42, end: 0.52, next: 'tkBody2' },
+  tkBody2: { ...TK, anim: 'tkBody2', name: 'Body Blow', dmg: 9, push: 6, hits: [[0.1, 0.24], [0.27, 0.34]], cancel: 0.42, end: 0.55, next: null, heavyFx: true },
+  streak: { name: 'Lothian Hook', ex: undefined, rootScale: 0.6 },              // (user: too long) ~2.5 m with the hit (clips: 2.6 + 2.3 m)
+  // (user) the Lothian Hook strikes twice, DMC5 style: Y during the hook = the second strike
+  streakSlash: { name: 'Lothian Hook', dmg: 14, push: 4, hits: [[0.02, 0.16]], range: 3, cancel: 0.28, end: 0.42, next: 'tkHook2', nextAnyCmd: true, tk: true, rootScale: 0.5 },
+  tkHook2: { ...TK, anim: 'tkHook2', name: 'Lothian Hook', dmg: 16, push: 10, hits: [[0.1, 0.24]], range: 3, cancel: 0.42, end: 0.52, next: null, heavyFx: true },
+  // B: Middle Break (user: just one punch; the barrage persists while Dante keeps attacking; no
+  // whirlwind, the effect like Niman's Y): one straight punch, then unseen blows keep landing on the
+  // target (or the spot ahead) and whoever is next to it, each a flash of light like Niman's phantom
+  // cuts (barrage: player.js updateBarrages). The punch recovers fast, so Y and the rest follow
+  tkWeave: { ...TK, anim: 'tkWeave', name: 'Middle Break', dmg: 8, push: 2, hits: [[0.02, 0.12]], range: 3, noExceed: true, cancel: 0.2, end: 0.35, magnet: 5,
+    barrage: { dur: 1.25, every: 0.15, dmg: 3, r: 1.8, ahead: 2.4 } }, // (user: half as long)
+  highRoller: { name: 'Beast Uppercut', dmg: 12, hits: [[0.12, 0.26]], followAt: 0.26, cancel: 0.36, end: 0.5, ex: undefined },
+  // lock-on + forward + B: Minimum Dragon; B again (lock-on still held is fine) = Rising Dragon,
+  // up into the air with the enemy; B again = Divine Dragon (nextBAny: player.js cancel path)
+  tkMinDragon: { ...TK, anim: 'tkMinDragon', name: 'Minimum Dragon', dmg: 14, push: 2, hits: [[0.12, 0.26]], cancel: 0.3, end: 0.5, magnet: 5,
+    nextB: 'highRollerUp', nextBAny: true },
+  highRollerUp: { ...TK, anim: 'highRollerUp', name: 'Rising Dragon', dmg: 18, push: 1, launch: 9.5, launchSelf: 10, hits: [[0.08, 0.45]], cancel: 0.45, end: 1,
+    nextB: 'tkDDragon', nextBAny: true, heavyFx: true, whirl: true }, // whirl: the rising whirlwind (player.js startAction)
+  tkDDragon: { ...TK, anim: 'tkDDragon', air: true, name: 'Divine Dragon', dmg: 10, push: 0.5, hover: 3, hits: [[0.1, 0.9]], speed: 0.5, cancel: 1, end: 1, then: 'tkDDragonEnd' },
+  tkDDragonEnd: { ...TK, anim: 'tkDDragonEnd', air: true, name: 'Divine Dragon', dmg: 9, push: 1, hover: 2.5, juggle: -6, range: 3,
+    hits: [[0.04, 0.12], [0.18, 0.26], [0.32, 0.4], [0.46, 0.54], [0.62, 0.75]], lastMul: 3, cancel: 0.85, end: 0.9, grand: { stop: 0.2, last: true, scale: 0.7 } },
+  backFwd: { ...TK, anim: 'tkCork', name: 'Corkscrew Blow', skill: undefined, exByLv: undefined, ex: undefined, dmg: 26, push: 10,
+    hits: [[0.08, 0.18], [0.55, 0.62]], range: 3, cancel: 0.66, end: 0.7, next: null, magnet: 6, heavyFx: true },
+  air1: { name: 'Aerial Punch', dmg: 7, hits: [[0.15, 0.24], [0.27, 0.34]], range: 2.5, cancel: 0.42, end: 0.62, next: 'air2' },
+  air2: { pauseNext: undefined, name: 'Aerial Punch Finisher', dmg: 12, hits: [[0.3, 0.4]], range: 2.6, push: 6, juggle: -6, hover: 2, cancel: 0.5, end: 0.7, next: null },
+  split: { name: 'Shocking', ex: undefined }, splitLand: { name: 'Shocking' },
+  // air B: Cruiser Dive (user: it never hit an enemy in the air): homes in on the target and hits on
+  // the way down (Payline's homing and hit window), then the Shocking slam on landing
+  payline: { name: 'Cruiser Dive', land: 'splitLand', dmg: 16, range: 2.8, dive: true, diveVel: [12, -14] },
+  // lock-on + back + B: Real Impact (user: impact, pause freeze, impact, impact flying up). The
+  // punch lands = the world freezes on the blow while Dante holds the pose; the clip's second
+  // burst of motion = the second impact; then the flying uppercut (tkImpactUp): Dante rises with
+  // the enemy and the last blow lands in the air. A miss just ends (DMC5: the follow-ups need the
+  // first hit). endOnHit / thenOnHit: player.js update; grand.stop per hit window
+  // (user: too slow; the first effect fired before the fist landed) the hit opens as the punch
+  // reaches full extension (clip 0.465: its motion stops there), not while it is still travelling
+  tkImpact: { ...TK, anim: 'tkImpact', name: 'Real Impact', dmg: 10, push: 0.2, hits: [[0.465, 0.52], [0.79, 0.86]], range: 2.8, arc: 0, cancel: 1, end: 0.6,
+    endOnHit: 0.87, thenOnHit: 'tkImpactUp', speed: 1.9, magnet: 6, noExceed: true, grand: { stop: [0.4, 0.12], scale: [1, 0.8] } },
+  tkImpactUp: { ...TK, anim: 'tkImpactUp', air: true, name: 'Real Impact', dmg: 60, push: 1, launch: 11, launchSelf: 10, hits: [[0.3, 0.6]], range: 3.4, arc: -0.3,
+    speed: 0.9, cancel: 1, end: 1, magnet: 4, noExceed: true, grand: { stop: 0.25, scale: 1.6 }, whirl: true },
+  tkImpactAir: { ...TK, anim: 'tkImpactAir', air: true, name: 'Real Impact', dmg: 30, push: 10, juggle: -8, hits: [[0.4, 0.62]], range: 3, arc: 0,
+    cancel: 0.75, end: 0.9, magnet: 6, heavyFx: true, noExceed: true },
+  tkSwitch: { ...TK, anim: 'tkSwitch', name: 'Switch Punch', dmg: 7, push: 3, hits: [[0.04, 0.1], [0.17, 0.22]], cancel: 0.35, end: 0.45 },
+  tkSwitchAir: { ...TK, anim: 'tkSwitchAir', air: true, hover: 2, name: 'Switch Punch', dmg: 8, push: 3, hits: [[0.05, 0.13], [0.21, 0.29]], cancel: 0.4, end: 0.55 },
+  tkFlare: { ...TK, anim: 'tkFlare', name: 'Flare-Up', dmg: 16, push: 9, hits: [[0.12, 0.24], [0.33, 0.42]], range: 3.6, arc: -1, cancel: 0.5, end: 0.62,
+    noExceed: true, heavyFx: true },
+};
+export const BALROG_KICK_ACTIONS = {
+  ...TK_SHARED,
+  // (user) kicks hit harder than the punch jabs: slower, so each lands heavier
+  // Combo A: Y Y Y = CapoeiraComboK_1-3 (the third the finisher). Combo B: Y Y, pause, Y Y Y Y Y =
+  // the two capoeira kicks, then ComboK_1-5 (DMC5: the same first two hits, then five more).
+  // One hit per kick (DMC5's counts; user: one sound per press), at each clip's strongest motion peak
+  // pauseAfter: the pause may run past the clip's end (player.js)
+  combo1: { ...TK, anim: 'combo1', name: 'Combo A', dmg: 16, push: 1, hits: [[0.22, 0.32]], arc: -0.5, cancel: 0.45, end: 0.55, next: 'combo2', pauseNext: undefined },
+  // pause: Y pressed (not buffered) once the kick has recovered, from 0.48 of this long clip
+  // (~0.15 s after the cancel point). Mashed / buffered presses carry on into Combo A
+  combo2: { ...TK, anim: 'combo2', name: 'Combo A', dmg: 16, push: 1, hits: [[0.31, 0.4]], arc: -0.5, cancel: 0.42, pauseAt: 0.48, end: 0.7,
+    next: 'combo3', pauseNext: 'tkK1', pauseAfter: true },
+  combo3: { ...TK, anim: 'combo3', name: 'Combo A Finisher', dmg: 30, push: 8, hits: [[0.31, 0.4]], arc: -0.5, range: 2.8,
+    cancel: 0.5, end: 0.6, next: null, pauseNext: undefined, heavyFx: true },
+  tkK1: { ...TK, anim: 'tkK1', name: 'Combo B', dmg: 16, push: 1, hits: [[0.08, 0.17]], cancel: 0.52, end: 0.62, next: 'tkK2' },
+  tkK2: { ...TK, anim: 'tkK2', name: 'Combo B', dmg: 12, push: 1, hits: [[0.32, 0.4]], cancel: 0.42, end: 0.6, next: 'tkK3' },
+  tkK3: { ...TK, anim: 'tkK3', name: 'Combo B', dmg: 12, push: 1, hits: [[0.2, 0.28]], cancel: 0.55, end: 0.65, next: 'tkK4' },
+  tkK4: { ...TK, anim: 'tkK4', name: 'Combo B', dmg: 12, push: 2, hits: [[0.26, 0.35]], cancel: 0.45, end: 0.6, next: 'tkK5' },
+  tkK5: { ...TK, anim: 'tkK5', name: 'Combo B Finisher', dmg: 28, push: 9, hits: [[0.17, 0.27]], range: 2.8, cancel: 0.4, end: 0.55, next: null, heavyFx: true },
+  // lock-on + back + B: Flint Wheel, the backflip kick
+  tkBackflip: { ...TK, anim: 'tkBackflip', name: 'Flint Wheel', dmg: 24, push: 5, launch: 6, hits: [[0.12, 0.26]], range: 2.6, arc: -0.3, iframes: 0.3,
+    cancel: 0.45, end: 0.55, heavyFx: true },
+  // B: Break Spiral, the capoeira spin; B again = more spins, then the finishing kicks
+  tkSpiral: { ...TK, anim: 'tkCapB', name: 'Break Spiral', dmg: 8, push: 1, arc: -1, range: 2.8, hits: [[0.03, 0.08], [0.18, 0.23], [0.36, 0.41], [0.51, 0.56]],
+    cancel: 0.6, end: 0.9, nextB: 'tkSpiralLoop', magnet: 5 },
+  tkSpiralLoop: { ...TK, anim: 'tkCapBLoop', name: 'Break Spiral', dmg: 8, push: 1, arc: -1, range: 2.8, hits: [[0.08, 0.13], [0.23, 0.28], [0.31, 0.36], [0.41, 0.46]],
+    cancel: 0.5, end: 1, nextB: 'tkSpiralLoop', then: 'tkCapBEnd', maxLoops: 3 },
+  streak: { ...TK, anim: 'tkWhirl', name: 'Whirlwind Kick', dmg: 12, push: 3, hits: [[0.14, 0.22], [0.29, 0.35], [0.4, 0.46]], range: 2.8, arc: -1,
+    cancel: 0.5, end: 0.6, then: null, rootScale: undefined, trail: false, ex: undefined, magnet: 6 },
+  highRoller: { name: 'Updraft', dmg: 18, launch: 8, hits: [[0.27, 0.4]], followAt: 0.4, cancel: 0.45, end: 0.6, ex: undefined },
+  backFwd: { ...TK, anim: 'tkCapB', name: 'Capoeira Spin', skill: undefined, exByLv: undefined, ex: undefined, dmg: 8, push: 1, arc: -1, range: 2.8,
+    hits: [[0.03, 0.08], [0.18, 0.23], [0.36, 0.41], [0.51, 0.56]], cancel: 1, end: 0.9, then: 'tkCapBLoop', next: null, magnet: 5 },
+  tkCapBLoop: { ...TK, anim: 'tkCapBLoop', name: 'Capoeira Spin', dmg: 8, push: 1, arc: -1, range: 2.8, hits: [[0.08, 0.13], [0.23, 0.28], [0.31, 0.36], [0.41, 0.46]],
+    cancel: 1, end: 1, thenHeld: 'tkCapBLoop', then: 'tkCapBEnd', maxLoops: 3 },
+  tkCapBEnd: { ...TK, anim: 'tkCapBEnd', name: 'Capoeira Spin Finisher', dmg: 6, push: 2, arc: -1, range: 2.8,
+    hits: [[0, 0.04], [0.06, 0.09], [0.1, 0.13], [0.15, 0.18], [0.22, 0.25], [0.28, 0.31], [0.36, 0.39], [0.44, 0.47], [0.52, 0.55], [0.57, 0.6]],
+    cancel: 0.65, end: 0.7, next: null },
+  air1: { name: 'Firestorm', dmg: 12, hits: [[0.14, 0.2], [0.26, 0.31]], range: 2.6, cancel: 0.4, end: 0.6, next: null },
+  split: { name: 'Full House', ex: undefined }, splitLand: { name: 'Full House' },
+  // air Y: Friction, the homing dive kick (Payline's homing onto the lock-on / the enemy ahead)
+  payline: { name: 'Friction', land: 'splitLand', dive: true, diveVel: [14, 3] }, // Payline's own arc: out at the target, not straight down (user)
+  // Kick 13: thirteen kicks (the clip's 13 strongest motion peaks), the last one the finisher
+  tk13: { ...TK, anim: 'tk13', name: 'Pyromania', dmg: 8, push: 0.6, arc: -0.3, range: 2.8, noExceed: true, cancel: 1, end: 0.7, magnet: 6, // native speed (user: 1.6x was too fast)
+    hits: [[0.05, 0.07], [0.12, 0.14], [0.145, 0.16], [0.165, 0.18], [0.2, 0.22], [0.225, 0.24], [0.29, 0.31], [0.315, 0.33], [0.34, 0.36],
+      [0.38, 0.4], [0.405, 0.42], [0.47, 0.49], [0.62, 0.66]] },
+  // (user) flared by 80% of the dance and cancellable from there; left alone it plays on into the finish
+  tkPerf: { ...TK, anim: 'tkPerf', name: 'Heat Up', dmg: 7, push: 0.8, arc: -1, range: 2.8, noExceed: true, cancel: 0.8, flareAt: 0.8, end: 1, then: 'tkPerfEnd', magnet: 6,
+    hits: [[0.1, 0.14], [0.35, 0.39], [0.41, 0.45], [0.49, 0.53], [0.57, 0.61], [0.68, 0.72], [0.89, 0.93]] },
+  tkPerfEnd: { ...TK, anim: 'tkPerfEnd', name: 'Heat Up', dmg: 13, push: 8, arc: -1, range: 3, noExceed: true, cancel: 0, end: 0.85,
+    hits: [[0.09, 0.13], [0.18, 0.22], [0.43, 0.47], [0.56, 0.6]], heavyFx: true },
+  tkSwitch: { ...TK, anim: 'tkSwitch', name: 'Switch Kick', dmg: 12, push: 4, hits: [[0.02, 0.1]], cancel: 0.4, end: 0.6 },
+  tkSwitchAir: { ...TK, anim: 'tkSwitchAir', air: true, hover: 2, name: 'Switch Kick', dmg: 12, push: 4, hits: [[0.13, 0.22], [0.24, 0.32]], cancel: 0.4, end: 0.55 },
+  tkFlare: { ...TK, anim: 'tkFlare', name: 'Flare-Up', dmg: 20, push: 9, hits: [[0.12, 0.2], [0.3, 0.36]], range: 3.6, arc: -1, cancel: 0.45, end: 0.6,
+    noExceed: true, heavyFx: true },
 };
 
 // ---------- Vergil (DMC5 pl0800): two styles, Yamato and Force Edge (no Beowulf) ----------
@@ -378,9 +626,12 @@ export const VERGIL_BINDINGS = {
   // Trick: one forward dash clip (Trick_Start); actions turn its root motion (rootYaw)
   trickF: VB('basic', 46), trickB: VB('basic', 46), trickL: VB('basic', 46), trickR: VB('basic', 46),
   airTrick: VB('basic', 42),                                           // Trick_Up
+  groundTrick: VB('basic', 45),                                        // Trick_Down_Landing: appears on the ground
+  trickUp: VB('basic', 42), trickDown: VB('basic', 44), trickDownLand: VB('basic', 45), // Trick_Up / Trick_Down_Air / _Landing
   hurt: VB('damage', 0),                                               // Damage_Common
   knockdown: VB('damage', 14),                                         // Damage_Away_Fly
   air1: VB('yamato', 18), air2: VB('yamato', 19), air3: VB('yamato', 20), // YMT_Aerialrave_A_1..3
+  vAirB1: VB('yamato', 21), vAirB2: VB('yamato', 22),                 // YMT_Aerialrave_B_1, _2 (the delayed branch)
 };
 export const YAMATO_BINDINGS = {
   battleIdle: VB('yamato', 0),                                         // YMT_Idle_Battle
@@ -391,9 +642,11 @@ export const YAMATO_BINDINGS = {
   combo1: VB('yamato', 7), combo2: VB('yamato', 8),                   // YMT_ComboA_1, _2 (iaido hilt)
   vComboB1: VB('yamato', 10), vComboB2: VB('yamato', 11),             // YMT_ComboB_1, _2
   vComboA3: VB('yamato', 9),                                           // YMT_ComboA_3
+  vComboC1: VB('yamato', 12), vComboCLoop: VB('yamato', 13), vComboCFin: VB('yamato', 14), // YMT_ComboC_Start / _Loop / _Finish
   voidSlash: VB('yamato', 42),                                         // YMT_Spaceslash (Void Slash)
   streakStart: VB('yamato', 38), streak: VB('yamato', 40),            // Rapidslash_Start / _Finish
   highRoller: VB('yamato', 36), highRollerUp: VB('yamato', 37),       // Upperslash / _Jump
+  risingStar: VB('yamato', 41),                                        // YMT_Risingstar (held Rapid Slash that connects)
   split: VB('yamato', 23), splitLand: VB('yamato', 25),               // Divingslash_Start / _Finish
   payline: VB('yamato', 23), paylineLand: VB('yamato', 25),
 };
@@ -403,6 +656,9 @@ export const FORCEEDGE_BINDINGS = {
   combo1: VB('forceedge', 3), combo2: VB('forceedge', 4), combo3: VB('forceedge', 5), // FE_ComboA_1..3
   vComboB1: VB('forceedge', 6),                                        // FE_ComboB_1
   feDrive: VB('forceedge', 32),                                        // FE_Drive (lock, back-forward Y)
+  feOD: VB('forceedge', 33), feODHold: { ...VB('forceedge', 34), loop: true }, feODFin: VB('forceedge', 35), // FE_OverDrive_Start / _Loop / _Finish
+  feB2: VB('forceedge', 7), feB2Loop: VB('forceedge', 8),            // FE_ComboB_2_Start / _Loop (the thrusts)
+  feB3: VB('forceedge', 10), feB3Loop: VB('forceedge', 11), feB3Fin: VB('forceedge', 12), // FE_ComboB_3_Start / _Loop / _Finish (the spin)
   streakStart: VB('forceedge', 23), streak: VB('forceedge', 25),      // FE_Stinger_Start / _Finish
   highRoller: VB('forceedge', 14), highRollerUp: VB('forceedge', 15), // FE_Hightime / _Jump
   split: VB('forceedge', 16), splitLand: VB('forceedge', 18),         // FE_Helmbreaker_Start / _Finish
@@ -415,8 +671,23 @@ export const VERGIL_ACTIONS = {
   trickL: { anim: 'trickL', kind: 'evade', name: 'Trick', iframes: 0.4, cancel: 0.5, end: 0.8, rootYaw: Math.PI / 2 },
   trickR: { anim: 'trickR', kind: 'evade', name: 'Trick', iframes: 0.4, cancel: 0.5, end: 0.8, rootYaw: -Math.PI / 2 },
   airTrick: { anim: 'airTrick', kind: 'evade', name: 'Air Trick', air: true, teleport: true, iframes: 0.3, cancel: 0.5, end: 1 },
-  air1: { name: 'Aerial Rave', hits: [[0.08, 0.2]], cancel: 0.35, end: 0.6 },   // 64 f, slash 0.12
-  air2: { name: 'Aerial Rave', hits: [[0.1, 0.2]], cancel: 0.35, end: 0.6 },    // 78 f, 0.13
+  // lock-on + B (user: not on top of the enemy): the Trick to the ground in front of the target
+  groundTrick: { anim: 'groundTrick', kind: 'evade', name: 'Trick', teleport: true, ground: true, iframes: 0.35, cancel: 0.3, end: 0.45 },
+  // DMC5's tricks: B (no stick) = Trick Up, straight up (in the air, once per jump); lock-on back,
+  // forward + B in the air = Trick Down, straight down to the floor (player.js startAction)
+  trickUp: { anim: 'trickUp', kind: 'evade', name: 'Trick Up', trickUp: true, iframes: 0.3, cancel: 0.3, end: 0.5 },
+  trickDown: { anim: 'trickDown', kind: 'evade', name: 'Trick Down', air: true, trickDown: true, iframes: 0.4, cancel: 1, end: 1, landTo: 'trickDownLand' },
+  trickDownLand: { anim: 'trickDownLand', kind: 'evade', name: 'Trick Down', cancel: 0.3, end: 0.45 },
+  // juggle 5.5 (base 3.5): the enemy stays up through the pause before Aerial Rave B (as Nero's)
+  air1: { name: 'Aerial Rave', hits: [[0.08, 0.2]], cancel: 0.35, end: 0.6, juggle: 5.5 },   // 64 f, slash 0.12
+  // (user: Vergil gets Nero's Roulette Spin too) in the air Y, Y, pause, Y = DMC5's Aerial Rave B:
+  // B_1 a spin of three cuts rising with the enemy (syncLaunch), Y again = B_2
+  air2: { name: 'Aerial Rave', hits: [[0.1, 0.2]], cancel: 0.35, end: 0.6, juggle: 5.5,
+    pauseAt: 0.34, pauseNext: 'vAirB1', pauseAfter: true, pauseWin: 1.2 },    // 78 f, 0.13
+  vAirB1: { anim: 'vAirB1', kind: 'melee', air: true, name: 'Aerial Rave B', dmg: 7, hits: [[0.13, 0.19], [0.22, 0.28], [0.3, 0.37]], lastMul: 1.4,
+    range: 3.2, arc: -1, push: 0.3, launch: 6, syncLaunch: true, vReach: 3.5, hover: 2.5, cancel: 0.45, end: 0.65, next: 'vAirB2', magnet: 5 }, // 95 f, 0.16 / 0.25 / 0.33
+  vAirB2: { anim: 'vAirB2', kind: 'melee', air: true, name: 'Aerial Rave B', dmg: 9, hits: [[0.09, 0.15], [0.24, 0.3]], lastMul: 1.5,
+    range: 3, arc: 0, push: 4, juggle: 4, hover: 2.5, cancel: 0.45, end: 0.6, next: null, magnet: 5 },                                         // 78 f, 0.12 / 0.27
   air3: { name: 'Aerial Rave', hits: [[0.03, 0.24]], cancel: 0.45, end: 0.7 },  // 73 f, 0.05 / 0.19
 };
 // ---------- V (DMC5 pl0200): Vergil's Niman form, double-tap D-pad up ----------
@@ -450,8 +721,12 @@ export const NIMAN_ACTIONS = {
   backFwd: { anim: 'vFinal', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true,
     dmg: 10, hits: [[0.06, 0.14]], range: 2.6, arc: 0, push: 6, execute: 0.35, heavyFx: true, cancel: 0.3, end: 0.45, next: null, magnet: 0, noExceed: true },
 };
-// finishers end right after their last hit: the clips' remaining frames are Vergil sheathing,
-// which a lightsaber doesn't do (its blade retracts instead, stick.js)
+// finishers end right after their last hit; their sheathing tails (sheath: [from, at], clip
+// progress) play on after `end`, cancellable by the stick or any press (player.js), and the blade
+// retracts into the scabbard in step (stick.js), user: the retract IS Yamato's sheathing. `at` is
+// where each clip's arms match YMT_Noutou_ArmOnly (vergil_yamato 45) at its click into the
+// scabbard (its frame ~21), not its relaxed last frame (that was too late: blade still out with the
+// hilt already at the hip)
 // three-round blaster rifle burst: Force Edge's gun, and Yamato's when Force powers are off
 const RIFLE = { shoot: { name: 'Blaster Rifle', shots: [0.05, 0.12, 0.19], dmg: 3.5, cooldown: 0.45, push: 0.4, juggle: 1.6, cancel: 0.4, end: 0.55 },
   shootAir: { name: 'Blaster Rifle', shots: [0.05, 0.12, 0.19], dmg: 3.5, cooldown: 0.45, push: 0.4, juggle: 1.6, cancel: 0.45, end: 0.7 } };
@@ -465,21 +740,43 @@ export const YAMATO_ACTIONS = {
   // heavyFx = KOTOR flare cut burst on each hit, main.js onHit); Y Y (pause) Y = A3 finisher
   combo1: { name: 'Yamato (hilt)', offhand: true, dmg: 4, push: 1, hits: [[0.1, 0.24]], cancel: 0.22, end: 0.5, next: 'combo2', pauseNext: undefined }, // 83 f, 0.14
   combo2: { name: 'Yamato (hilt)', offhand: true, dmg: 5, push: 1.2, hits: [[0.06, 0.17]], cancel: 0.18, pauseAt: 0.3, end: 0.42, next: 'vComboB1', pauseNext: 'vComboA3' }, // 106 f, 0.09
-  vComboB1: { anim: 'vComboB1', kind: 'melee', name: 'Combo B', dmg: 22, push: 2, hits: [[0.02, 0.07], [0.08, 0.14]], range: 3.0, arc: 0.1, cancel: 0.18, end: 0.3, next: 'vComboB2', magnet: 4, heavyFx: true },
-  vComboB2: { anim: 'vComboB2', kind: 'melee', name: 'Combo B Finisher', dmg: 30, push: 8, hits: [[0, 0.06], [0.12, 0.18], [0.42, 0.5]], range: 3.3, arc: 0.1, cancel: 0.5, end: 0.52, next: null, magnet: 4, heavyFx: true },
+  // (user) Y Y Y, pause, Y Y Y...: Combo C, the flurry (pauseAfter: the pause may run past the end)
+  // (user: the pause before Combo C waited too long) cancel as the hit ends, pause from ~0.15 s later
+  vComboB1: { anim: 'vComboB1', kind: 'melee', name: 'Combo B', dmg: 22, push: 2, hits: [[0.02, 0.07], [0.08, 0.14]], range: 3.0, arc: 0.1, cancel: 0.15, pauseAt: 0.19, end: 0.3,
+    next: 'vComboB2', pauseNext: 'vComboC1', pauseAfter: true, magnet: 4, heavyFx: true },
+  // Combo C: YMT_ComboC_Start, the Loop for as long as Y keeps coming (5 cuts a loop), the Finish
+  vComboC1: { anim: 'vComboC1', kind: 'melee', name: 'Combo C', dmg: 6, push: 0.5, hits: [[0.3, 0.5]], range: 3.0, arc: -0.3, cancel: 1, end: 1, then: 'vComboCLoop', magnet: 4 },
+  vComboCLoop: { anim: 'vComboCLoop', kind: 'melee', name: 'Combo C', dmg: 4, push: 0.3, range: 3.0, arc: -0.3, cancel: 0.8, end: 1, next: 'vComboCLoop', then: 'vComboCFin', maxLoops: 3, magnet: 4,
+    hits: [[0.01, 0.09], [0.22, 0.3], [0.43, 0.51], [0.64, 0.72], [0.85, 0.93]] },
+  vComboCFin: { anim: 'vComboCFin', kind: 'melee', name: 'Combo C Finisher', dmg: 9, push: 9, range: 3.2, arc: -0.3, hits: [[0.07, 0.13], [0.17, 0.23], [0.49, 0.56]], lastMul: 3,
+    cancel: 0.62, end: 0.7, sheath: [0.6, 0.7], next: null, magnet: 4, heavyFx: true },
+  // (user) no extra slash after the finisher: the clip's later swing (0.45) is cut, the move ends after the first two
+  vComboB2: { anim: 'vComboB2', kind: 'melee', name: 'Combo B Finisher', dmg: 30, push: 8, hits: [[0, 0.06], [0.12, 0.18]], lastMul: 1.5, range: 3.3, arc: 0.1, cancel: 0.24, end: 0.28, next: null, magnet: 4, heavyFx: true },
   // Void Slash (lock, back-forward Y): one huge cut (blade-tip peak 0.21 of 210 f; after 0.5 he
   // only sheathes) that splits the space in front: wide reach, voidSlashFx at the cut
   backFwd: { anim: 'voidSlash', kind: 'melee', name: 'Void Slash', skill: undefined, exByLv: undefined, dmg: 34, hits: [[0.19, 0.27]], range: 5.5, arc: -0.2, push: 5,
-    cancel: 0.5, end: 0.55, next: null, magnet: 6, heavyFx: true, fxAt: 0.2, fx: 'voidSlash' },
-  // (user: a little extra effect) heavy hit flare + a small crescent of cuts on the last slash
-  vComboA3: { anim: 'vComboA3', kind: 'melee', name: 'Yamato Finisher', dmg: 24, push: 9, hits: [[0.11, 0.19], [0.31, 0.4]], range: 3.0, arc: 0.1, cancel: 0.4, end: 0.42, next: null, magnet: 4,
-    heavyFx: true, fxAt: 0.33, fx: 'yamatoFinish' }, // 180 f
+    cancel: 0.5, end: 0.55, sheath: [0.42, 0.53], next: null, magnet: 6, heavyFx: true, fxAt: 0.2, fx: 'voidSlash' },
+  // Y Y (pause) Y (user): the last Y is ONE big slash with the flare (yamatoFinishFx). Motion
+  // profile of YMT_ComboA_3: the big swing peaks at 0.125-0.15, a second smaller one at 0.3-0.35;
+  // the action ends before that second one, so only the big cut shows
+  vComboA3: { anim: 'vComboA3', kind: 'melee', name: 'Yamato Finisher', dmg: 40, push: 9, hits: [[0.11, 0.19]], range: 3.0, arc: 0.1, cancel: 0.24, end: 0.28, sheath: [0.29, 0.37], next: null, magnet: 4,
+    fxAt: 0.13, fx: 'yamatoFinish' }, // 180 f
   // Rapid Slash dashes THROUGH the target (through: no body blocking, a fixed dash past it, hits
   // all around along the way) and leaves a spectral streak
   // (trail: false: Rapid Slash draws its own dash trail in updateDash)
-  streak: { name: 'Rapid Slash', through: true, zigzag: true, rootScale: 0, trail: false, dmg: 7, hits: [[0, 1]], range: 2.4, arc: -1, push: 0.3 },
-  streakSlash: { name: 'Rapid Slash', through: true, zigzag: true, rootScale: 0, hits: [[0, 0.2], [0.48, 0.56]], range: 2.6, arc: -1, push: 0.5, cancel: 1, end: 0.57 }, // 143 f
-  highRoller: { name: 'Upper Slash', hits: [[0.08, 0.16]], followAt: 0.2, cancel: 0.35, end: 0.5 }, // 179 f, 0.11
+  // heldLaunch (user, as in DMC5): Y still held on reaching the target = no pass-through, it becomes
+  // Rising Star, DMC5's own follow-up (only when the dash connects): the enemy goes up and Vergil
+  // with it (player.js updateDash)
+  streak: { name: 'Rapid Slash', through: true, zigzag: true, rootScale: 0, trail: false, dmg: 7, hits: [[0, 1]], range: 2.4, arc: -1, push: 0.3, heldLaunch: true },
+  streakSlash: { name: 'Rapid Slash', through: true, zigzag: true, rootScale: 0, hits: [[0, 0.2], [0.48, 0.56]], range: 2.6, arc: -1, push: 0.5, cancel: 1, end: 0.57, sheath: [0.58, 0.68], heldLaunch: true }, // 143 f
+  // Rising Star (YMT_Risingstar, 106 f: slash peaks 0.12, 0.25-0.34; its root rises ~1 m and ends in
+  // the air): the rising cuts launch, launchSelf carries Vergil up after the enemy; the aerial rave
+  // can follow from the cancel point
+  // syncLaunch (user: Vergil ended below the enemy, no follow-up): he rises with each launching cut
+  // to the same height as the enemy (player.js meleeHits), instead of jumping as the move starts
+  risingStar: { anim: 'risingStar', kind: 'melee', name: 'Rising Star', dmg: 12, push: 0.5, launch: 10.5, lastLaunch: 11, syncLaunch: true, hits: [[0.08, 0.16], [0.22, 0.36]],
+    lastMul: 1.5, range: 3, arc: 0, cancel: 0.42, end: 0.55, magnet: 4, heavyFx: true },
+  highRoller: { name: 'Upper Slash', hits: [[0.08, 0.16]], followAt: 0.2, cancel: 0.35, end: 0.5, sheath: [0.5, 0.62] }, // 179 f, 0.11
   highRollerUp: { name: 'Upper Slash' },
   split: { name: 'Helm Splitter' }, splitLand: { name: 'Helm Splitter' },
   payline: { name: 'Helm Splitter', land: 'splitLand' },
@@ -488,16 +785,42 @@ export const FORCEEDGE_ACTIONS = {
   // blaster rifle: a three-round burst per press (replaces the repeating blaster)
   ...RIFLE,
   // two blades: A1 and A2 each land two hits (slash peaks 0.12 / 0.25 and 0.03 / 0.14)
-  combo1: { name: 'Force Edge', dmg: 6, hits: [[0.08, 0.17], [0.21, 0.3]], cancel: 0.32, pauseAt: 0.42, end: 0.5, next: 'combo2', pauseNext: 'vComboB1' }, // 136 f
-  combo2: { name: 'Force Edge', dmg: 6, hits: [[0.01, 0.08], [0.11, 0.2]], cancel: 0.24, pauseAt: 0.36, end: 0.48, next: 'combo3', pauseNext: 'vComboB1' }, // 133 f
-  combo3: { name: 'Force Edge Finisher', dmg: 18, push: 9, hits: [[0.01, 0.06], [0.2, 0.28]], cancel: 0.3, end: 0.34, next: null, pauseNext: undefined }, // 108 f
-  // Drive (lock, back-forward Y): FE_Drive swings three times (blade-tip peaks 0.17 / 0.30 / 0.69),
-  // each sends a wave, the last the biggest
-  backFwd: { anim: 'feDrive', kind: 'melee', name: 'Drive', skill: undefined, exByLv: undefined, dmg: 7, hits: [[0.15, 0.2], [0.28, 0.33], [0.67, 0.72]], range: 2.8, arc: 0.1, push: 3,
-    waves: [[0.17, 1], [0.3, 1.1], [0.69, 1.5]], waveDmg: 12, cancel: 0.78, end: 0.8, next: null, magnet: 6 },
-  vComboB1: { anim: 'vComboB1', kind: 'melee', name: 'Combo B', dmg: 10, hits: [[0.1, 0.16], [0.5, 0.56]], range: 3.0, arc: 0.1, push: 6, cancel: 0.57, end: 0.58, next: null, magnet: 4 }, // 204 f
-  streak: { name: 'Stinger' },
-  streakSlash: { name: 'Stinger', hits: [[0.02, 0.12]], cancel: 1, end: 0.45 },                   // 79 f
+  // noOffTrail (user): Combo A swings Force Edge alone, no trail off the Yamato hand
+  combo1: { name: 'Force Edge', noOffTrail: true, dmg: 6, hits: [[0.08, 0.17], [0.21, 0.3]], cancel: 0.32, pauseAt: 0.42, end: 0.5, next: 'combo2', pauseNext: 'vComboB1' }, // 136 f
+  combo2: { name: 'Force Edge', noOffTrail: true, dmg: 6, hits: [[0.01, 0.08], [0.11, 0.2]], cancel: 0.24, pauseAt: 0.36, end: 0.48, next: 'combo3', pauseNext: 'vComboB1' }, // 133 f
+  combo3: { name: 'Force Edge Finisher', noOffTrail: true, dmg: 18, push: 9, hits: [[0.01, 0.06], [0.2, 0.28]], cancel: 0.3, end: 0.34, next: null, pauseNext: undefined }, // 108 f
+  // Drive (lock, back-forward Y): FE_Drive's swings all land by 0.32 (motion profile: peaks 0.17 and
+  // 0.28-0.32, then only the recovery); the old third wave at 0.69 fired after the swing was over
+  // (user: a stray drive at the end). Two waves, the last the biggest
+  backFwd: { anim: 'feDrive', kind: 'melee', name: 'Drive', skill: undefined, exByLv: undefined, dmg: 7, hits: [[0.15, 0.2], [0.28, 0.33]], range: 2.8, arc: 0.1, push: 3,
+    waves: [[0.17, 1], [0.3, 1.5]], waveDmg: 12, cancel: 0.6, end: 0.8, next: null, magnet: 6, follow: 'feOD', followAt: 0.36 },
+  // (user) Y still held after the two waves = Over Drive: the wind-up (played fast), the held pose
+  // charging up to 2 levels (chargeHold, as Dante's readied Drive), and on letting go the vertical
+  // cut: one tall wave, bigger per charge level (chargeWave: player.js fireWave)
+  feOD: { anim: 'feOD', kind: 'melee', name: 'Over Drive', hits: [], range: 3, speed: 1.6, cancel: 1, end: 1, then: 'feODHold', driveStart: true, noExceed: true, magnet: 6 },
+  feODHold: { anim: 'feODHold', kind: 'melee', name: 'Over Drive', hits: [], range: 3, cancel: 1, end: 1, chargeHold: true, then: 'feODFin', noExceed: true, magnet: 6 },
+  feODFin: { anim: 'feODFin', kind: 'melee', name: 'Over Drive', dmg: 14, hits: [[0.12, 0.2]], range: 3.2, arc: 0.1, push: 6, waves: [[0.15, 2]], waveDmg: 14,
+    chargeWave: true, cancel: 0.4, end: 0.5, next: null, noExceed: true, magnet: 6, heavyFx: true },
+  // Y Y (pause) Y finisher (user: like Yamato's): ONE big slash with the flare. Motion profile of
+  // FE_ComboB_1: the big swing peaks at 0.1-0.125, a second smaller one at 0.45-0.55; the action
+  // ends before that second one
+  vComboB1: { anim: 'vComboB1', kind: 'melee', name: 'Combo B', dmg: 22, hits: [[0.09, 0.16]], range: 3.0, arc: 0.1, push: 6, cancel: 0.17, end: 0.3, next: 'feB2', magnet: 4,
+    fxAt: 0.11, fx: 'yamatoFinish' }, // 204 f
+  // (user) then Y Y Y Y Y: FE_ComboB_2, the rapid forward thrusts (the Loop for as long as Y keeps
+  // coming, at most maxLoops), then the spin (FE_ComboB_3: its root turns a full circle a loop) and
+  // its finish. (user: the gap after the dual-blade slash was too long: the slash cancels as its
+  // hit ends, the thrusts' wind-up plays fast)
+  feB2: { anim: 'feB2', kind: 'melee', name: 'Combo B', dmg: 6, push: 0.5, hits: [[0.75, 0.9]], range: 3.0, arc: 0.1, speed: 1.8, cancel: 1, end: 1, then: 'feB2Loop', magnet: 5 },
+  feB2Loop: { anim: 'feB2Loop', kind: 'melee', name: 'Combo B', dmg: 5, push: 0.4, hits: [[0.12, 0.22], [0.56, 0.66]], range: 3.0, arc: 0.1, cancel: 0.75, end: 1,
+    next: 'feB2Loop', then: 'feB3', maxLoops: 3, loopEnd: 'feB3', magnet: 5 },
+  // (user) the spin rises a little off the floor (launchSelf), and its cuts lift enemies with it
+  feB3: { anim: 'feB3', kind: 'melee', name: 'Combo B Spin', dmg: 6, push: 1, launch: 3, launchSelf: 6, hits: [[0.1, 0.9]], range: 3.2, arc: -1, cancel: 1, end: 1, then: 'feB3Loop' },
+  feB3Loop: { anim: 'feB3Loop', kind: 'melee', name: 'Combo B Spin', dmg: 6, push: 1, launch: 3, hits: [[0.1, 0.9]], range: 3.2, arc: -1, cancel: 1, end: 1,
+    then: 'feB3Loop', maxLoops: 2, loopEnd: 'feB3Fin' },
+  feB3Fin: { anim: 'feB3Fin', kind: 'melee', name: 'Combo B Finisher', dmg: 22, push: 10, launch: 6, hits: [[0.02, 0.12]], range: 3.4, arc: -1, cancel: 0.18, end: 0.25,
+    next: null, heavyFx: true },
+  streak: { name: 'Stinger', rootScale: 5 },                                     // ~7 m with the slash (clips: 1.29 + 0.79 m)
+  streakSlash: { name: 'Stinger', hits: [[0.02, 0.12]], cancel: 1, end: 0.45, rootScale: 2.5 },                   // 79 f
   highRoller: { name: 'High Time', hits: [[0.36, 0.48]], followAt: 0.48, cancel: 0.55, end: 0.7 }, // 64 f, 0.41
   highRollerUp: { name: 'High Time' },
   split: { name: 'Helm Breaker' }, splitLand: { name: 'Helm Breaker' },
@@ -537,16 +860,20 @@ export const ACTIONS = {
   comboB: { anim: 'comboB', kind: 'melee', name: 'Combo B', dmg: 24, hits: [[0.13, 0.22]], range: 3.2, arc: 0.0, push: 10, cancel: 0.4, end: 0.55, next: null, magnet: 4 },
   // Overture (Devil Breaker) as Force Lightning: punch, then lightning arcs to up to 3 enemies
   // in front (first jolt + 2 crackles); replaces Buster. DMC5 clips only (DMC4 falls back to Buster)
-  overture: { anim: 'overture', kind: 'devil', name: 'Overture', fireAt: 0.08, dmg: 20, tick: 5, range: 10, push: 4, cancel: 0.3, end: 0.4 },
-  overtureAir: { anim: 'overtureAir', kind: 'devil', name: 'Overture', air: true, fireAt: 0.09, dmg: 20, tick: 5, range: 10, push: 4, cancel: 0.3, end: 0.45 },
+  // (user) hits harder (dmg 20 -> 34, jolts 5 -> 9), but in turn a longer recovery (cancel / end), and
+  // twice the lightning (player.js devilUpdate: bolts: 2)
+  overture: { anim: 'overture', kind: 'devil', name: 'Overture', fireAt: 0.08, dmg: 34, tick: 9, range: 10, push: 5, cancel: 0.55, end: 0.7, bolts: 2 },
+  overtureAir: { anim: 'overtureAir', kind: 'devil', name: 'Overture', air: true, fireAt: 0.09, dmg: 34, tick: 9, range: 10, push: 5, cancel: 0.55, end: 0.75, bolts: 2 },
   // Force Push (B for every style but Nero): same thrust clip, a cone that blasts enemies away
   forcePush: { anim: 'overture', kind: 'devil', name: 'Force Push', fireAt: 0.08, dmg: 8, range: 8, push: 16, launch: 5, cancel: 0.3, end: 0.4 },
   forcePushAir: { anim: 'overtureAir', kind: 'devil', name: 'Force Push', air: true, fireAt: 0.09, dmg: 8, range: 8, push: 16, launch: 5, cancel: 0.3, end: 0.45 },
   combo4: { anim: 'combo4', kind: 'melee', name: 'Red Queen Finisher', dmg: 18, hits: [[0.12, 0.25]], range: 3.2, arc: 0.0, push: 9, cancel: 0.42, end: 0.6, next: null, magnet: 4 },
   // Streak = dash-start clip (#21) then the lunge slash (#23, slash at frame 9)
-  // rootScale: the charge covers more ground (user: longer); trail: streak drawn along the dash
+  // rootScale: the charge covers more ground (user: longer; then: the Lothian Hook's old ~8 m reach
+  // for Streak and Stinger, the hook gets their old short one); trail: streak drawn along the dash.
+  // stopAt: the root motion stops this far from the target instead of carrying past it (player.js)
   streak: { anim: 'streakStart', kind: 'melee', name: 'Streak', hits: [], range: 3.4, push: 10, cancel: 1, end: 1, then: 'streakSlash', magnet: 12,
-    rootScale: 1.8, trail: true,
+    rootScale: 4, stopAt: 1.6, trail: true,
     ex: { anim: 'exStreak', name: 'EX Streak', dmg: 14, hits: [[0.08, 0.2], [0.86, 0.97]], cancel: 0.97, end: 1, then: null } },
   // lock-on, back then forward + Y (player.js 'backFwd'): Shuffle, a step back then a lunging slash
   // (slash peaks: frame 35 of 129). Charged: DMC5's EX Shuffle for that level (exByLv: L1 / L2 / L3
@@ -558,7 +885,7 @@ export const ACTIONS = {
       3: { anim: 'exShuffle3', name: 'EX Shuffle', hits: [[0.19, 0.25], [0.32, 0.37], [0.39, 0.45]], cancel: 0.6, end: 0.64 },
     } },
   // Streak can't be cancelled (cancel 1 = never): it runs to its recovery point (end)
-  streakSlash: { anim: 'streak', kind: 'melee', name: 'Streak', dmg: 16, hits: [[0.02, 0.2]], range: 3.4, arc: 0.0, push: 10, cancel: 1, end: 0.5, next: null, noExceed: true },
+  streakSlash: { anim: 'streak', kind: 'melee', name: 'Streak', dmg: 16, hits: [[0.02, 0.2]], range: 3.4, arc: 0.0, push: 10, cancel: 1, end: 0.5, next: null, noExceed: true, rootScale: 3, stopAt: 1.6 },
   // High Roller: hold melee through the swing to jump after the launched enemy (#47)
   // plain (#26): upswing at frames 17-23 of 87; hold melee to jump after the enemy
   highRoller: { anim: 'highRoller', kind: 'melee', name: 'High Roller', dmg: 12, hits: [[0.15, 0.3]], range: 3.0, arc: 0.2, push: 0.5, launch: 10.5, follow: 'highRollerUp', followAt: 0.3, cancel: 0.4, end: 0.7, next: null, magnet: 4,
@@ -567,7 +894,9 @@ export const ACTIONS = {
   air1: { anim: 'air1', kind: 'melee', air: true, name: 'Aerial Rave', dmg: 8, hits: [[0.3, 0.52]], range: 2.8, arc: 0.0, push: 1, juggle: 3.5, hover: 3.2, cancel: 0.55, end: 0.8, next: 'air2', magnet: 5 },
   air2: { anim: 'air2', kind: 'melee', air: true, name: 'Aerial Rave', dmg: 8, hits: [[0.26, 0.48]], range: 2.8, arc: 0.0, push: 1, juggle: 3.5, hover: 3.2, cancel: 0.5, end: 0.8, next: 'air3', magnet: 5 },
   air3: { anim: 'air3', kind: 'melee', air: true, name: 'Aerial Rave', dmg: 12, hits: [[0.2, 0.4]], range: 3.0, arc: 0.0, push: 6, juggle: -6, hover: 2, cancel: 0.5, end: 0.8, next: null, magnet: 5 },
-  split: { anim: 'split', kind: 'melee', air: true, name: 'Split', dmg: 20, dive: true, range: 5.5, push: 4, launch: 6, cancel: 1, end: 1, next: null,
+  // landVReach (user: after a juggle, e.g. Roulette Spin, the enemy was still high up and the landing
+  // missed it): the blast reaches 8 m up and slams anyone still airborne down to the floor
+  split: { anim: 'split', kind: 'melee', air: true, name: 'Split', dmg: 20, dive: true, range: 7, landVReach: 8, push: 4, launch: 6, cancel: 1, end: 1, next: null,
     ex: { anim: 'exSplit', name: 'EX Split', dmg: 30, dive: false, hits: [[0.25, 0.45]], cancel: 0.8, end: 1 } },
   // Payline (air, lock-on + forward + melee): a long diagonal dive that slashes through enemies on
   // the way down (no landing shockwave); DMC5 clips only
@@ -581,7 +910,10 @@ export const ACTIONS = {
   chargeShot: { anim: 'chargeShot', kind: 'gun', name: 'Charge Shot', shots: [0.1], dmg: 18, push: 6, juggle: 4, cancel: 0.3, end: 0.45 },
   chargeShotAir: { anim: 'chargeShotAir', kind: 'gun', name: 'Charge Shot', shots: [0.1], dmg: 18, push: 6, juggle: 4, cancel: 0.3, end: 0.45 },
   snatch: { anim: 'snatch', kind: 'devil', name: 'Snatch', fireAt: 0.15, cancel: 0.4, end: 0.75 },
-  buster: { anim: 'buster', kind: 'devil', name: 'Buster', grabAt: 0.05, slamAt: 0.5, dmg: 38, push: 9, launch: 7, cancel: 0.7, end: 0.8 },
+  // Buster (RT, Nero): one slam on the ground, one in the air (user), any enemy
+  // ground: slammed straight down, not thrown (user)
+  buster: { anim: 'buster', kind: 'devil', name: 'Buster', grabAt: 0.05, slamAt: 0.5, dmg: 38, push: 0, slamDown: true, cancel: 0.7, end: 0.8 },
+  busterAir: { anim: 'busterAir', kind: 'devil', name: 'Air Buster', air: true, hover: 2, grabAt: 0.05, slamAt: 0.45, dmg: 38, push: 0, slamDown: true, cancel: 0.7, end: 0.8 },
   rollL: { anim: 'rollL', kind: 'evade', name: 'Side Roll', iframes: 0.35, cancel: 0.55, end: 0.7 },
   rollR: { anim: 'rollR', kind: 'evade', name: 'Side Roll', iframes: 0.35, cancel: 0.55, end: 0.7 },
   backHop: { anim: 'backHop', kind: 'evade', name: 'Back Hop', iframes: 0.3, cancel: 0.6, end: 0.7 },
@@ -598,6 +930,8 @@ export const TUNING = {
   turnRate: 14,         // rad/s facing turn speed
   lockRange: 25,
   snatchRange: 16,
+  // air ceiling (user: launchers stacked up too high): no one rises past this many metres above the floor
+  airCap: 7,
   busterRange: 2.6,
   bufferTime: 0.5,      // input buffer window (s); DMC5 clips are long, 0.35 dropped early presses
   exceedMaxWindow: 0.12,// rev within this time after a hit = MAX-Act (full gauge)

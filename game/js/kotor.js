@@ -109,6 +109,7 @@ export class KModel {
     this.materials = [];
     this.skinned = [];
     this._add(body, this.root, -1);
+    this.bodyMatCount = this.materials.length;
     if (head) {
       const hook = this.byName.get('headhook');
       this._add(head, hook ? this.nodes[hook].obj : this.root, hook ?? -1);
@@ -157,6 +158,20 @@ export class KModel {
   }
 
   node(name) { const i = this.byName.get(name); return i === undefined ? null : this.nodes[i].obj; }
+
+  // another skin for the body (appearance.2da texture variants: the Sand People chieftain's
+  // N_Tusken05, Gamorrean / commoner variations): swaps the body's main texture once the new
+  // one has loaded (a missing PNG keeps the default)
+  retexture(name) {
+    if (!name) return;
+    const body = this.materials.slice(0, this.bodyMatCount).filter((m) => m.map);
+    const count = new Map();
+    for (const m of body) count.set(m.map.name, (count.get(m.map.name) || 0) + 1);
+    const main = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!main || main === name.toLowerCase()) return;
+    const t = texture(name.toLowerCase());
+    t.userData.ready.then((ok) => { if (ok) for (const m of body) if (m.map?.name === main) { m.map = t; m.needsUpdate = true; } });
+  }
 }
 
 // A static prop (weapon). Root converted to game axes; returns a Group.
@@ -346,7 +361,7 @@ export function addSaberBlade(prop, data, color = 'blue', length = 1.0) {
   return first;
 }
 
-function makeBlade(anchor, color, length) {
+export function makeBlade(anchor, color, length) {
   const c = new THREE.Color(SABER_COLORS[color] ?? color);
   const blade = new THREE.Group();
   const core = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, length, 10).rotateX(Math.PI / 2).translate(0, 0, length / 2),
