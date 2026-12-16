@@ -74,6 +74,9 @@ const CHAPTERS2 = [
   ['telosBase', { add: ['juyo'], ...NORRIS }],
   ['telosAcademy', GRAY], ['narRefugees', BARAN_DO], ['narSide', BARAN_DO], ['narJekk', BARAN_DO], ['narYacht', MATUKAI],
   ['dxunJungle', MATUKAI_ADEPT], ['dxunCamp', MATUKAI_ADEPT], ['ondIziz', OSSUS],
+  ['danKhoonda', KNIGHT2], ['danEnclave', KNIGHT2], ['danBattle', BARAN_DO_SAGE],
+  ['korValley', DARK2], ['korTomb', DARK2], ['dxunTomb', ARCA], ['ondSiege', ARCA],
+  ['danCouncil', GRAY], ['telSiege', PADAWAN], ['nihRavager', PADAWAN], ['malSurface', MASTER], ['malTrayus', MASTER],
 ];
 
 // { styles: Set | null (null = all), fresh: [ids new in this chapter], outfit, tex, bare, fists, gear }

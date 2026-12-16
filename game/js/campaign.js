@@ -41,6 +41,7 @@ import { Minimap } from './minimap.js';
 import { Life } from './life.js';
 import { K2_CAMPAIGNS, K2_SPEAKERS } from './campaign_k2.js';
 import { K2B_CAMPAIGNS, K2B_SPEAKERS } from './campaign_k2b.js';
+import { K2C_CAMPAIGNS, K2C_SPEAKERS } from './campaign_k2c.js';
 
 const FORCE_FIELDS = false; // red force fields on locked doors / gates (doors + opens data kept)
 
@@ -2486,9 +2487,9 @@ export const CAMPAIGNS = {
   },
 };
 
-// KOTOR 2: campaign_k2.js, campaign_k2b.js
-Object.assign(CAMPAIGNS, K2_CAMPAIGNS, K2B_CAMPAIGNS);
-Object.assign(SPEAKERS, K2_SPEAKERS, K2B_SPEAKERS);
+// KOTOR 2: campaign_k2.js, campaign_k2b.js, campaign_k2c.js
+Object.assign(CAMPAIGNS, K2_CAMPAIGNS, K2B_CAMPAIGNS, K2C_CAMPAIGNS);
+Object.assign(SPEAKERS, K2_SPEAKERS, K2B_SPEAKERS, K2C_SPEAKERS);
 
 // KOTOR 1 and KOTOR 2 are separate stories with a save each
 export const gameOf = (id) => CAMPAIGNS[id]?.game || 'k1';

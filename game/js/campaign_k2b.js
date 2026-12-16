@@ -124,10 +124,10 @@ export const K2B_SPEAKERS = {
 const MIRA = (pos, face) => person('mira', 'p_mirabb', pos, face, { head: 'k2/p_mirah', female: true });
 const K2J = { ...K2, outfit: ROBE };
 // from here on she has the lightsaber Bao-Dur helped her build (user: after the first look at Nar Shaddaa)
-const K2S = { ...K2J, weapon: 'saber' };
+export const K2S = { ...K2J, weapon: 'saber' };
 // parts played as a teammate (user), with a few styles that fit them and no Force
-const PLAY_MIRA = { hero: MI, tag: 'mira', outfit: 'k2/p_mirabb', head: 'k2/p_mirah', weapon: 'vibro', powers: false, styles: ['ataru', 'juyo'] };
-const PLAY_ATTON = { hero: AT, tag: 'atton', outfit: 'k2/p_attonbb', head: 'k2/p_attonh', weapon: 'vibro', powers: false, styles: ['ataru', 'teraskasi'] };
+export const PLAY_MIRA = { hero: MI, tag: 'mira', outfit: 'k2/p_mirabb', head: 'k2/p_mirah', weapon: 'vibro', powers: false, styles: ['ataru', 'juyo'] };
+export const PLAY_ATTON = { hero: AT, tag: 'atton', outfit: 'k2/p_attonbb', head: 'k2/p_attonh', weapon: 'vibro', powers: false, styles: ['ataru', 'teraskasi'] };
 
 export const K2B_CAMPAIGNS = {
   // Nar Shaddaa: the landing pad (301) and the Refugee Quad (302), squeezed between the Serroco and the Exchange

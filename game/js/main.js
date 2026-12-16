@@ -18,6 +18,7 @@ import { Fighter, FIGHTERS } from './boss.js';
 import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, gameOf } from './campaign.js';
 import { K2_KINDS, K2_MAPS } from './campaign_k2.js';
 import { K2B_KINDS, K2B_MAPS } from './campaign_k2b.js';
+import { K2C_KINDS, K2C_MAPS } from './campaign_k2c.js';
 import { STYLES, DpadView, StyleTutor, storyLoadout, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY } from './loadout.js';
 import { loadLife, lifeModels, fetchSome } from './life.js';
 
@@ -102,7 +103,7 @@ const MAPS = {
   m38ab: { name: 'Tomb of Marka Ragnos', bg: 0x080504, fog: [25, 110] },
   m39aa: { name: 'Tomb of Naga Sadow', bg: 0x080504, fog: [25, 110] },
   // KOTOR 2 (its files are built only with a KOTOR 2 install: setup.ps1, kotor2 step)
-  ...K2_MAPS, ...K2B_MAPS, // KOTOR 2 (campaign_k2.js)
+  ...K2_MAPS, ...K2B_MAPS, ...K2C_MAPS, // KOTOR 2 (campaign_k2.js)
 };
 
 // KOTOR-style stages (?stage=<id>): fixed map, loadout and waves, then an optional boss.
@@ -225,7 +226,7 @@ const ENEMY_KINDS = {
   // Korriban (campaign.js fighters): Dreshdae's Sith students, the Shyrack cave, the Valley tombs' droids
   sithStudentF2: { melee: 'sithStudentF2' }, sithStudentT: { melee: 'sithStudentT' },
   shyrack: { melee: 'shyrack' }, shyrackAlpha: { melee: 'shyrackAlpha' }, tukataDire: { melee: 'tukataDire' },
-  ...K2_KINDS, ...K2B_KINDS, // KOTOR 2 (campaign_k2.js)
+  ...K2_KINDS, ...K2B_KINDS, ...K2C_KINDS, // KOTOR 2 (campaign_k2.js)
   mkOne: { melee: 'mkOne' }, mkTwo: { melee: 'mkTwo' },
   warDroid3: { melee: 'warDroid3' }, warDroid4: { melee: 'warDroid4' }, warDroid5: { melee: 'warDroid5' },
   // Lehon: the One's tribe (campaign.js fighter)
@@ -245,7 +246,7 @@ const STYLE_LABEL = { nero: 'Nero', dante: 'Dante', yamato: 'Vergil · Yamato', 
   balrog: 'Dante · Teräs Käsi (punch)', balrogKick: 'Dante · Teräs Käsi (kick)' };
 // bodies with their own head: the Sith armour's helmet; canon Revan's hood and mask are part of his
 // torso mesh (KOTOR's N_DarthRevanH head is an empty stub: nothing renders)
-const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm', 'k2/spacesuit01']);
+const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm', 'k2/spacesuit01', 'k2/p_mandalorebb']);
 // the player's head: PMHC04, KOTOR's white male head 4, the face usually taken as canon Revan's
 const PLAYER_HEAD = 'pmhc04';
 // KOTOR 2 is optional: were its files built? (GET: serve.ps1 and the launcher abort HEAD requests)

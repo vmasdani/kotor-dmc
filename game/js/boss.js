@@ -576,7 +576,7 @@ export class Fighter {
     this.anim.update(dt);
     this._trails();
     // no red hit-flash overlay on the body (user: removed); the hit sparks / flinch show the hit
-    this._bar();
+    this._bar(dt);
   }
 
   _idle(swap = false) {
@@ -585,7 +585,7 @@ export class Fighter {
     this._set('idle', this.idleClip, { loop: this.idleClip === 'pause1', blend: 0.35, restart: true });
   }
 
-  _bar() {
+  _bar(dt) {
     if (this.sFg) {
       const show = !this.dead && this.hp < this.maxHp;
       this.sBg.visible = this.sFg.visible = show;
@@ -598,6 +598,8 @@ export class Fighter {
     if (!this.bar) return;
     this.bar.querySelector('i').style.width = (100 * this.hp / this.maxHp).toFixed(1) + '%';
     this.bar.classList.toggle('dead', this.dead);
+    // gone a moment after he falls, though his body stays
+    if (this.dead && (this.barT = (this.barT || 0) + dt) > 2.5) { this.bar.style.display = 'none'; this.bar = null; }
   }
 
   // cfg.cloak: the Sith assassins' stealth field (user): unseen while they wait, shimmering into view

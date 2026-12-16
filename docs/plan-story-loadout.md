@@ -58,9 +58,18 @@ would get in the way of the Force. She has no lightsaber until Bao-Dur helps her
 | Nar Shaddaa: Goto's Yacht | - | Matukai apprentice robe |
 | Dxun: Jungle, Mandalorian Camp | - | Matukai adept robe |
 | Onderon: Iziz | - | Ossus Keeper robe |
+| Dantooine: Khoonda, Enclave Ruins | - | Jedi Knight robe |
+| Dantooine: Battle of Khoonda | - | Baran Do Sage robe |
+| Korriban: Sith Academy, Secret Tomb | - | Dark Jedi robe |
+| Dxun: Tomb of Freedon Nadd | - | none: played as teammates |
+| Onderon: Siege of the Palace | - | Arca Jeth's robe |
+| The Last Council | - | Gray Jedi robe |
+| Telos: Battle of Citadel Station, the Ravager | - | Padawan robe |
+| Malachor V: surface, Trayus Academy | - | Jedi Master robe |
 
 ### Parts played as a teammate
-A part with `play` in the campaign file swaps the hero for a teammate, with a few styles that fit and no Force. These limits also hold when
+A part with `play` in the campaign file swaps the hero for a teammate, with a few styles that fit and no Force
+(except Visas). These limits also hold when
 everything is unlocked.
 
 | Part | Teammate | Styles |
@@ -68,6 +77,12 @@ everything is unlocked.
 | Jekk'Jekk Tarr: the hunters at the Ebon Hawk | Atton | Ataru, Teräs Käsi |
 | Jekk'Jekk Tarr: the cantina, the duel with Hanharr | Mira | Ataru, Juyo |
 | Goto's Yacht: the rescue | Atton | Ataru, Teräs Käsi |
+| Dantooine: the lost clan | Mandalore | Djem So, Ataru |
+| Dxun: the Sith camp | Mandalore | Djem So, Ataru |
+| Dxun: Freedon Nadd's tomb | Visas Marr (with the Force) | Makashi, Niman |
+| Siege of the Palace: east wing | Atton | Ataru, Teräs Käsi |
+| Malachor V: the fight with Hanharr | Mira | Ataru, Juyo |
+| Trayus Academy: the first fight with Sion | Atton | Ataru, Teräs Käsi |
 
 ## Styles on screen
 - Top left, under the name: a D-pad with two pads per direction, inner = tap, outer = double tap.
@@ -95,5 +110,4 @@ When only the double-tap style is unlocked, a single tap selects it.
 4. Dark robe on Korriban.
 
 ## Left to do
-- KOTOR 2: when the Exile finds clothes, and which chapter unlocks which style.
 - Manaan's sea suit: find the model.

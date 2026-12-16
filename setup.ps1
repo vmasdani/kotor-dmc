@@ -384,7 +384,7 @@ if ($need.kotor2 -and $Kotor2Dir) {
   New-Item -ItemType Directory -Force $K2, $KA2 | Out-Null
   # areas, characters, skins and music: read from the campaign scripts (tools/kotor_needs.py); the
   # areas' own people and props come from their digests below
-  $js2 = ('campaign_k2.js', 'campaign_k2b.js', 'loadout.js' | ForEach-Object { Join-Path $R "game\js\$_" }) -join ';'
+  $js2 = ('campaign_k2.js', 'campaign_k2b.js', 'campaign_k2c.js', 'loadout.js' | ForEach-Object { Join-Path $R "game\js\$_" }) -join ';'
   $needs = @(& $Py (Join-Path $R 'tools\kotor_needs.py') $Kotor2Dir $js2)
   if ($needs.Count -lt 4) { throw 'kotor_needs.py failed' }
   $maps2, $models2, $tex2, $bgm2 = $needs

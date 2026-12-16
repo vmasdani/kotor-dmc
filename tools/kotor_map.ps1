@@ -89,15 +89,17 @@ foreach ($line in $lyt) {
 $v = New-Object Text.StringBuilder; $t = New-Object Text.StringBuilder; $base = 0
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $roomJson = @()
+# a room named like its area (KOTOR 2: 904mal) must not overwrite the area's own file
+function Get-RoomName($n) { if ($n -eq $Module) { "${n}_room" } else { $n } }
 $bestArea = 0; $spawn = @(0, 0); $spawnRoom = ''
 foreach ($r in $rooms) {
-  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'kotor_mdl.ps1') (Join-Path $Src "$($r.name).mdl") (Join-Path $OutDir "$Prefix$($r.name).json") $Prefix | Out-Null
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'kotor_mdl.ps1') (Join-Path $Src "$($r.name).mdl") (Join-Path $OutDir "$Prefix$(Get-RoomName $r.name).json") $Prefix | Out-Null
   $wok = Join-Path $Src "$($r.name).wok"
   [KWok]::lastArea = 0
   $info = if (Test-Path $wok) { [KWok]::Append($wok, $r.x, $r.y, $r.z, $v, $t, [ref]$base) } else { 'no walkmesh' }
   "$($r.name) at ($($r.x), $($r.y), $($r.z)): $info, walkable {0:N0} m2" -f [KWok]::lastArea
   if ([KWok]::lastArea -gt $bestArea) { $bestArea = [KWok]::lastArea; $spawn = @([KWok]::lastSpawnX, [KWok]::lastSpawnY); $spawnRoom = $r.name }
-  $roomJson += ('{{"name":"{0}","pos":[{1},{2},{3}]}}' -f ($Prefix + $r.name), $r.x.ToString($inv), $r.y.ToString($inv), $r.z.ToString($inv))
+  $roomJson += ('{{"name":"{0}","pos":[{1},{2},{3}]}}' -f ($Prefix + (Get-RoomName $r.name)), $r.x.ToString($inv), $r.y.ToString($inv), $r.z.ToString($inv))
 }
 "spawn: $spawnRoom ($($spawn[0]), $($spawn[1]))"
 $json = '{"module":"' + $Prefix + $Module + '","spawn":[' + $spawn[0].ToString($inv) + ',' + $spawn[1].ToString($inv) + '],"rooms":[' + ($roomJson -join ',') + '],"walk":{"v":[' + $v.ToString() + '],"t":[' + $t.ToString() + ']}}'
@@ -108,7 +110,7 @@ Add-Type -AssemblyName System.Web.Extensions
 $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
 $tex = @{}; $lms = @{}
 foreach ($r in $rooms) {
-  $d = $ser.DeserializeObject([IO.File]::ReadAllText((Join-Path $OutDir "$Prefix$($r.name).json")))
+  $d = $ser.DeserializeObject([IO.File]::ReadAllText((Join-Path $OutDir "$Prefix$(Get-RoomName $r.name).json")))
   foreach ($n in $d['nodes']) { if ($n['mesh'] -and $n['mesh']['render']) { if ($n['mesh']['tex'] -and $n['mesh']['tex'] -ne 'null') { $tex[$n['mesh']['tex'].Substring($Prefix.Length)] = 1 }; if ($n['mesh']['lm']) { $lms[$n['mesh']['lm'].Substring($Prefix.Length)] = 1 } } }
 }
 "$($tex.Count) textures, $($lms.Count) lightmaps"

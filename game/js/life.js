@@ -34,6 +34,9 @@ const CREATURE_ANIM = { c_drdwar: 'anim_drdwar', c_drdassassin: 'anim_drdassassi
   'k2/c_ithorian': 'k2/anim_ithorian', 'k2/c_drdprot': 'k2/anim_drdprot', 'k2/c_drdprobe': 'k2/anim_drdprobe',
   'k2/c_khounda': 'k2/anim_khounda', 'k2/c_khoundb': 'k2/anim_khoundb', 'k2/c_hutt': 'k2/anim_hutt', 'k2/c_toydarian': 'k2/anim_toydarian', 'k2/c_condrdm': 'k2/anim_condrdm', 'k2/p_g0t0': 'k2/anim_g0t0',
   'k2/p_t3m4': 'k2/anim_t3m4', 'k2/p_hk47': 'k2/anim_hk50',
+  'k2/c_kinrath': 'k2/anim_kinrath', 'k2/c_laigrek': 'k2/anim_laigrek', 'k2/c_tukata': 'k2/anim_tukata', 'k2/c_verkaal': 'k2/anim_verkaal', 'k2/c_hssiss': 'k2/anim_hssiss',
+  'k2/c_drexl': 'k2/anim_drexl', 'k2/c_malbeast': 'k2/anim_malbeast', 'k2/c_malbeastl': 'k2/anim_malbeastl', 'k2/c_maalrass': 'k2/anim_maalrass', 'k2/c_bomabeast': 'k2/anim_bomabeast',
+  'k2/c_bomabeastv': 'k2/anim_bomabeastv', 'k2/c_zakkeg': 'k2/anim_zakkeg', 'k2/c_drdassassin': 'k2/anim_drdassassin',
   c_drdmkone: 'anim_drdmkone', c_gizka: 'anim_gizka', c_drdspyder: 'anim_drdspyder' }; // (astromechs, the holo Rakata: no clips of their own)
 
 // KOTOR facing vector [x, y] -> game yaw

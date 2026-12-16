@@ -36,7 +36,7 @@ Python, the conversion tools and everything else are inside the download.
 
 1. Own **Star Wars: Knights of the Old Republic** (PC, Steam or GOG) and **Devil May Cry 5**
    (PC, Steam), installed. Optional: **KOTOR II: The Sith Lords** (PC, Steam or GOG) adds the
-   KOTOR 2 campaigns: Peragus, the Harbinger, Telos, Nar Shaddaa, Dxun and Onderon.
+   KOTOR 2 campaigns: the whole story, from Peragus to Malachor V.
 2. Download the latest `kotor-dmc-fanmod-*.zip` from
    [Releases](https://github.com/vmasdani/kotor-dmc/releases) and unzip it anywhere.
    Don't use GitHub's green "Code" button: that's the source code, without the launcher.
