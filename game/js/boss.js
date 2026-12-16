@@ -172,6 +172,7 @@ export class Fighter {
     this.reach = cfg.reach || REACH;        // creatures (rancor) swing from further out
     this.light = LIGHT.filter((c) => this.anim.has(c));
     if (!this.light.length) this.light = ['g1y1'];
+    this.heavyClip = [HEAVY, 'g1y1', 'c2d2'].find((c) => this.anim.has(c)) || HEAVY; // gun turrets only flinch
     // weapon in the right hand (KOTOR hook axes: cancel makeProp's conversion); lightsabers get a blade
     const W = cfg.weapon && K[cfg.weapon];
     if (W) {
@@ -233,9 +234,11 @@ export class Fighter {
     if (this.hp > 0 && h.dmg > 0) this._say('hit', 0.2);
     this.flash = 1;
     this.poise += h.dmg;
-    if (h.dir) this.yaw = Math.atan2(-h.dir.x, -h.dir.z); // turn into the blow
+    // gun turrets are bolted to the floor (user: they moved when hit): no turning, staggering or flying
+    if (this.cfg.fixed && this.hp > 0) return;
+    if (h.dir && !this.cfg.fixed) this.yaw = Math.atan2(-h.dir.x, -h.dir.z); // turn into the blow
     // launchers (High Roller, Buster slam...) throw him up; air hits keep him juggled
-    const launched = h.launch > 0;
+    const launched = h.launch > 0 && !this.cfg.fixed; // `fixed`: bolted to the floor (gun turrets)
     if (launched || this.air) {
       if (launched) this.vel.y = h.launch;
       else this.vel.y = h.juggle !== undefined ? (h.juggle >= 0 ? Math.max(this.vel.y, h.juggle) : h.juggle) : Math.max(this.vel.y, 2.2);
@@ -257,7 +260,7 @@ export class Fighter {
     const heavy = h.launch || h.dmg >= 30 || (h.stun ?? 0) >= 1.2 || this.poise >= 120;
     if (heavy) {
       this.poise = 0;
-      this._set('heavy', HEAVY, { loop: false, speed: 1.15, blend: 0.06, restart: true });
+      this._set('heavy', this.heavyClip, { loop: false, speed: 1.15, blend: 0.06, restart: true });
     } else if (this.state === 'attack' && this.cfg.armor) {
       // super armour mid-swing: light hits only flash and build poise
     } else if (this.state !== 'heavy' || this.stateT > 1.0) {
@@ -276,9 +279,13 @@ export class Fighter {
 
   // Snatch: grunts are yanked to the player like troopers; bosses and big enemies (rancors) don't
   // budge: returns false, and the player is pulled to them instead (DMC: heavy enemies)
+  // gun turrets never move to get a line of fire: they only shoot at what they can see
+  _sees(player) {
+    return this.game.world.clearLine(new THREE.Vector3(this.pos.x, this.pos.y + 1.35, this.pos.z), new THREE.Vector3(player.pos.x, player.pos.y + 1.1, player.pos.z));
+  }
   pullTo(p) {
     if (this.dead) return true;
-    if (this.cfg.boss || (this.cfg.radius || 0) > 1.2 || this.cfg.ally) { this.takeHit({ dmg: 0, stun: 0.3 }); return false; }
+    if (this.cfg.boss || this.cfg.fixed || (this.cfg.radius || 0) > 1.2 || this.cfg.ally) { this.takeHit({ dmg: 0, stun: 0.3 }); return false; }
     this.air = false; this.vel.set(0, 0, 0); // mid-juggle: the pull takes over, he falls again after
     this.takeHit({ dmg: 0, stun: 0.5 });
     this.pull = { from: this.pos.clone(), to: p.clone(), t: 0, dur: 0.22 };
@@ -367,6 +374,7 @@ export class Fighter {
   // dialogue: idle where he stands (no AI)
   idle(dt) {
     if (this.dead || this.removed) return;
+    if (this.cfg.cloak) this._cloak(dt);
     if (this.state !== 'idle') this._idle();
     this.group.rotation.y = this.yaw;
     this.anim.update(dt);
@@ -391,6 +399,7 @@ export class Fighter {
       this._trails();
       return;
     }
+    if (this.cfg.cloak) this._cloak(dt);
     if (this.dormant) {
       const gy0 = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
       if (gy0 !== null) this.pos.y = gy0;
@@ -405,7 +414,7 @@ export class Fighter {
     this.poise = Math.max(0, this.poise - dt * 25);
     let gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
     // lost (off the walkmesh for a while, fell below the floor, or far away): back near the player
-    if (!this.dead) {
+    if (!this.dead && !this.cfg.fixed) {
       this.lostT = (gy === null && !this.air) || this.pos.y < player.pos.y - 8 ||
         Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > 45 ? (this.lostT || 0) + dt : 0;
       if (this.lostT > 1.5) {
@@ -452,7 +461,7 @@ export class Fighter {
     switch (this.state) {
       case 'air': break;
       case 'light': if (this.stateT > 0.55) this._idle(); break;
-      case 'heavy': if (this.anim.finished) this._idle(); break;
+      case 'heavy': if (this.anim.finished || (this.stateT > 0.8 && !this.anim.has(this.heavyClip))) this._idle(); break;
       case 'kneel': if (this.anim.finished) this._set('dead', 'die', { loop: false, speed: 1, blend: 0.2 }); break;
       case 'dead':
         if (!this.cfg.respawn) {
@@ -503,7 +512,8 @@ export class Fighter {
         _v.subVectors(player.pos, this.pos); _v.y = 0;
         const dist = _v.length();
         // walls in the way: follow the walkmesh path (nav.js) instead of walking into them
-        const wp = this.game.world.steer(this.pos, player.pos, this.navSt ||= {}, this.game.time);
+        const fixed = this.cfg.fixed;
+        const wp = fixed ? player.pos : this.game.world.steer(this.pos, player.pos, this.navSt ||= {}, this.game.time);
         const detour = wp !== player.pos;
         if (detour) { _v.set(wp.x - this.pos.x, 0, wp.z - this.pos.z); }
         const wdist = detour ? _v.length() : dist;
@@ -515,7 +525,8 @@ export class Fighter {
         } else {
           this.yaw += turn * Math.min(1, dt * 3);
           const rng = this.cfg.ranged;
-          if (rng && !detour && dist < rng.range && dist > this.reach && this.cool <= 0 && Math.abs(turn) < 0.4 && this.game.enemyFire) {
+          if (rng && !detour && dist < rng.range && (!this.attacks.length || dist > this.reach) && this.cool <= 0 && Math.abs(turn) < 0.4 && this.game.enemyFire &&
+              (!fixed || this._sees(player))) {
             this.atk = rng.attacks[(Math.random() * rng.attacks.length) | 0];
             this.atkHit = false;
             this.atkRanged = true;
@@ -533,7 +544,7 @@ export class Fighter {
           }
           // gunslingers hold shooting distance; melee fighters close in
           const keep = rng ? rng.range * 0.6 : this.reach * 0.8;
-          if (detour || dist > keep) {
+          if (!fixed && (detour || dist > keep)) {
             // 'walk' (feet swing 0.8 m per 1.07 s cycle = ~1.5 m/s) slowed to match WALK_SPEED;
             // g2w1 looked like a walk by name but is a saber twirl (hand travels 1.4 m, feet stay)
             // faster fighters run ('run' clip: ~4 m/s stride), slow ones walk
@@ -587,6 +598,23 @@ export class Fighter {
     if (!this.bar) return;
     this.bar.querySelector('i').style.width = (100 * this.hp / this.maxHp).toFixed(1) + '%';
     this.bar.classList.toggle('dead', this.dead);
+  }
+
+  // cfg.cloak: the Sith assassins' stealth field (user): unseen while they wait, shimmering into view
+  // when their objective starts
+  _cloak(dt) {
+    if (this.dormant) { this.group.visible = false; this.cloakT = 0; return; }
+    if (this.cloakT === undefined) this.cloakT = 0;
+    if (this.cloakT >= 1) return;
+    if (!this.cloakT) { this.group.visible = true; this.game.audio.sfx('parryBlast', 0.3, 1.7); }
+    this.cloakT = Math.min(1, this.cloakT + dt / 0.9);
+    const k = this.cloakT, done = k >= 1;
+    for (const m of [...this.model.materials, ...(this.prop?.userData.kmodel?.materials || [])]) {
+      const u = m.userData.cloak ||= { transparent: m.transparent, opacity: m.opacity };
+      m.transparent = done ? u.transparent : true;
+      m.opacity = done ? u.opacity : u.opacity * k * (0.65 + 0.35 * Math.sin(k * 40));
+      if (m.transparent !== u.was) { u.was = m.transparent; m.needsUpdate = true; }
+    }
   }
 
   // saber / blade swing trails while attacking (allies and enemies)

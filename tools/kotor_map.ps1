@@ -1,13 +1,14 @@
 # Build a KOTOR area for the web game: room models (via kotor_mdl.ps1), layout, walkmesh,
 # lightmaps and textures.
 # Usage: kotor_map.ps1 <module, e.g. m01aa> <extractedDir with lyt/mdl/mdx/wok/tga> <gameDir> <outDir>
+# With a prefix (KOTOR 2: k2/) every output name starts with it (map/k2/101per.json, tex/k2/*.png).
 # Output: <outDir>/<module>.json  { rooms: [{ name, pos }], walk: { v: [x,y,z..], t: [i..] } }  (KOTOR axes)
 #         <outDir>/<room>.json per room; textures -> <outDir>/../tex/*.png
-param([string]$Module, [string]$Src, [string]$Game, [string]$OutDir)
+param([string]$Module, [string]$Src, [string]$Game, [string]$OutDir, [string]$Prefix = '')
 
 $tools = Split-Path $MyInvocation.MyCommand.Path
-New-Item -ItemType Directory -Force $OutDir | Out-Null
-$texOut = Join-Path (Split-Path $OutDir) 'tex'
+New-Item -ItemType Directory -Force (Join-Path $OutDir $Prefix) | Out-Null
+$texOut = Join-Path (Join-Path (Split-Path $OutDir) 'tex') $Prefix
 
 Add-Type -TypeDefinition @"
 using System;
@@ -90,25 +91,25 @@ $inv = [Globalization.CultureInfo]::InvariantCulture
 $roomJson = @()
 $bestArea = 0; $spawn = @(0, 0); $spawnRoom = ''
 foreach ($r in $rooms) {
-  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'kotor_mdl.ps1') (Join-Path $Src "$($r.name).mdl") (Join-Path $OutDir "$($r.name).json") | Out-Null
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'kotor_mdl.ps1') (Join-Path $Src "$($r.name).mdl") (Join-Path $OutDir "$Prefix$($r.name).json") $Prefix | Out-Null
   $wok = Join-Path $Src "$($r.name).wok"
   [KWok]::lastArea = 0
   $info = if (Test-Path $wok) { [KWok]::Append($wok, $r.x, $r.y, $r.z, $v, $t, [ref]$base) } else { 'no walkmesh' }
   "$($r.name) at ($($r.x), $($r.y), $($r.z)): $info, walkable {0:N0} m2" -f [KWok]::lastArea
   if ([KWok]::lastArea -gt $bestArea) { $bestArea = [KWok]::lastArea; $spawn = @([KWok]::lastSpawnX, [KWok]::lastSpawnY); $spawnRoom = $r.name }
-  $roomJson += ('{{"name":"{0}","pos":[{1},{2},{3}]}}' -f $r.name, $r.x.ToString($inv), $r.y.ToString($inv), $r.z.ToString($inv))
+  $roomJson += ('{{"name":"{0}","pos":[{1},{2},{3}]}}' -f ($Prefix + $r.name), $r.x.ToString($inv), $r.y.ToString($inv), $r.z.ToString($inv))
 }
 "spawn: $spawnRoom ($($spawn[0]), $($spawn[1]))"
-$json = '{"module":"' + $Module + '","spawn":[' + $spawn[0].ToString($inv) + ',' + $spawn[1].ToString($inv) + '],"rooms":[' + ($roomJson -join ',') + '],"walk":{"v":[' + $v.ToString() + '],"t":[' + $t.ToString() + ']}}'
-[IO.File]::WriteAllText((Join-Path $OutDir "$Module.json"), $json, (New-Object Text.UTF8Encoding($false)))
+$json = '{"module":"' + $Prefix + $Module + '","spawn":[' + $spawn[0].ToString($inv) + ',' + $spawn[1].ToString($inv) + '],"rooms":[' + ($roomJson -join ',') + '],"walk":{"v":[' + $v.ToString() + '],"t":[' + $t.ToString() + ']}}'
+[IO.File]::WriteAllText((Join-Path $OutDir "$Prefix$Module.json"), $json, (New-Object Text.UTF8Encoding($false)))
 
 # textures + lightmaps referenced by the rooms
 Add-Type -AssemblyName System.Web.Extensions
 $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
 $tex = @{}; $lms = @{}
 foreach ($r in $rooms) {
-  $d = $ser.DeserializeObject([IO.File]::ReadAllText((Join-Path $OutDir "$($r.name).json")))
-  foreach ($n in $d['nodes']) { if ($n['mesh'] -and $n['mesh']['render']) { if ($n['mesh']['tex'] -and $n['mesh']['tex'] -ne 'null') { $tex[$n['mesh']['tex']] = 1 }; if ($n['mesh']['lm']) { $lms[$n['mesh']['lm']] = 1 } } }
+  $d = $ser.DeserializeObject([IO.File]::ReadAllText((Join-Path $OutDir "$Prefix$($r.name).json")))
+  foreach ($n in $d['nodes']) { if ($n['mesh'] -and $n['mesh']['render']) { if ($n['mesh']['tex'] -and $n['mesh']['tex'] -ne 'null') { $tex[$n['mesh']['tex'].Substring($Prefix.Length)] = 1 }; if ($n['mesh']['lm']) { $lms[$n['mesh']['lm'].Substring($Prefix.Length)] = 1 } } }
 }
 "$($tex.Count) textures, $($lms.Count) lightmaps"
 $raw = Join-Path $Src 'tex'
@@ -117,7 +118,7 @@ $pat = '^(' + (($tex.Keys | % { [regex]::Escape($_) }) -join '|') + ')\.(tpc|tga
 $have = (Get-ChildItem $raw -ErrorAction SilentlyContinue | % { $_.BaseName.ToLower() })
 $missing = $tex.Keys | ? { $have -notcontains $_ }
 if ($missing) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'kotor_extract.ps1') extract $Game $raw ('^(' + (($missing | % { [regex]::Escape($_) }) -join '|') + ')\.(tpc|tga)$') }
-$files = @(Get-ChildItem $raw | % FullName) + @($lms.Keys | % { Join-Path $Src "$_.tga" } | ? { Test-Path $_ })
+$files = @(Get-ChildItem $raw | % FullName) + @($lms.Keys | % { Join-Path $Src "$_.tga"; Join-Path $Src "$_.tpc" } | ? { Test-Path $_ })  # KOTOR 2 lightmaps are .tpc
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'kotor_tpc.ps1') $texOut @files | Select-String -Pattern 'FAIL'
 $still = $tex.Keys | ? { -not (Test-Path (Join-Path $texOut "$_.png")) }
 "missing textures: $($still -join ', ')"

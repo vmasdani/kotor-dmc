@@ -29,6 +29,9 @@ def rancor(src, out):
     d = json.load(open(src))
     for a in d['anims']:
         a['name'] = RANCOR.get(a['name'], a['name'])
+    # gun turrets have no idle clip of their own: their ready pose
+    if not any(a['name'] == 'pause1' for a in d['anims']):
+        d['anims'] += [{**a, 'name': 'pause1'} for a in d['anims'] if a['name'] == 'creadyr']
     json.dump(d, open(out, 'w'), separators=(',', ':'))
     print('anim_rancor', len(d['anims']))
 

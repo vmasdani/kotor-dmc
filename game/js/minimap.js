@@ -96,7 +96,7 @@ export class Minimap {
       if (Math.hypot(mx - R, my - R) > R - 3) return;
       x.beginPath(); x.arc(mx, my, r, 0, Math.PI * 2); x.fillStyle = col; x.fill();
     };
-    for (const e of g.enemies) if (!e.dead && !e.removed && e.pos) dot(e.pos.x, e.pos.z, '#ff4a3a', e === g.boss ? 4.5 : 3);
+    for (const e of g.enemies) if (!e.dead && !e.removed && e.pos && !(e.dormant && e.cfg?.cloak)) dot(e.pos.x, e.pos.z, '#ff4a3a', e === g.boss ? 4.5 : 3);
     for (const a of g.allies || []) if (!a.dead && !a.removed && a.pos) dot(a.pos.x, a.pos.z, '#5cff7a', 3);
     x.restore();
 

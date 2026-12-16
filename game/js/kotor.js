@@ -1,6 +1,7 @@
 // KOTOR models (converted by tools/kotor_mdl.ps1) in three.js, plus a retargeter that drives
 // the KOTOR skeleton from another rig (Nero's DMC4 skeleton, or the procedural trooper rig).
 import * as THREE from 'three';
+import { skirtBones } from './robe.js';
 
 // KOTOR is Z-up, faces +Y, right side +X. The game is Y-up, faces +Z, right side -X.
 // (x, y, z)_kotor -> (-x, z, y)_game is a proper rotation.
@@ -52,7 +53,7 @@ export async function fetchModels(names) {
   await Promise.all(names.map(async (n) => {
     const r = await fetch('assets/kotor/' + n + '.json');
     if (!r.ok) throw new Error('assets/kotor/' + n + '.json: HTTP ' + r.status);
-    out[n] = await r.json();
+    out[n] = skirtBones(await r.json());
   }));
   return out;
 }
@@ -94,6 +95,11 @@ function material(m, room) {
   }
   const mat = room ? new THREE.MeshLambertMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05 });
   if (hasTex) mat.map = texture(m.tex);
+  // KOTOR 2 bodies whose skin only comes from appearance.2da (TSF uniforms, Duros, Mandalorians): no
+  // texture name in the model, but texture coordinates. retexture() dresses these
+  else if (!room && m.uv) { mat.userData.noSkin = true; mat.color.setRGB(m.diffuse[0], m.diffuse[1], m.diffuse[2]); }
+  // and no coordinates either: nothing the engine draws
+  else if (!room && m.tex === 'null') mat.visible = false;
   else mat.color.setRGB(m.diffuse[0], m.diffuse[1], m.diffuse[2]);
   return mat;
 }
@@ -109,6 +115,7 @@ export class KModel {
     this.materials = [];
     this.skinned = [];
     this._add(body, this.root, -1);
+    if (this.byName.has('rhand_g')) this._hooks();
     this.bodyMatCount = this.materials.length;
     if (head) {
       const hook = this.byName.get('headhook');
@@ -157,6 +164,20 @@ export class KModel {
     });
   }
 
+  // bodies without weapon / head hooks (KOTOR 2's space suit): the ones of the player bodies (pmbcm)
+  _hooks() {
+    for (const [name, on, pos, rot] of [['rhand', 'rhand_g', [-0.0314, -0.013, -0.0856], [-0.6728, 0.0091, -0.0264, 0.7393]],
+      ['lhand', 'lhand_g', [0.0373, -0.0049, -0.0747], [-0.675, -0.0163, -0.0153, 0.7375]], ['headhook', 'torsoupr_g', [0, 0.0395, 0.2809], [0, 0, 0, 1]]]) {
+      const parent = this.byName.get(on);
+      if (this.byName.has(name) || parent === undefined) continue;
+      const obj = new THREE.Bone();
+      obj.name = name; obj.position.fromArray(pos); obj.quaternion.fromArray(rot);
+      this.nodes[parent].obj.add(obj);
+      this.byName.set(name, this.nodes.length);
+      this.nodes.push({ obj, parent, restQ: obj.quaternion.clone(), restP: obj.position.clone() });
+    }
+  }
+
   node(name) { const i = this.byName.get(name); return i === undefined ? null : this.nodes[i].obj; }
 
   // another skin for the body (appearance.2da texture variants: the Sand People chieftain's
@@ -164,7 +185,14 @@ export class KModel {
   // one has loaded (a missing PNG keeps the default)
   retexture(name) {
     if (!name) return;
-    const body = this.materials.slice(0, this.bodyMatCount).filter((m) => m.map);
+    const all = this.materials.slice(0, this.bodyMatCount), body = all.filter((m) => m.map);
+    const bare = all.filter((m) => m.userData.noSkin);
+    if (bare.length) {
+      const t = texture(name.toLowerCase());
+      for (const m of bare) m.visible = false; // not white while it loads
+      t.userData.ready.then((ok) => { for (const m of bare) { m.visible = true; if (ok) { m.map = t; m.color.setRGB(1, 1, 1); m.needsUpdate = true; } } });
+      if (!body.length) return;
+    }
     const count = new Map();
     for (const m of body) count.set(m.map.name, (count.get(m.map.name) || 0) + 1);
     const main = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];

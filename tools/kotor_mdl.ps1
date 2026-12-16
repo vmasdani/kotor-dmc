@@ -1,7 +1,8 @@
-# KOTOR 1 binary MDL/MDX -> JSON (node tree, trimeshes, skin weights) for the web game.
-# Usage: kotor_mdl.ps1 <in.mdl> <out.json>      (in.mdx must sit next to in.mdl)
+# KOTOR 1 / KOTOR 2 binary MDL/MDX -> JSON (node tree, trimeshes, skin weights) for the web game.
+# Usage: kotor_mdl.ps1 <in.mdl> <out.json> [texture name prefix, e.g. k2/]   (in.mdx must sit next to in.mdl)
+# KOTOR 2 files are told apart by their header; their mesh header is 8 bytes longer.
 # Layout per xoreos / kotorblender docs; MDL offsets are relative to byte 12.
-param([string]$In, [string]$Out)
+param([string]$In, [string]$Out, [string]$Prefix = '')
 
 Add-Type -TypeDefinition @"
 using System;
@@ -13,6 +14,8 @@ using System.Collections.Generic;
 public static class KMdl {
     static byte[] m, x;
     const int B = 12;
+    public static string Pre = "";  // put before texture / lightmap names (KOTOR 2: "k2/")
+    static int X;                   // extra mesh header bytes: 0 in KOTOR 1, 8 in KOTOR 2
     static int I(int o) { return BitConverter.ToInt32(m, B + o); }
     static uint U(int o) { return BitConverter.ToUInt32(m, B + o); }
     static int S(int o) { return BitConverter.ToUInt16(m, B + o); }
@@ -35,6 +38,7 @@ public static class KMdl {
         m = File.ReadAllBytes(mdlPath);
         string mdx = Path.ChangeExtension(mdlPath, ".mdx");
         x = File.Exists(mdx) ? File.ReadAllBytes(mdx) : new byte[0];
+        X = U(0) == 4285200u ? 8 : 0;   // geometry function pointer of KOTOR 2's PC build
         names = new List<string>();
         int nOff = I(184), nCnt = I(188);
         for (int i = 0; i < nCnt; i++) names.Add(Str(I(nOff + i * 4), 64));
@@ -72,7 +76,7 @@ public static class KMdl {
         // lightsaber blade nodes (flag 0x800) keep their geometry in the MDL in a different layout:
         // flagged only, the game draws the blade itself
         if ((type & 0x800) != 0) sb.Append(",\"saber\":true");
-        else if ((type & 32) != 0) Mesh(o + 80, (type & 64) != 0 ? o + 80 + 332 : -1);
+        else if ((type & 32) != 0) Mesh(o + 80, (type & 64) != 0 ? o + 80 + 332 + X : -1);
         sb.Append('}');
         int chOff = I(o + 44), chCnt = I(o + 48);
         for (int i = 0; i < chCnt; i++) Node(I(chOff + i * 4), me);
@@ -85,10 +89,12 @@ public static class KMdl {
         int oV = I(t + 260), oN = I(t + 264), oT = I(t + 272);
         int nv = S(t + 304);
         int render = m[B + t + 313];
-        int mdxBase = I(t + 324);
+        int mdxBase = I(t + 324 + X);
         string tex = Str(t + 88, 32).ToLowerInvariant();
         string lm = Str(t + 120, 32).ToLowerInvariant();   // texture 1 = lightmap on area models
         int oT1 = I(t + 276);
+        if (tex.Length > 0 && tex != "null") tex = Pre + tex;
+        if (lm.Length > 0 && lm != "null") lm = Pre + lm;
         sb.Append(",\"mesh\":{\"tex\":\"").Append(Esc(tex)).Append("\",\"render\":").Append(render);
         if (lm.Length > 0 && lm != "null") sb.Append(",\"lm\":\"").Append(Esc(lm)).Append('"');
         sb.Append("")
@@ -169,6 +175,7 @@ public static class KMdl {
 }
 "@
 
+[KMdl]::Pre = $Prefix
 $json = [KMdl]::Convert((Resolve-Path $In).Path)
 [IO.File]::WriteAllText($Out, $json, (New-Object Text.UTF8Encoding($false)))
 "{0} -> {1} ({2:N0} bytes)" -f (Split-Path $In -Leaf), $Out, $json.Length

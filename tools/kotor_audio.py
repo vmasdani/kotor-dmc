@@ -1,6 +1,7 @@
 """KOTOR audio -> browser-playable files.
 
 Usage: python kotor_audio.py <kotorDir> <extractedSfxDir> <outDir>
+       python kotor_audio.py tracks <kotorDir> <outDir> <track,track,...>   (only these music tracks, no manifest)
 
 - Sound effects (extracted from the BIFs by kotor_extract.ps1): PCM WAVs are copied; IMA ADPCM
   WAVs (fmt tag 0x11, which browsers cannot decode) are decoded to 16-bit PCM here.
@@ -64,6 +65,37 @@ def wav(ch, rate, pcm):
     return b'RIFF' + struct.pack('<I', 36 + len(pcm)) + b'WAVEfmt ' + struct.pack('<I', 16) + fmt + b'data' + struct.pack('<I', len(pcm)) + pcm
 
 
+def mp3(d):
+    """a music file without its fake WAV header"""
+    return d[58:] if d[58:61] == b'ID3' or d[58] == 0xFF else d
+
+
+def stingers(kotor, out):
+    """KOTOR 1's battle stingers (ambientmusic.2da stinger1: the piece that ends a battle track).
+    PCM WAVs in streamsounds behind a 470-byte fake MP3 header; not in bgm.json, the game derives the name"""
+    d = os.path.join(kotor, 'streamsounds')
+    n = 0
+    for f in sorted(os.listdir(d)):
+        if f.lower().startswith('mus_sbat_'):
+            b = open(os.path.join(d, f), 'rb').read()
+            # the Leviathan / Ebon Hawk one is misspelled on disk (sleyhey); its battle track is slehey
+            open(os.path.join(out, f.lower().replace('sleyhey', 'slehey')), 'wb').write(b[470:] if b[470:474] == b'RIFF' else b)
+            n += 1
+    print(n, 'battle stingers ->', out)
+
+
+def tracks_only(kotor, out, names):
+    os.makedirs(out, exist_ok=True)
+    names = names.split(',')
+    # KOTOR 2 keeps the stinger that ends a battle track next to it
+    names += [s for s in (n.replace('mus_bat_', 'mus_sbat_') for n in names if n.startswith('mus_bat_'))
+              if os.path.exists(os.path.join(kotor, 'streammusic', s + '.wav'))]
+    for n in names:
+        d = open(os.path.join(kotor, 'streammusic', n + '.wav'), 'rb').read()
+        open(os.path.join(out, n + '.mp3'), 'wb').write(mp3(d))
+    print(','.join(names), '->', out)
+
+
 def main():
     kotor, sfx_in, out = sys.argv[1:4]
     os.makedirs(os.path.join(out, 'sfx'), exist_ok=True)
@@ -83,13 +115,19 @@ def main():
         if not n.lower().startswith(('mus_bat_', 'mus_theme_', 'mus_area_')):
             continue
         d = open(os.path.join(mdir, n), 'rb').read()
-        body = d[58:] if d[58:61] == b'ID3' or d[58] == 0xFF else d
+        body = mp3(d)
         name = n.lower().replace('.wav', '.mp3')
         open(os.path.join(out, 'bgm', name), 'wb').write(body)
         tracks.append(name)
+    stingers(kotor, os.path.join(out, 'bgm'))
     json.dump(tracks, open(os.path.join(out, 'bgm.json'), 'w'), indent=0)
     print(len(os.listdir(os.path.join(out, 'sfx'))), 'sfx,', len(tracks), 'music tracks ->', out)
 
 
 if __name__ == '__main__':
-    main()
+    if sys.argv[1] == 'tracks':
+        tracks_only(*sys.argv[2:5])
+    elif sys.argv[1] == 'stingers':
+        stingers(*sys.argv[2:4])
+    else:
+        main()

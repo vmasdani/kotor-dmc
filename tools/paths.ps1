@@ -9,7 +9,7 @@ function Get-ModConfig {
   return Get-Content $script:ModConfigPath -Raw | ConvertFrom-Json
 }
 
-# key: kotor | dmc5 (game install folders)
+# key: kotor | kotor2 | dmc5 (game install folders)
 function Get-ModPath([string]$key) {
   $v = (Get-ModConfig).$key
   if (-not $v -or -not (Test-Path $v)) { throw "No '$key' game folder configured: run setup.ps1 first." }

@@ -6,7 +6,7 @@ import { KModel, K2G, textureHasAlpha } from './kotor.js';
 
 // texture flags from their TXI (tools/kotor_txi.py, built by setup): alpha = mask, additive
 let _txi = null;
-function txiFlags() {
+export function txiFlags() {
   return (_txi ||= fetch('assets/kotor/tex/_txi.json').then((r) => r.json())
     .then((j) => ({ loaded: true, mask: new Set(j.mask), additive: new Set(j.additive) }))
     .catch(() => ({ loaded: false, mask: new Set(), additive: new Set() })));
@@ -20,7 +20,8 @@ import { NavGrid } from './nav.js';
 // Also the swoop platform 35, the Sand People enclave 44, the Leviathan 47-54, the Star Forge
 // command centre 37)
 const LM_GAIN = { m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m45ad: 2, m44aa: 2.1,
-  m05aa: 3, m05ab: 2.3, m04aa: 1.5, m35aa: 1.5, m39aa: 1.6, m03af: 2, m20aa: 1.6, m40aa: 1.3, m40ab: 1.5, m40ad: 1.4 };
+  m05aa: 3, m05ab: 2.3, m04aa: 1.5, m35aa: 1.5, m39aa: 1.6, m03af: 2, m20aa: 1.6, m40aa: 1.3, m40ab: 1.5, m40ad: 1.4,
+  'k2/231tel': 2, 'k2/233tel': 2, 'k2/102per': 1.5 };
 
 const STEP = 0.7; // highest step a character walks up, meters
 const _wr = new THREE.Raycaster(), _wd = new THREE.Vector3();
@@ -77,7 +78,7 @@ export class KotorWorld {
     this.V = V; this.T = wt;
     this._buildGrid();
     const sx = -spawn[0], sz = spawn[1];
-    const sy = this._groundRaw(sx, sz, 100) ?? 0;
+    const sy = this._groundRaw(sx, sz, 1e6) ?? 0; // (Telos: the ground is 111 m up)
     for (let i = 0; i < V.length; i += 3) { V[i] -= sx; V[i + 1] -= sy; V[i + 2] -= sz; }
     this.shift = [sx, sy, sz];
     this._buildGrid();

@@ -2,8 +2,9 @@
 # Usage: stage_assets.ps1 -Models a,b,c -Maps m17aa,m40ad [-Game <KOTOR dir>] [-Python <python.exe>]
 # Game / Python default to setup.config.json (written by setup.ps1). Built from your own install;
 # everything stays under extracted\ and game\assets\kotor on this machine.
+#        ... -K2   (from the KOTOR 2 install: output names start with k2/, e.g. kotor\k2\<model>.json)
 #        stage_assets.ps1 -Textures fx_flare01,spark   (loose textures, e.g. effect sprites)
-param([string[]]$Models = @(), [string[]]$Maps = @(), [string[]]$Textures = @(), [string]$Game = '', [string]$Python = '')
+param([string[]]$Models = @(), [string[]]$Maps = @(), [string[]]$Textures = @(), [string]$Game = '', [string]$Python = '', [switch]$K2)
 
 $ErrorActionPreference = 'Continue'
 # powershell -File passes "a,b,c" as one string
@@ -11,10 +12,14 @@ $Models = @($Models | % { $_ -split ',' } | ? { $_ }); $Maps = @($Maps | % { $_ 
 $Textures = @($Textures | % { $_ -split ',' } | ? { $_ })
 $root = Split-Path (Split-Path $MyInvocation.MyCommand.Path)
 . (Join-Path $root 'tools\paths.ps1')
-$game = if ($Game) { $Game } else { Get-ModPath 'kotor' }
+$game = if ($Game) { $Game } else { Get-ModPath $(if ($K2) { 'kotor2' } else { 'kotor' }) }
 $tools = Join-Path $root 'tools'
-$ext = Join-Path $root 'extracted\kotor'
+$ext = Join-Path $root $(if ($K2) { 'extracted\kotor2' } else { 'extracted\kotor' })
+# KOTOR 2 reuses many KOTOR 1 file names with other contents: its output lives under k2/
+$pre = if ($K2) { 'k2/' } else { '' }
 $assets = Join-Path $root 'game\assets\kotor'
+$texDir = Join-Path $assets "tex/$pre"
+New-Item -ItemType Directory -Force (Join-Path $assets $pre), $texDir | Out-Null
 $py = if ($Python) { $Python } else { Get-ModPython }
 function Run-Tool($script, [string[]]$a) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools $script) @a }
 
@@ -24,7 +29,7 @@ if ($Models.Count) {
   $i = 0
   foreach ($m in $Models) {
     Write-ModProgress (0.6 * $i / $Models.Count) "model $m"; $i++
-    Run-Tool 'kotor_mdl.ps1' @((Join-Path $md "$m.mdl"), (Join-Path $assets "$m.json")) | Select-Object -Last 1
+    Run-Tool 'kotor_mdl.ps1' @((Join-Path $md "$m.mdl"), (Join-Path $assets "$pre$m.json"), $pre) | Select-Object -Last 1
   }
   Write-ModProgress 0.6 'model textures'
   # textures the models use, if not converted yet
@@ -33,19 +38,19 @@ import json, os, sys
 a = r'$assets'
 s = set()
 for m in sys.argv[1:]:
-    p = os.path.join(a, m + '.json')
+    p = os.path.join(a, '$pre' + m + '.json')
     if not os.path.exists(p): continue
     for n in json.load(open(p))['nodes']:
         t = (n.get('mesh') or {}).get('tex')
         if t and t != 'null': s.add(t.lower())
-print('|'.join(sorted(t for t in s if not os.path.exists(os.path.join(a, 'tex', t + '.png')))))
+print('|'.join(sorted(t[len('$pre'):] for t in s if not os.path.exists(os.path.join(a, 'tex', t + '.png')))))
 "@ @Models
   "textures needed: $need"
   if ($need) {
     $raw = Join-Path $ext 'tex_models'
     Run-Tool 'kotor_extract.ps1' @('extract', (Join-Path $game 'TexturePacks\swpc_tex_tpa.erf'), $raw, "^($need)\.(tpc|tga)$") | Select-Object -Last 1
     $files = @(Get-ChildItem $raw | ? { $_.BaseName -match "^($need)$" } | % FullName)
-    if ($files.Count) { Run-Tool 'kotor_tpc.ps1' (@((Join-Path $assets 'tex')) + $files) | Select-Object -Last 3 }
+    if ($files.Count) { Run-Tool 'kotor_tpc.ps1' (@($texDir) + $files) | Select-Object -Last 3 }
   }
 }
 
@@ -54,7 +59,7 @@ if ($Textures.Count) {
   $re = ($Textures -join '|')
   Run-Tool 'kotor_extract.ps1' @('extract', (Join-Path $game 'TexturePacks\swpc_tex_tpa.erf'), $raw, "^($re)\.(tpc|tga)$") | Select-Object -Last 1
   $files = @(Get-ChildItem $raw | ? { $_.BaseName -match "^($re)$" } | % FullName)
-  if ($files.Count) { Run-Tool 'kotor_tpc.ps1' (@((Join-Path $assets 'tex')) + $files) | Select-Object -Last 3 }
+  if ($files.Count) { Run-Tool 'kotor_tpc.ps1' (@($texDir) + $files) | Select-Object -Last 3 }
 }
 
 $i = 0
@@ -63,6 +68,6 @@ foreach ($m in $Maps) {
   "== map $m"
   $src = Join-Path $ext $m
   Run-Tool 'kotor_extract.ps1' @('extract', $game, $src, "^$m.*\.(lyt|mdl|mdx|wok|vis)$") | Select-Object -Last 1
-  Run-Tool 'kotor_extract.ps1' @('extract', $game, $src, "^${m}_.*_lm\d+\.tga$") | Select-Object -Last 1
-  Run-Tool 'kotor_map.ps1' @($m, $src, $game, (Join-Path $assets 'map')) 2>&1 | Select-Object -Last 3
+  Run-Tool 'kotor_extract.ps1' @('extract', $game, $src, "^${m}.*_(lm|a)\w+\.(tga|tpc)$") | Select-Object -Last 1
+  Run-Tool 'kotor_map.ps1' @($m, $src, $game, (Join-Path $assets 'map'), $pre) 2>&1 | Select-Object -Last 3
 }

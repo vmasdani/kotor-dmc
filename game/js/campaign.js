@@ -17,7 +17,8 @@
 //   spawn [[kind, x, y], ...]     clear: ENEMY_KINDS ids at KOTOR spots (the module's own spawns)
 //   say / then                    dialogue before the step starts / after it ends: [speaker, text] lines, or
 //                                 KOTOR conversation nodes { d: dlg, who: speaker, e: [entry numbers] } whose
-//                                 words and voice-over setup builds from your install (tools/kotor_dlg.py)
+//                                 words and voice-over setup builds from your install (tools/kotor_dlg.py).
+//                                 `own` instead of `who`: only names the lines without a speaker tag
 //   opens [door keys]             gates opened when it is done
 //   join [[fighterId, x, y]]      teammates who join when the step starts; leave: [fighterId] after it
 //   from [[kind, npc], ...]       clear: these ambient NPCs (resref / tag) turn into enemies where they stand
@@ -26,13 +27,20 @@
 //         are said; a blast door seals. The step ends after the last action.
 // Part fields: people (true = the module's neutral NPCs walk around, life.js), skip [resref / tag]
 // (NPCs not placed at the start: scene actors, party members, the ones a step turns hostile),
+// play { hero, tag, outfit, head, weapon, powers, styles } (the part is played as a teammate with those
+// styles only; tag: whose conversation lines are the player's),
 // outfit (forced player body, e.g. the Sith armour disguise: n_sithsoldier, no head).
+// Campaign field game: 'k2' = KOTOR 2 (default KOTOR 1): own menu and own save. Its files come from the
+// KOTOR 2 install and are all named k2/... (setup.ps1, kotor2 step). Part fields for it: cast (extra
+// digest records: people the module's scripts spawn, who are not in its .git).
 // Death: back to the last checkpoint (the start of the current step), its enemies reset.
-// Save (localStorage SAVE_KEY): written at every checkpoint and part change; ?resume=1 picks it up.
+// Save (localStorage, saveKey: one per game): written at every checkpoint and part change; ?resume=1 picks it up.
 import * as THREE from 'three';
 import { Fighter, FIGHTERS } from './boss.js';
 import { Minimap } from './minimap.js';
 import { Life } from './life.js';
+import { K2_CAMPAIGNS, K2_SPEAKERS } from './campaign_k2.js';
+import { K2B_CAMPAIGNS, K2B_SPEAKERS } from './campaign_k2b.js';
 
 const FORCE_FIELDS = false; // red force fields on locked doors / gates (doors + opens data kept)
 
@@ -264,7 +272,7 @@ export const CAMPAIGNS = {
         // d6: shut until Trask's "something behind here" (end_cut01 opens it on Bandon)
         locked: ['d1', 'd2', 'd3', 'd9', 'd6'],
         steps: [
-          { type: 'interact', obj: 'Grab your gear from the footlocker', at: [10.8, 21.87], r: 2.2, label: 'FOOTLOCKER',
+          { type: 'interact', obj: 'Grab your gear from the footlocker', at: [10.8, 21.87], r: 2.2, label: 'FOOTLOCKER', gear: true,
             say: [{ d: 'end_trask01', who: T, e: [55, 73] }],
             opens: ['d5'] },
           { type: 'clear', obj: 'Fight past the boarding party', trigger: [29, 21, 4.5],
@@ -730,7 +738,7 @@ export const CAMPAIGNS = {
         doors: { h0: [215.92, 46.31, -3.14], h1: [243.03, 75.49, -1.57], h2: [215.92, 104.67, 0] },
         locked: ['h0', 'h1', 'h2'],
         steps: [
-          { type: 'scene', obj: 'Stand before the Jedi Council', trigger: [96, 40, 5],
+          { type: 'scene', obj: 'Stand before the Jedi Council', trigger: [96, 40, 5], gear: true,
             actions: [['face', 'dan13_vandar', 'player'], ['face', 'dan13_vrook', 'player'], ['face', 'dan13_zhar', 'player'], ['face', 'dan13_dorak', 'player'],
               ['say', [{ d: 'dan13_vandar', e: [119, 120, 136] }, { d: 'dan13_vandar', who: 'Vandar Tokare', e: [140, 146, 150] }]],
               ['say', [{ d: 'dan13_zhar', who: 'Zhar Lestin', e: [39, 40, 41] }]]] },
@@ -1963,7 +1971,7 @@ export const CAMPAIGNS = {
               ['remove', 'carth'], ['remove', 'bastila']],
             opens: ['d2'] },
           // the equipment room through the aft hall (lev40_wpequiproom); Carth and Bastila come along
-          { type: 'interact', obj: 'Recover your gear', at: [12.54, 73.1], r: 2, label: 'EQUIPMENT',
+          { type: 'interact', obj: 'Recover your gear', at: [12.54, 73.1], r: 2, label: 'EQUIPMENT', gear: true,
             join: [['carth', 26.22, 48.76], ['bastila', 24.41, 48.61]], opens: ['d10'] },
           // lev40_idletech x3 (unarmed techs in KOTOR) at their own spots
           { type: 'clear', obj: 'Fight through the techs\' corridor', trigger: [50, 72, 4],
@@ -2478,8 +2486,14 @@ export const CAMPAIGNS = {
   },
 };
 
-export const SAVE_KEY = 'kotordmc.save.v1';
-export const loadSave = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; } };
+// KOTOR 2: campaign_k2.js, campaign_k2b.js
+Object.assign(CAMPAIGNS, K2_CAMPAIGNS, K2B_CAMPAIGNS);
+Object.assign(SPEAKERS, K2_SPEAKERS, K2B_SPEAKERS);
+
+// KOTOR 1 and KOTOR 2 are separate stories with a save each
+export const gameOf = (id) => CAMPAIGNS[id]?.game || 'k1';
+const saveKey = (game) => (game === 'k2' ? 'kotordmc.save.k2.v1' : 'kotordmc.save.v1');
+export const loadSave = (game = 'k1') => { try { return JSON.parse(localStorage.getItem(saveKey(game)) || 'null'); } catch { return null; } };
 export const BEST_KEY = 'kotordmc.campaignBest.';
 const GRADES = ['D', 'C', 'B', 'A', 'S'];
 
@@ -2500,9 +2514,10 @@ function partActors(p) {
 
 // stage-shaped description of one part (the loader reads models, map, loadout and music from it)
 export function campaignStage(id, partIdx) {
-  const c = CAMPAIGNS[id];
-  if (!c || c.planned) return null;
-  const p = c.parts[Math.min(partIdx, c.parts.length - 1)];
+  const def = CAMPAIGNS[id];
+  if (!def || def.planned) return null;
+  const p = def.parts[Math.min(partIdx, def.parts.length - 1)];
+  const c = { ...def, ...p.play }; // played as a teammate: own body, head, weapon, styles
   const kinds = new Set(), fighters = new Set();
   for (const s of p.steps) {
     for (const [k] of s.spawn || []) kinds.add(k);
@@ -2511,9 +2526,11 @@ export function campaignStage(id, partIdx) {
   }
   for (const s of p.steps) for (const [k] of s.from || []) kinds.add(k);
   const actors = partActors(p);
-  return { name: c.name + ': ' + p.title.replace(/^.*?: /, ''), map: p.map, outfit: p.outfit || c.outfit, forceOutfit: p.outfit || null,
-    weapon: c.weapon, powers: c.powers, allies: p.allies || [], music: p.music || c.music, at: p.at,
-    waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: p.people || false, actors: [...actors], models: p.models || [] };
+  return { name: c.name + ': ' + p.title.replace(/^.*?: /, ''), map: p.map, outfit: p.outfit || c.outfit, forceOutfit: p.outfit || p.play?.outfit || null, play: p.play || null,
+    game: c.game || null,
+    weapon: p.weapon || c.weapon, powers: c.powers, allies: p.allies || [], music: p.music || c.music, at: p.at,
+    waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: p.people || false, actors: [...actors], models: p.models || [],
+    cast: p.cast || [], head: c.head || null, hero: c.hero || 'Revan', sword: c.sword || null };
 }
 
 // red force field texture: scanlines + bright rim (KOTOR force field look)
@@ -2546,7 +2563,7 @@ export class Campaign {
     game.audio.locked = true; // the campaign picks the music (area theme / battle), not the menu track
     this.part = this.def.parts[this.partIdx];
     // run stats (carried across parts of one run, and across sessions by the save)
-    const save = new URLSearchParams(location.search).get('resume') ? loadSave() : null;
+    const save = new URLSearchParams(location.search).get('resume') ? loadSave(gameOf(id)) : null;
     this.resume = save && save.campaign === id && save.part === this.partIdx ? save : null;
     this.run = this.resume?.run ? { ...this.resume.run }
       : { id, part: this.partIdx, time: 0, deaths: 0, dmg: 0, styleSum: 0, combatT: 0, kills: 0, hp: null };
@@ -2619,6 +2636,7 @@ export class Campaign {
       const k = Math.min(this.resume.step || 0, P.steps.length - 1);
       for (let i = 0; i < k; i++) {
         const s = P.steps[i];
+        if (s.gear) g.wearGear();
         for (const o of s.opens || []) this.open(o);
         for (const [id, kx, ky] of s.join || []) this._join(id, kx, ky);
         for (const id of s.leave || []) this._leave(id);
@@ -2637,7 +2655,9 @@ export class Campaign {
     this.checkpoint = g.player.pos.clone();
     if (g.world?.nav) this.minimap = new Minimap(g);
     $('stageInfo').textContent = `${this.def.name} · part ${this.partIdx + 1}/${this.def.parts.length}${this.def.powers ? '' : ' · no Force powers'}`;
-    this.dlgReady.then(() => this.next()); // the first lines need their conversations loaded
+    // the first lines need their conversations loaded. A chapter's new styles are taught as it starts,
+    // or with the gear when it starts without any (_done)
+    this.dlgReady.then(() => g.tutor.run(g.story && !g.story.gear ? g.story.fresh : [], () => this.next()));
   }
 
   _field([kx, ky, bearing], blast = false) {
@@ -2673,7 +2693,8 @@ export class Campaign {
       obj: add('campObj', '<b></b><span></span>'),
       mark: add('campMark', '<i></i><span></span>'),
       use: add('campUse', '<span></span><div><i></i></div>'),
-      dlg: add('campDlg', '<b></b><p></p><small>A / Space ▶</small>', document.body),
+      dlg: add('campDlg', '<b></b><p></p><ol></ol><small>A / Space ▶</small>', document.body),
+      bars: add('talkBars', '<i></i>', document.body),
       fade: add('campFade', '', document.body),
       res: add('campRes', '', document.body),
     };
@@ -2700,7 +2721,7 @@ export class Campaign {
   // where the game is saved: the current checkpoint (start of this step)
   _save(partIdx = this.partIdx, stepIdx = this.stepIdx, at = this.checkpoint) {
     const P = this.def.parts[partIdx] || this.part;
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ campaign: this.id, part: partIdx, step: stepIdx,
+    localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ campaign: this.id, part: partIdx, step: stepIdx,
       at: at ? [at.x, at.y, at.z].map((v) => Math.round(v * 100) / 100) : null, hp: Math.max(this.game.player.hp, 40),
       run: this.run, name: this.def.name, title: P.title, obj: P.steps[stepIdx]?.obj || '', t: Date.now() }));
   }
@@ -2797,6 +2818,9 @@ export class Campaign {
     const after = () => {
       if (s.type === 'exit' || s.exit) { this._endPart(); return; }
       this.game.popup('OBJECTIVE COMPLETE');
+      // story loadout: this step hands over the clothes and weapons, then the chapter's new styles
+      const G = this.game;
+      if (s.gear && G.story?.gear) { G.wearGear(); G.tutor.run(G.story.fresh, () => this.next()); return; }
       this.next();
     };
     if (s.then) this.talk(s.then, after); else after();
@@ -2842,19 +2866,21 @@ export class Campaign {
     g.allies = g.allies.filter((a) => !a.removed);
   }
 
-  // area theme <-> battle music: battle as soon as an enemy is up, back to the theme 4 s after the
-  // last one falls
+  // area theme <-> battle music: battle as soon as an enemy is up; 2 s after the last
+  // one falls the battle track's stinger ends it, then the theme
   _music(fight) {
     const g = this.game;
     const want = fight ? this.musicBattle || this.musicDay : this.musicDay;
     if (want === this._track) return;
+    const was = this._track;
     this._track = want;
-    g.audio.setTrack(want, false);
+    if (!fight && was && was === this.musicBattle) g.audio.endBattle(want); // KOTOR's battle stinger, then the theme
+    else g.audio.setTrack(want, false);
   }
   _musicTick(dt) {
     const g = this.game;
     const fight = (this.active?.enemies || []).some((e) => !e.dead && !e.removed) || (g.boss && !g.boss.dead);
-    this._fightT = fight ? 4 : Math.max(0, (this._fightT || 0) - dt);
+    this._fightT = fight ? 2 : Math.max(0, (this._fightT || 0) - dt);
     this._music(this._fightT > 0);
   }
 
@@ -2862,7 +2888,7 @@ export class Campaign {
   update(dt, input) {
     const g = this.game;
     this.life?.update(dt);
-    if (!this.modal) this._musicTick(dt);
+    if (!this.modal || this.modal === 'results') this._musicTick(dt);
     if (this.modal === 'talk') { if (input.uiPressed('jump') || input.uiPressed('melee')) this._advance(); return; }
     if (this.modal === 'results') { this._resultsInput(input); return; }
     if (this.modal === 'fade') return;
@@ -2954,11 +2980,15 @@ export class Campaign {
         const n = npc(act[1]);
         const t = act[2] === 'player' ? g.player : npc(act[2]);
         if (n && t) n.face(t.pos);
+        if (n && act[2] === 'player') this._facer = n; // the talk close-up's best guess for an untagged speaker
         return true;
       }
       case 'arm': npc(act[1])?.arm(act[2], act[3]); return true;
       case 'wait': st.t = (st.t || 0) + dt; return st.t >= act[1];
       case 'remove': npc(act[1])?.remove(); return true;
+      case 'hideProp': // ['hideProp', tag]: a prop of the area goes away (a force cage switched off)
+        for (const p of L?.props || []) if (p.rec.tag === act[1]) p.model.root.visible = false;
+        return true;
       case 'die': npc(act[1])?.die(); return true;
       case 'popup': g.popup(act[1]); return true;
       case 'shoot': {
@@ -3082,21 +3112,42 @@ export class Campaign {
   onHurt(dmg) { this.run.dmg += dmg; }
 
   // ---------------------------------------------------------------- dialogue
-  // conversation nodes -> [speaker, text, voice] lines (nodes whose conversation isn't built are skipped)
+  // conversation nodes -> lines { who, text, vo, tag, opts, pick } (nodes whose conversation isn't
+  // built are skipped). KOTOR style (user): each NPC line is followed by the player's numbered
+  // replies from the .dlg, the one that leads on to the next quoted line preselected
   _lines(lines) {
     const out = [];
+    const hero = this.part?.play?.hero || this.def.hero || 'Revan';
+    const name = (t) => t.trim().replace(/<FullName>|<FirstName>/g, hero); // KOTOR's player-name tokens
     for (const l of lines) {
-      if (Array.isArray(l)) { out.push(l); continue; }
+      if (Array.isArray(l)) { out.push({ who: l[0], text: l[1], vo: l[2] }); continue; }
       const D = this.dlg?.[l.d];
       if (!D) continue;
       for (const i of l.e || []) {
         const e = D.e[i];
-        if (e && e[1].trim()) out.push([l.who || SPEAKERS[e[0]] || e[0] || '', e[1].trim(), e[2]]);
+        if (e && e[1].trim()) out.push({ who: l.who || SPEAKERS[e[0]] || e[0] || l.own || '', text: name(e[1]), vo: e[2], tag: e[0], d: l.d, i, D });
       }
       for (const i of l.r || []) {
         const r = D.r[i];
-        if (r && r[0].trim()) out.push([l.who || 'Revan', r[0].trim(), r[1]]);
+        if (r && r[0].trim()) out.push({ who: l.who || hero, text: name(r[0]), player: true, d: l.d, r: i });
       }
+    }
+    // the reply choices under each entry
+    for (let k = 0; k < out.length; k++) {
+      const ln = out[k];
+      if (ln.i == null) continue;
+      const ids = (ln.D.e[ln.i][3] || []).filter((j) => ln.D.r[j]?.[0]?.trim());
+      if (!ids.length) continue;
+      const nx = out[k + 1], same = nx && nx.d === ln.d;
+      // an explicit reply line right after it is the choice itself (not spoken twice)
+      let pick = same && nx.r != null ? ids.indexOf(nx.r) : -1;
+      if (pick >= 0) out.splice(k + 1, 1);
+      else if (same && nx.i != null) pick = ids.findIndex((j) => ln.D.r[j][1].includes(nx.i));
+      const seen = new Set(), opts = [];
+      const pickText = name(ln.D.r[ids[Math.max(0, pick)]][0]);
+      for (const j of ids) { const t = name(ln.D.r[j][0]); if (!seen.has(t)) { seen.add(t); opts.push(t); } }
+      ln.opts = opts;
+      ln.pick = Math.max(0, opts.indexOf(pickText));
     }
     return out;
   }
@@ -3107,39 +3158,72 @@ export class Campaign {
     this.afterTalk = then;
     this.modal = 'talk';
     this.el.dlg.style.display = 'block';
+    document.body.classList.add('talking');
     this._advance(true);
   }
 
+  // who is talking, for the close-up: the speaker tag's NPC, a teammate / boss by name, the NPC
+  // the scene just turned toward the player, else the nearest person
+  _speakerEnt(ln) {
+    const g = this.game, L = this.life;
+    if (ln.player || (ln.tag && ln.tag === this.part?.play?.tag)) return g.player;
+    if (/\((comm|through the Force)\)/i.test(ln.who || '')) return null; // over the communicator: nobody to look at
+    if (ln.tag) {
+      const n = L?.get(ln.tag, false);
+      if (n && !n.dead) return n;
+    }
+    const byName = [...g.allies, g.boss, ...g.enemies].find((f) => f && !f.dead && !f.dormant && f.cfg?.name && f.cfg.name.toLowerCase() === (ln.who || '').toLowerCase());
+    if (byName) return byName;
+    if (this._facer && !this._facer.removed && !this._facer.dead) return this._facer;
+    let best = null, bd = 9;
+    for (const n of L?.npcs || []) {
+      if (n.dead || n.removed) continue;
+      const d = Math.hypot(n.pos.x - g.player.pos.x, n.pos.z - g.player.pos.z);
+      if (d < bd) { bd = d; best = n; }
+    }
+    return best;
+  }
+
   _advance(first = false) {
-    if (!first && this._typing) { this._typing = false; this.el.dlg.querySelector('p').textContent = this._line; return; }
+    const box = this.el.dlg, p = box.querySelector('p'), ol = box.querySelector('ol');
     const ln = this.queue.shift();
     if (!ln) {
       this.modal = null;
-      this.el.dlg.style.display = 'none';
+      box.style.display = 'none';
+      document.body.classList.remove('talking');
+      this.talkCam = null;
       const f = this.afterTalk; this.afterTalk = null;
       f?.();
       return;
     }
-    const [who, text, vo] = ln;
-    this.el.dlg.querySelector('b').textContent = who;
+    this._ln = ln;
+    box.querySelector('b').textContent = ln.who;
+    box.classList.toggle('mine', !!ln.player);
+    ol.innerHTML = '';
+    // the close-up (main.js talk camera): the speaker's face, seen past the listener
+    let ent = this._speakerEnt(ln);
+    if (ent && ent !== this.game.player && ent.pos.distanceTo(this.game.player.pos) > 25) ent = null; // too far for a close-up
+    this.talkCam = ent ? { ent, to: ln.player ? (this._lastEnt || null) : this.game.player } : null;
+    if (!ln.player && ent) this._lastEnt = ent;
     // the line's KOTOR voice-over (assets/audio/vo, from the install)
     if (this._vo) { this._vo.pause(); this._vo = null; }
-    if (vo) {
-      const a = new Audio('assets/audio/vo/' + vo);
+    if (ln.vo) {
+      const a = new Audio('assets/audio/vo/' + ln.vo);
       a.volume = Math.min(1, (this.game.audio.sfxVol ?? 1) * 1.1);
       a.play().catch(() => {});
       this._vo = a;
     }
-    const p = this.el.dlg.querySelector('p');
-    this._line = text; this._typing = true;
-    let i = 0;
-    const tick = () => {
-      if (!this._typing || this._line !== text) return;
-      i += 2;
-      p.textContent = text.slice(0, i);
-      if (i < text.length) setTimeout(tick, 16); else this._typing = false;
-    };
-    tick();
+    p.textContent = ln.text; // the whole line at once, like KOTOR (user: no typewriter)
+    this._showOpts();
+  }
+
+  // the player's replies, numbered like KOTOR's; the story's choice is already picked,
+  // A / Space says it and goes on
+  _showOpts() {
+    const ln = this._ln, ol = this.el.dlg.querySelector('ol');
+    if (!ln?.opts || ol.children.length) return;
+    ln.opts.forEach((t, k) => { const li = document.createElement('li'); li.textContent = t; ol.appendChild(li); });
+    ol.children[ln.pick]?.classList.add('pick');
   }
 
   // ---------------------------------------------------------------- end of a part / the run
@@ -3172,7 +3256,7 @@ export class Campaign {
   }
 
   _results() {
-    const ids = Object.keys(CAMPAIGNS), nid = ids[ids.indexOf(this.id) + 1];
+    const ids = Object.keys(CAMPAIGNS).filter((k) => gameOf(k) === gameOf(this.id)), nid = ids[ids.indexOf(this.id) + 1];
     this.nextId = nid && !CAMPAIGNS[nid].planned ? nid : null;
     const g = this.grades(), r = this.run;
     const key = BEST_KEY + this.id;
@@ -3182,9 +3266,9 @@ export class Campaign {
     // the story goes on: Continue starts the next campaign in the chain (or there is nothing left)
     if (this.nextId) {
       const n = CAMPAIGNS[this.nextId];
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ campaign: this.nextId, part: 0, step: 0, at: null, hp: null, run: null,
+      localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ campaign: this.nextId, part: 0, step: 0, at: null, hp: null, run: null,
         name: n.name, title: n.parts[0].title, obj: n.parts[0].steps[0]?.obj || '', t: Date.now() }));
-    } else localStorage.removeItem(SAVE_KEY);
+    } else localStorage.removeItem(saveKey(gameOf(this.id)));
     const row = (label, val, gr) => `<tr><td>${label}</td><td>${val}</td><td class="g g${gr}">${GRADES[gr]}</td></tr>`;
     this.el.res.innerHTML = `<h2>MISSION COMPLETE</h2><h3>${this.def.name}</h3>
       <table>${row('Clear time', fmtTime(r.time) + ` <small>(par ${fmtTime(this.def.par || 600)})</small>`, g.time)}

@@ -26,13 +26,17 @@ Republic enemies, in KOTOR's own areas, in your browser.
 7. **Form VII: Juyo**, Vergil (Force Edge): two sabers, maximum power
 8. **Teräs Käsi**, Dante (Balrog): unarmed
 
+In the campaign, styles and outfits unlock chapter by chapter, each new style with a short tutorial.
+To have everything from the start: **Loadout > Campaign: Unlock all**.
+
 ## How to play
 
 **You only need the launcher download and your own copies of the games. Nothing else to install.**
 Python, the conversion tools and everything else are inside the download.
 
 1. Own **Star Wars: Knights of the Old Republic** (PC, Steam or GOG) and **Devil May Cry 5**
-   (PC, Steam), installed.
+   (PC, Steam), installed. Optional: **KOTOR II: The Sith Lords** (PC, Steam or GOG) adds the
+   KOTOR 2 campaigns: Peragus, the Harbinger, Telos, Nar Shaddaa, Dxun and Onderon.
 2. Download the latest `kotor-dmc-fanmod-*.zip` from
    [Releases](https://github.com/vmasdani/kotor-dmc/releases) and unzip it anywhere.
    Don't use GitHub's green "Code" button: that's the source code, without the launcher.

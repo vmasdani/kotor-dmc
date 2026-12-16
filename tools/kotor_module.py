@@ -3,7 +3,8 @@
 # (.utc / .utp, module first, then the global templates) and resolves each one to the model,
 # head and texture KOTOR would show (appearance.2da, heads.2da, placeables.2da).
 #
-# Usage: python kotor_module.py <module dir> <templates dir> <2da dir> <out.json>
+# Usage: python kotor_module.py <module dir> <templates dir> <2da dir> <out.json> [--prefix k2/]
+#        (prefix: put before every model / texture / music name, so KOTOR 2's files stay apart)
 #        python kotor_module.py --appearance <2da dir> <row> [<texvar>]     (one appearance row)
 # Writes { creatures: [...], placeables: [...], models: [...], textures: [...] }.
 # Personal use only: reads locally extracted game files.
@@ -58,8 +59,10 @@ class Tables:
         except (IndexError, TypeError):
             return ''
 
-    def appearance(self, row, texvar=0):
-        """appearance row -> { model, head, tex, label, female, creature }"""
+    def appearance(self, row, texvar=0, worn=None):
+        """appearance row -> { model, head, tex, label, female, creature }
+        worn = (body variation, texture variation) of the armour or clothes someone wears: variation 1 is
+        the bare body (modela), 2 the clothes (modelb)... That column holds the body the game shows"""
         a = self.app[row]
         lab = a.get('label', '')
         mt = a.get('modeltype', '')
@@ -67,6 +70,11 @@ class Tables:
         if mt == 'B':
             out['model'] = a.get('modela', '').lower()
             ta = a.get('texa', '').lower()
+            if worn:
+                col = chr(ord('a') + worn[0] - 1)
+                mw = a.get('model' + col, '').lower()
+                if mw and mw != '****':
+                    out['model'], ta, texvar = mw, a.get('tex' + col, '').lower().replace('****', ''), worn[1]
             # the body texture comes from the clothes' texture variation (01, 02...)
             if ta and texvar:
                 out['tex'] = '%s%02d' % (ta, texvar)
@@ -102,7 +110,18 @@ def find(name, ext, dirs):
     return None
 
 
-def digest(mod_dir, tpl_dir, tables):
+def worn(u, dirs):
+    """(body variation, texture variation) of the armour a creature template has on, or None"""
+    for e in u.get('Equip_ItemList', []):
+        p = find((e.get('EquippedRes') or '').lower(), 'uti', dirs)
+        if p:
+            i = read_gff(p)
+            if i.get('BodyVariation'):
+                return i['BodyVariation'], i.get('TextureVar') or 1
+    return None
+
+
+def digest(mod_dir, tpl_dir, tables, dress=False):
     git = sorted(f for f in os.listdir(mod_dir) if f.endswith('.git'))
     if not git:
         raise SystemExit(mod_dir + ': no .git')
@@ -122,7 +141,7 @@ def digest(mod_dir, tpl_dir, tables):
         app = u.get('Appearance_Type')
         if app is None or app >= len(tables.app):
             continue
-        a = tables.appearance(app, u.get('TextureVar', 0) or 0)
+        a = tables.appearance(app, u.get('TextureVar', 0) or 0, worn(u, dirs) if dress else None)
         if not a['model'] or a['model'] == '****':
             continue
         creatures.append({
@@ -179,13 +198,28 @@ def digest(mod_dir, tpl_dir, tables):
             'music': music}
 
 
+def prefixed(d, pre):
+    """every asset name in a digest with `pre` in front"""
+    for rec in d['creatures'] + d['placeables'] + d['doors']:
+        for k in ('model', 'head', 'tex'):
+            if rec.get(k):
+                rec[k] = pre + rec[k]
+    d['models'] = [pre + m for m in d['models']]
+    d['textures'] = [pre + t for t in d['textures']]
+    d['music'] = {k: pre + v if v else '' for k, v in d['music'].items()}
+    return d
+
+
 if __name__ == '__main__':
     if sys.argv[1] == '--appearance':
         t = Tables(sys.argv[2])
         print(json.dumps(t.appearance(int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else 0)))
         sys.exit(0)
     mod_dir, tpl_dir, dir2da, out = sys.argv[1:5]
-    d = digest(mod_dir, tpl_dir, Tables(dir2da))
+    # KOTOR 2 (prefix): people are dressed in what their template wears
+    d = digest(mod_dir, tpl_dir, Tables(dir2da), '--prefix' in sys.argv)
+    if '--prefix' in sys.argv:
+        d = prefixed(d, sys.argv[sys.argv.index('--prefix') + 1])
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     json.dump(d, open(out, 'w'), separators=(',', ':'))
     print('%s: %d creatures, %d placeables, %d models' % (os.path.basename(out), len(d['creatures']), len(d['placeables']), len(d['models'])))

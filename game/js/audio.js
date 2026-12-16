@@ -127,6 +127,7 @@ export class GameAudio {
 
   // Nero voice line from a category; chance < 1 skips some, and lines never overlap
   say(cat, chance = 1, now = performance.now() / 1000) {
+    if (this.noVoice) return; // KOTOR 2: Meetra doesn't speak with Nero's voice (user)
     const list = this.voice && this.voice[cat];
     if (!list || !list.length || Math.random() > chance || now - this.voiceT < 0.9) return;
     this.voiceT = now;
@@ -186,7 +187,44 @@ export class GameAudio {
     return this.tracks;
   }
 
-  setTrack(t, save = true) {
+  // the end of a fight, KOTOR's way (ambientmusic.2da stinger1): the battle track's own closing piece
+  // (mus_bat_x -> mus_sbat_x) plays over it while it fades, then the area's theme comes in.
+  // Without that file it is just a cross-fade
+  endBattle(next) {
+    const cur = this.track || '';
+    this._stopSting();
+    this.track = next;
+    const run = this._mrun = {};
+    const then = () => { if (this._mrun === run) { this._stopSting(); this.setTrack(next, false, 1.5); } };
+    const s = /mus_bat_/.test(cur) ? new Audio('assets/audio/bgm/' + cur.replace('mus_bat_', 'mus_sbat_').replace('.mp3', cur.startsWith('k2/') ? '.mp3' : '.wav')) : null;
+    this._fade(0, s ? 0.7 : 1.6, () => { this.music.pause(); if (!s || s.error || s.paused) then(); });
+    if (!s) return;
+    this.sting = s;
+    s.volume = this.musicVol;
+    s.onended = then;
+    s.onerror = () => { if (this.music.paused) then(); };
+    s.play().catch(() => { if (this.sting === s) s.onerror?.(); });
+  }
+  _stopSting() { if (this.sting) { this.sting.onended = this.sting.onerror = null; this.sting.pause(); this.sting = null; } }
+  // the music element's volume glides to k x the music volume
+  _fade(k, sec, done) {
+    clearInterval(this._fadeId);
+    const from = this._mk ?? 1, t0 = performance.now();
+    this._fadeId = setInterval(() => {
+      const f = Math.min(1, (performance.now() - t0) / (sec * 1000));
+      this._mk = from + (k - from) * f;
+      this.music.volume = this.musicVol * this._mk;
+      if (f >= 1) { clearInterval(this._fadeId); done?.(); }
+    }, 40);
+  }
+
+  setTrack(t, save = true, fadeIn = 0) {
+    this._mrun = null;
+    this._stopSting();
+    clearInterval(this._fadeId);
+    this._mk = fadeIn ? 0 : 1;
+    this.music.volume = this.musicVol * this._mk;
+    if (fadeIn) this._fade(1, fadeIn);
     this.track = t;
     if (save) localStorage.setItem('kotordmc.bgm', t);
     if (!t) { this.music.pause(); return; }
@@ -195,7 +233,7 @@ export class GameAudio {
   }
 
   setSfxVolume(v) { this.sfxVol = v; localStorage.setItem('kotordmc.sfxVol', v); if (this.out) this.out.gain.value = v; }
-  setMusicVolume(v) { this.musicVol = v; localStorage.setItem('kotordmc.musicVol', v); this.music.volume = v; }
+  setMusicVolume(v) { this.musicVol = v; localStorage.setItem('kotordmc.musicVol', v); this.music.volume = v * (this._mk ?? 1); if (this.sting) this.sting.volume = v; }
 }
 
 // "mus_bat_sithbs.mp3" -> "Battle: sithbs"

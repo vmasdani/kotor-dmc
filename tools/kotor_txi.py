@@ -4,6 +4,7 @@
 # transparency: scorch-mark decals, grates, foliage. The game reads the manifest (world.js).
 #
 # Usage: python kotor_txi.py <extracted dir> <out.json>
+# Textures under <extracted dir>/kotor2 (the KOTOR 2 install) are listed as k2/<name>.
 # Personal use only: reads locally extracted game files.
 import json, os, re, sys
 
@@ -24,15 +25,16 @@ def txi_of(path):
 def main(root, out):
     mask, add = set(), set()
     for dp, _, fs in os.walk(root):
+        pre = 'k2/' if os.path.relpath(dp, root).replace('\\', '/').split('/')[0] == 'kotor2' else ''
         for f in fs:
             n, ext = os.path.splitext(f)
             if ext.lower() not in ('.tpc', '.txi'):
                 continue
             t = txi_of(os.path.join(dp, f))
             if MASK.search(t):
-                mask.add(n.lower())
+                mask.add(pre + n.lower())
             if ADD.search(t):
-                add.add(n.lower())
+                add.add(pre + n.lower())
     json.dump({'mask': sorted(mask), 'additive': sorted(add)}, open(out, 'w'), separators=(',', ':'))
     print('%s: %d with an alpha mask, %d additive' % (os.path.basename(out), len(mask), len(add)))
 

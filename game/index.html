@@ -29,7 +29,8 @@ setTimeout(function () {
 <div id="loading">Loading…</div>
 <div id="menu" style="display:none">
   <h1>KNIGHTS OF THE OLD REPUBLIC <span>× DEVIL MAY CRY</span></h1>
-  <div id="menuMain" class="col"></div>
+  <div id="menuGame" class="col"></div>
+  <div id="menuMain" class="col" style="display:none"></div>
   <div id="menuStages" class="col" style="display:none"></div>
   <div id="menuCampaign" class="col" style="display:none"></div>
   <div id="menuLoadout" class="col" style="display:none"></div>
@@ -44,6 +45,7 @@ setTimeout(function () {
     <div id="kills"></div>
     <div id="stageInfo"></div>
     <div id="form" title="D-pad / 1-4"></div>
+    <div id="dpadView"></div>
     <div id="dbgMove"></div>
     <div id="fire"></div>
   </div>
@@ -58,7 +60,7 @@ setTimeout(function () {
   <div id="pad"></div>
 </div>
 
-<div id="hintToast">Press <b>H</b> (or Options Press <b>H</b> (or Options &gt; Controls) to show the controlsgt; Controls panel) to show the controls</div>
+<div id="hintToast">Press <b>H</b> (or Options &gt; Controls panel) to show the controls</div>
 <div id="photoHint" class="hidden"><b>PHOTO MODE</b> · move: left stick / WASD · look: right stick / mouse · up: A / RT / Space · down: LT / C · fast: RB / Shift · hide HUD: Y / H · exit: Start / P / B / Esc</div>
 <div id="help" class="hidden">
   <h3>Controls <small>(H to hide · layout A / B in Options · Start / P: photo mode)</small></h3>
@@ -98,6 +100,8 @@ setTimeout(function () {
   <div class="row"><button id="bExport">Export bindings JSON</button><button id="bReset">Reset</button></div>
   <div class="row"><label><input type="checkbox" id="bDummies"> Training dummies: enemies stand still (free play only)</label></div>
   <div class="row"><label><input type="checkbox" id="bMoveNames"> Show move names (Rebellion, Combo B, ...)</label></div>
+  <div class="row"><label>Campaign loadout <select id="loadoutSel"></select></label> (reloads)
+    <label><input type="checkbox" id="bTutor"> Always show tutorials</label></div>
   <div class="row"><label><input type="checkbox" id="bMirror"> Mirror moveset: blaster in LEFT hand, sword in RIGHT (reloads)</label></div>
   <div class="row"><button id="bMenu">Main menu</button></div>
   <div class="row"><label>Stage <select id="stageSel"></select></label> (reloads; stages set outfit, weapon and powers: no Force powers before Dantooine)</div>

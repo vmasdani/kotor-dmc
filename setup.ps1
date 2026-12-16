@@ -5,15 +5,16 @@
 # Usage (from the mod folder):
 #   powershell -ExecutionPolicy Bypass -File setup.ps1
 #   ... -Kotor <dir> -Dmc5 <dir> -Python <python.exe>   (skip auto-detection)
-#   ... -Only kotor,dmc5                               (rebuild only some parts)
+#   ... -Kotor2 <dir>                                  (optional: KOTOR 2, adds its campaigns)
+#   ... -Only kotor,dmc5,kotor2                        (rebuild only some parts)
 #   ... -Auto [-NoVgmstream]                           (no prompts: used by KotorDMC.exe; installs the
 #                                                       pip packages, downloads vgmstream unless -NoVgmstream)
 #
 # Order: DMC5 (skeleton + Nero / Dante / Vergil animations, Nero's voice)
 #        -> KOTOR (models, maps, textures, animations, music, sounds, voices).
 param(
-  [string]$Kotor = '', [string]$Dmc5 = '', [string]$Python = '',
-  [string[]]$Only = @('dmc5', 'kotor'),
+  [string]$Kotor = '', [string]$Dmc5 = '', [string]$Kotor2 = '', [string]$Python = '',
+  [string[]]$Only = @('dmc5', 'kotor', 'kotor2'),
   [switch]$Auto, [switch]$NoVgmstream
 )
 # Continue: in PowerShell 5.1, 'Stop' turns any stderr line from python / child tools into a
@@ -78,11 +79,19 @@ foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games\1207666283', 'HKLM:\SOF
   $p = (Get-ItemProperty $k -ErrorAction SilentlyContinue).path
   if ($p) { $gogKotor += $p }
 }
+$gogKotor2 = @()
+foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games\1421404581', 'HKLM:\SOFTWARE\GOG.com\Games\1421404581') {
+  $p = (Get-ItemProperty $k -ErrorAction SilentlyContinue).path
+  if ($p) { $gogKotor2 += $p }
+}
 
 Say "`n== Looking for your games"
-$need = @{ kotor = $Only -contains 'kotor'; dmc5 = $Only -contains 'dmc5' }
+$need = @{ kotor = $Only -contains 'kotor'; dmc5 = $Only -contains 'dmc5'; kotor2 = $Only -contains 'kotor2' }
 $KotorDir = if ($need.kotor) { Resolve-Game 'kotor' 'Star Wars: Knights of the Old Republic' $Kotor @('swkotor', 'Star Wars Knights of the Old Republic') 'chitin.key' $gogKotor }
 $Dmc5Dir = if ($need.dmc5) { Resolve-Game 'dmc5' 'Devil May Cry 5' $Dmc5 @('Devil May Cry 5') 're_chunk_000.pak' }
+# optional: without it the game simply has no KOTOR 2 campaigns
+$Kotor2Dir = if ($need.kotor2) { Resolve-Game 'kotor2' 'Star Wars: KOTOR II - The Sith Lords (optional)' $Kotor2 @('Knights of the Old Republic II') 'swkotor2.exe' $gogKotor2 }
+if ($need.kotor2 -and -not $Kotor2Dir) { Say '  KOTOR 2 not found: its campaigns are left out' 'Yellow' }
 if ($need.kotor -and -not $KotorDir) { Fail 'KOTOR is required.' }
 if ($need.dmc5 -and -not $Dmc5Dir) { Fail 'Devil May Cry 5 is required (Nero / Dante / Vergil animations).' }
 
@@ -101,7 +110,7 @@ if ($LASTEXITCODE) {
 Say "  $Py" 'Gray'
 
 # remember the folders (local file, never shipped)
-$cfg = [ordered]@{ kotor = $KotorDir; dmc5 = $Dmc5Dir; python = $Py }
+$cfg = [ordered]@{ kotor = $KotorDir; kotor2 = $Kotor2Dir; dmc5 = $Dmc5Dir; python = $Py }
 $old = Get-ModConfig
 foreach ($k in @($cfg.Keys)) { if (-not $cfg[$k] -and $old.$k) { $cfg[$k] = $old.$k } }
 ($cfg | ConvertTo-Json) | Set-Content $script:ModConfigPath -Encoding utf8
@@ -237,7 +246,7 @@ if ($Only -contains 'kotor') {
   Say "`n== KOTOR: characters, weapons, areas, animations, music, sounds, voices"
   $K = Join-Path $E 'kotor'; $KA = Join-Path $A 'kotor'
   New-Item -ItemType Directory -Force $K, $KA | Out-Null
-  $models = 'pmbbm,pmbcm,pmbdm,pmbem,pmbfm,pmbgm,pmbhm,pmbim,pmbjm,pmhc01,pmhc04,n_sithsoldier,n_darthmalak,n_brejikh,n_commm,n_mandalorian,' +
+  $models = 'pmbam,pmbbm,pmbcm,pmbdm,pmbem,pmbfm,pmbgm,pmbhm,pmbim,pmbjm,pmhc01,pmhc04,n_sithsoldier,n_darthmalak,n_brejikh,n_commm,n_mandalorian,' +
     'n_swoopgang,p_juhanibb,p_juhanih,n_repsold,n_traskh,p_bastilabb,p_bastilah,n_darkjedim,n_darkjedif,n_calonord,n_walrusman,n_rodian,' +
     'n_wookiem,n_czerkaoff,comm_a_m,comm_w_m,n_admrlsaulkar,ad_saul,n_rakata,p_carthbb,p_carthh,p_zaalbar,p_missionbb,p_missionh,p_candbb,' +
     'p_candh,p_joleebb,p_joleeh,p_hk47,c_rancor,c_rancors,n_twilekm,twilek_m,n_twilekf,twilek_f02,w_vbroswrd_001,w_vbroshort_001,' +
@@ -252,6 +261,7 @@ if ($Only -contains 'kotor') {
   Prog 80 'KOTOR: effect textures'
   # effect sprites (game/js/kfx.js: blaster bolts, muzzle flash, impacts, Force Charge bursts)
   $fxTex = 'fx_laser_01,fx_laser_02,fx_flare01,fx_flare02,fx_flare03,fx_flare08,fx_muzflash,spark,fx_spark,fx_ring,fx_lensring,fx_star,fx_slash,fx_lightning,fx_distortion'
+  $fxTex += ',pmbi02,pmbi03,pmbj02' # story outfits (game/js/loadout.js): dark robe, Knight robe, Star Forge robes
   PS1 'stage_assets.ps1' @('-Textures', $fxTex, '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 3
 
   # animations (supermodels hold the shared human clips)
@@ -362,6 +372,82 @@ print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_s
   # party / enemy combat voice lines
   Prog 97 'KOTOR: voices'
   PS1 'kotor_barks.ps1' @($KotorDir, (Join-Path $A 'audio\kvo'))
+}
+
+# ================================================================ KOTOR 2 (optional)
+# The Sith Lords campaigns (campaign_k2.js). Built on top of the KOTOR 1 files (player,
+# weapons, human animations). Everything it writes is named k2/..., because KOTOR 2 reuses many of
+# KOTOR 1's file names for different contents.
+if ($need.kotor2 -and $Kotor2Dir) {
+  Say "`n== KOTOR 2: The Sith Lords"
+  $K2 = Join-Path $E 'kotor2'; $KA = Join-Path $A 'kotor'; $KA2 = Join-Path $KA 'k2'
+  New-Item -ItemType Directory -Force $K2, $KA2 | Out-Null
+  # areas, characters, skins and music: read from the campaign scripts (tools/kotor_needs.py); the
+  # areas' own people and props come from their digests below
+  $js2 = ('campaign_k2.js', 'campaign_k2b.js', 'loadout.js' | ForEach-Object { Join-Path $R "game\js\$_" }) -join ';'
+  $needs = @(& $Py (Join-Path $R 'tools\kotor_needs.py') $Kotor2Dir $js2)
+  if ($needs.Count -lt 4) { throw 'kotor_needs.py failed' }
+  $maps2, $models2, $tex2, $bgm2 = $needs
+  # player bodies the armour lists reach besides
+  $models2 += ',pmhc06'; $tex2 += ',pmbc09,pmbd01'
+  Prog 97.2 'KOTOR 2: area people, props and doors'
+  $tbl2 = Join-Path $K2 '2da'; $tpl2 = Join-Path $K2 'templates'; $md2k = Join-Path $KA 'mod\k2'; $mdl2 = Join-Path $K2 'models'
+  New-Item -ItemType Directory -Force $md2k | Out-Null
+  PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $tbl2, '^(appearance|heads|placeables|ambientmusic|genericdoors|baseitems)\.2da$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $tpl2, '\.(utp|utc|utd|uti)$') | Select-Object -Last 1
+  $n = 0; $all2 = $maps2 -split ','
+  foreach ($m in $all2) {
+    Prog (97.2 + 0.4 * $n / $all2.Count) "KOTOR 2: area $m"; $n++
+    $mo = Join-Path $K2 "${m}_mod"
+    # <area>.rim (layout), <area>_s.rim (templates), <area>_dlg.erf (conversations)
+    foreach ($f in "$m.rim", "${m}_s.rim", "${m}_dlg.erf") {
+      $p = Join-Path $Kotor2Dir "modules\$f"
+      if (Test-Path $p) { PS1 'kotor_extract.ps1' @('extract', $p, $mo, '\.(git|are|utc|utp|utd|uti|dlg)$') | Out-Null }
+    }
+    Need (Join-Path $mo "$m.git") "KOTOR 2 area $m"
+    PY 'kotor_module.py' @($mo, $tpl2, $tbl2, (Join-Path $md2k "$m.json"), '--prefix', 'k2/')
+  }
+  $lists = @(& $Py -c @"
+import json, os, sys
+m = set(); t = set(); d = set(); b = set()
+for f in os.listdir(sys.argv[1]):
+    j = json.load(open(os.path.join(sys.argv[1], f)))
+    m |= set(j['models']); t |= set(j['textures']); d |= {x['model'] for x in j['doors'] if x.get('model')}; b |= {v for v in j['music'].values() if v}
+for s in (m - {'k2/plc_invis'}, t, d, b): print(','.join(sorted(x[3:] for x in s)) or '-')
+"@ $md2k)
+  Slice 97.6 98.2 'KOTOR 2: characters and props'
+  PS1 'stage_assets.ps1' @('-K2', '-Models', ((($models2 + ',' + $lists[0]) -split ',' | Sort-Object -Unique) -join ','), '-Game', $Kotor2Dir, '-Python', $Py) | Select-Object -Last 2
+  PS1 'stage_assets.ps1' @('-K2', '-Textures', $tex2, '-Game', $Kotor2Dir, '-Python', $Py) | Select-Object -Last 1
+  if ($lists[1] -ne '-') { PS1 'stage_assets.ps1' @('-K2', '-Textures', $lists[1], '-Game', $Kotor2Dir, '-Python', $Py) | Select-Object -Last 1 }
+  Slice 98.2 99 'KOTOR 2: areas'
+  PS1 'stage_assets.ps1' @('-K2', '-Maps', $maps2, '-Game', $Kotor2Dir, '-Python', $Py) | Select-Object -Last 2
+  Prog 99 'KOTOR 2: animations, dialogue and music'
+  foreach ($dm in ($lists[2] -split ',')) {
+    PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 "$dm.mdl"), (Join-Path $KA2 "danim_$dm.json"), '^(opening1|closing1)$') | Out-Null
+  }
+  # creatures with their own rigs: c_<name>.mdl -> anim_<name>.json (game/js/life.js CREATURE_ANIM)
+  foreach ($d in ('mk1_drd,mk2_drd,drdmkone,drdsentry,turret01,turret02,turret03,cannok,tankdroid,gammorean,drdwar,ithorian,drdprot,drdprobe,' +
+      'khounda,khoundb,hutt,toydarian,condrdm,maalrass,bomabeast,bomabeastv,zakkeg,drdassassin,kinrath,laigrek,tukata,verkaal,hssiss,drexl,malbeast,malbeastl') -split ',') {
+    if (-not (Test-Path (Join-Path $mdl2 "c_$d.mdl"))) { continue } # no area uses it
+    $dr = Join-Path $T "k2_${d}_raw.json"
+    PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 "c_$d.mdl"), $dr,
+      '^(pause1|cwalk|crun|cpause1|cpause2|creadyr|cdamages|cspasm|cdodgeg|cdie|cdead|b0a1|b0a2|g0a1|g0a2|ctaunt)$') | Out-Null
+    PY 'kotor_anim_post.py' @('creature', $dr, (Join-Path $KA2 "anim_$d.json"))
+  }
+  # the HK-50s and T3-M4: party droid rigs, with the human clips' names
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 'p_hk47.mdl'), (Join-Path $KA2 'anim_hk50.json'),
+    '^(pause1|pause2|walk|run|die|dead|b5a1|b5a2|b7a1|b7a2|g7d1|g8a1|g8a2|g1y1|g1z1|g7r1|g7g1|getupdead|tlknorm)$') | Out-Null
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 'p_t3m4.mdl'), (Join-Path $KA2 'anim_t3m4.json'),
+    '^(pause1|pause2|walk|run|die|dead|b5a1|b5a2|g5d1|g1y1|g1z1|tlknorm)$') | Out-Null
+  # Goto's droid body (no creature clips: the human names)
+  if (Test-Path (Join-Path $mdl2 'p_g0t0.mdl')) {
+    PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 'p_g0t0.mdl'), (Join-Path $KA2 'anim_g0t0.json'),
+      '^(walk|run|pause1|pause2|die|dead|b6a1|b6a2|g6d1|g1y1|g1z1|g6r1|g6g1|taunt|talknorm)$') | Out-Null
+  }
+  PY 'kotor_txi.py' @($E, (Join-Path $KA 'tex\_txi.json'))
+  PY 'kotor_dlg.py' @('build', $Kotor2Dir, $K2, $js2, $A, 'k2/')
+  if ($lists[3] -ne '-') { PY 'kotor_audio.py' @('tracks', $Kotor2Dir, (Join-Path $A 'audio\bgm\k2'), $lists[3]) }
+  PY 'kotor_audio.py' @('tracks', $Kotor2Dir, (Join-Path $A 'audio\bgm\k2'), $bgm2)
 }
 
 # ---------------------------------------------------------------- check

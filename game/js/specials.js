@@ -64,16 +64,16 @@ export class DriveWave {
 }
 
 // a lightsaber blade (Spiral Swords, Yamato's sword shield): bright core + KOTOR bolt glow,
-// blade along local +X, hilt at -X
+// blade along local +X, hilt at -X. Spectral (user): see-through, blade and hilt alike
 function makeForceBlade(color = 0x4a9cff) {
   const o = new THREE.Group();
   const core = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.05, 6).rotateZ(Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0xeaf6ff }));
+    new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
   // fx_laser_01's long axis is V: build tall, turn it along X (one upright, one flat)
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.25).rotateZ(Math.PI / 2), fxMat('fx_laser_01', color, 0.9));
-  const glow2 = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.25).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), fxMat('fx_laser_01', color, 0.9));
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.25).rotateZ(Math.PI / 2), fxMat('fx_laser_01', color, 0.28));
+  const glow2 = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.25).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), fxMat('fx_laser_01', color, 0.28));
   const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 8).rotateZ(Math.PI / 2).translate(-0.62, 0, 0),
-    new THREE.MeshStandardMaterial({ color: 0x8a8f98, metalness: 0.8, roughness: 0.35 }));
+    new THREE.MeshBasicMaterial({ color: 0x7fb4ff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
   o.add(core, glow, glow2, hilt);
   return o;
 }

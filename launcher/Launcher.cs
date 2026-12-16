@@ -47,7 +47,7 @@ class Check
 
 class LauncherForm : Form
 {
-    const string KotorGogId = "1207666283";
+    const string KotorGogId = "1207666283", Kotor2GogId = "1421404581";
     // files setup.ps1 must have produced for the game to start (same list as its final check)
     static readonly string[] CoreAssets = {
         "nero_base.json", "nero_dmc5.json", "nero_dmc5_gt.json", "dante_dmc5.json", "vergil_dmc5.json", "v_dmc5.json",
@@ -59,8 +59,8 @@ class LauncherForm : Form
         { ".wav", "audio/wav" }, { ".mp3", "audio/mpeg" }, { ".ogg", "audio/ogg" } };
 
     readonly string root;
-    TextBox txtKotor, txtDmc5, log;
-    Label lblKotor, lblDmc5, lblPy, lblAssets, lblProgress;
+    TextBox txtKotor, txtDmc5, txtKotor2, log;
+    Label lblKotor, lblDmc5, lblKotor2, lblPy, lblAssets, lblProgress;
     ProgressBar progress;
     readonly string baseTitle = "KOTOR x DMC (unofficial fan mod)";
     DateTime buildStart;
@@ -68,7 +68,7 @@ class LauncherForm : Form
     static readonly Regex ProgressLine = new Regex(@"^\[\s*([0-9]+(?:\.[0-9]+)?)%\]\s*(.*)$");
     CheckBox chkVoice;
     Button btnBuild, btnPlay, btnPython;
-    Check kotor, dmc5;
+    Check kotor, dmc5, kotor2;
     string python;
     Process build;
     HttpListener server;
@@ -78,7 +78,7 @@ class LauncherForm : Form
     {
         this.root = root;
         Text = baseTitle;
-        ClientSize = new Size(760, 600);
+        ClientSize = new Size(760, 660);
         MinimumSize = new Size(640, 480);
         Font = new Font("Segoe UI", 9f);
         StartPosition = FormStartPosition.CenterScreen;
@@ -91,42 +91,45 @@ class LauncherForm : Form
 
         AddFolderRow(52, "Star Wars: KOTOR folder (contains chitin.key)", out txtKotor, out lblKotor);
         AddFolderRow(122, "Devil May Cry 5 folder (contains re_chunk_000.pak)", out txtDmc5, out lblDmc5);
+        AddFolderRow(192, "Optional: KOTOR II - The Sith Lords folder (contains swkotor2.exe), adds its campaigns", out txtKotor2, out lblKotor2);
 
-        lblPy = new Label { Left = 12, Top = 194, Width = 560, Height = 20, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+        lblPy = new Label { Left = 12, Top = 264, Width = 560, Height = 20, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         Controls.Add(lblPy);
-        btnPython = new Button { Text = "Get Python", Left = 648, Top = 190, Width = 100, Anchor = AnchorStyles.Top | AnchorStyles.Right, Visible = false };
+        btnPython = new Button { Text = "Get Python", Left = 648, Top = 260, Width = 100, Anchor = AnchorStyles.Top | AnchorStyles.Right, Visible = false };
         btnPython.Click += delegate { Process.Start("https://www.python.org/downloads/"); };
         Controls.Add(btnPython);
 
         chkVoice = new CheckBox {
-            Left = 12, Top = 218, Width = 736, Height = 22, Checked = true, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Left = 12, Top = 288, Width = 736, Height = 22, Checked = true, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             Text = "Download vgmstream (official GitHub build) to decode Nero's voice and Red Queen sounds" };
         Controls.Add(chkVoice);
 
-        lblAssets = new Label { Left = 12, Top = 248, Width = 500, Height = 20, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+        lblAssets = new Label { Left = 12, Top = 318, Width = 500, Height = 20, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         Controls.Add(lblAssets);
-        btnBuild = new Button { Text = "Build game files", Left = 520, Top = 242, Width = 110, Height = 30, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+        btnBuild = new Button { Text = "Build game files", Left = 520, Top = 312, Width = 110, Height = 30, Anchor = AnchorStyles.Top | AnchorStyles.Right };
         btnBuild.Click += delegate { Build(); };
         Controls.Add(btnBuild);
-        btnPlay = new Button { Text = "Play", Left = 638, Top = 242, Width = 110, Height = 30, Anchor = AnchorStyles.Top | AnchorStyles.Right,
+        btnPlay = new Button { Text = "Play", Left = 638, Top = 312, Width = 110, Height = 30, Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
         btnPlay.Click += delegate { Play(); };
         Controls.Add(btnPlay);
 
-        progress = new ProgressBar { Left = 12, Top = 282, Width = 300, Height = 20, Maximum = 1000,
+        progress = new ProgressBar { Left = 12, Top = 352, Width = 300, Height = 20, Maximum = 1000,
             Anchor = AnchorStyles.Top | AnchorStyles.Left, Visible = false };
         Controls.Add(progress);
-        lblProgress = new Label { Left = 320, Top = 284, Width = 428, Height = 20, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+        lblProgress = new Label { Left = 320, Top = 354, Width = 428, Height = 20, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         Controls.Add(lblProgress);
 
         log = new TextBox {
-            Left = 12, Top = 310, Width = 736, Height = 278, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+            Left = 12, Top = 380, Width = 736, Height = 268, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
             Font = new Font("Consolas", 8.5f), BackColor = Color.FromArgb(20, 20, 24), ForeColor = Color.Gainsboro,
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
         Controls.Add(log);
 
         txtKotor.Text = ConfigValue("kotor") ?? DetectKotor() ?? "";
         txtDmc5.Text = ConfigValue("dmc5") ?? DetectSteam("Devil May Cry 5", "re_chunk_000.pak") ?? "";
+        txtKotor2.Text = ConfigValue("kotor2") ?? DetectKotor2() ?? "";
+        txtKotor2.TextChanged += delegate { Recheck(); };
         txtKotor.TextChanged += delegate { Recheck(); };
         txtDmc5.TextChanged += delegate { Recheck(); };
         python = FindPython();
@@ -161,6 +164,10 @@ class LauncherForm : Form
         dmc5 = CheckDmc5(Clean(txtDmc5.Text));
         ShowCheck(lblKotor, kotor);
         ShowCheck(lblDmc5, dmc5);
+        string k2 = Clean(txtKotor2.Text);
+        kotor2 = CheckKotor2(k2);
+        if (k2 == "") { lblKotor2.Text = "Not set: the game is built without the KOTOR 2 campaigns"; lblKotor2.ForeColor = Color.DimGray; }
+        else ShowCheck(lblKotor2, kotor2);
         bool pkgs = python != null && Run(python, "-c \"import numpy, mmh3, zstandard\"", 15000) != null;
         if (python == null)
         {
@@ -175,7 +182,8 @@ class LauncherForm : Form
         }
         btnPython.Visible = python == null;
         bool ready = AssetsReady();
-        lblAssets.Text = ready ? "Game files: built. Rebuild only after updating the mod." : "Game files: not built yet.";
+        bool k2Built = File.Exists(Path.Combine(root, @"game\assets\kotor\mod\k2\101per.json"));
+        lblAssets.Text = ready ? (kotor2.Ok && !k2Built ? "Game files: built, without KOTOR 2. Build again to add it." : "Game files: built. Rebuild only after updating the mod.") : "Game files: not built yet.";
         lblAssets.ForeColor = ready ? Color.DarkGreen : Color.DarkOrange;
         btnBuild.Enabled = build == null && kotor.Ok && dmc5.Ok && python != null;
         btnPlay.Enabled = build == null && ready;
@@ -207,6 +215,18 @@ class LauncherForm : Form
         c.Need(@"TexturePacks\swpc_tex_tpa.erf", File.Exists(Path.Combine(d, @"TexturePacks\swpc_tex_tpa.erf")));
         c.Need(@"streammusic\", HasFiles(Path.Combine(d, "streammusic"), "mus_*.wav"));
         c.Need(@"streamsounds\", HasFiles(Path.Combine(d, "streamsounds"), "*"));
+        return c;
+    }
+
+    // KOTOR 2: what its setup step reads
+    static Check CheckKotor2(string d)
+    {
+        var c = new Check();
+        if (d == "" || !Directory.Exists(d)) { c.Need("folder", false); return c; }
+        foreach (string f in new[] { "swkotor2.exe", "chitin.key", "dialog.tlk", @"TexturePacks\swpc_tex_tpa.erf", @"Modules\101PER.rim", @"Modules\101PER_s.rim", @"Modules\101PER_dlg.erf" })
+            c.Need(f, File.Exists(Path.Combine(d, f)));
+        c.Need(@"StreamMusic\", HasFiles(Path.Combine(d, "StreamMusic"), "mus_*.wav"));
+        c.Need(@"StreamVoice\", HasFiles(Path.Combine(d, "StreamVoice"), "*"));
         return c;
     }
 
@@ -320,6 +340,18 @@ class LauncherForm : Form
         return null;
     }
 
+    static string DetectKotor2()
+    {
+        string s = DetectSteam("Knights of the Old Republic II", "swkotor2.exe");
+        if (s != null) return s;
+        foreach (string p in new[] { @"SOFTWARE\WOW6432Node\GOG.com\Games\" + Kotor2GogId, @"SOFTWARE\GOG.com\Games\" + Kotor2GogId })
+        {
+            string d = RegValue("HKLM", p, "path");
+            if (d != null && File.Exists(Path.Combine(d, "swkotor2.exe"))) return d;
+        }
+        return null;
+    }
+
     // a real python.exe path (not the Microsoft Store stub), version 3.10+
     string FindPython()
     {
@@ -365,6 +397,7 @@ class LauncherForm : Form
         if (!btnBuild.Enabled) return;
         string args = "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(root, "setup.ps1") + "\"" +
             " -Kotor \"" + Clean(txtKotor.Text) + "\" -Dmc5 \"" + Clean(txtDmc5.Text) + "\" -Python \"" + python + "\" -Auto" +
+            (kotor2.Ok ? " -Kotor2 \"" + Clean(txtKotor2.Text) + "\"" : "") +
             (chkVoice.Checked ? "" : " -NoVgmstream");
         log.Clear();
         Log("Building game files from your installs. This takes a while; keep this window open.");

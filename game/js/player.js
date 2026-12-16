@@ -1,6 +1,7 @@
 // Nero-style player controller: locomotion, lock-on, input buffering with cancel windows,
 // Red Queen combos, Streak / High Roller, aerial rave, Split, Blue Rose, Snatch / Buster,
 // evasion with i-frames, enemy step. (The Exceed / rev system was removed by request.)
+import { STYLES, styleAt } from './loadout.js';
 import * as THREE from 'three';
 import { Animator } from './anim.js';
 import { StickFigure, NERO_BONES } from './stick.js';
@@ -52,6 +53,7 @@ export const FORMS = {
 //   up    Vergil Yamato     = Form II Makashi (precision): +15% damage, 10% faster swings
 //   down  Vergil Force Edge = Form VII Juyo (max power): +40% damage, +25% damage taken
 // Vergil's gun button = Summoned Swords (Force blades), his Force button = Trick (teleport dash)
+const STYLE_BUTTONS = [['formLeft', 'left'], ['formRight', 'right'], ['formUp', 'up'], ['formDown', 'down']];
 export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', yamato: 'makashi', forceedge: 'juyo', niman: 'niman', balrog: 'tkPunch', balrogKick: 'tkKick' };
 const TK_FLARE_HITS = 10, TK_FLARE_HOLD = 0.6, TK_FLARE_DUR = 30, TK_FLARE_MUL = 2; // (user) flared hits: x2 damage // Teräs Käsi flare-up (DMC5 Balrog's Flush)
 const NIGHTMARE_CD = 25; // s between Force Storms (Niman, hold B)
@@ -333,36 +335,21 @@ export class Player {
       if (this.exceed > 0 && this.exceed < 3 && g.moveset === 'nero') g.fx.flash(hand(), chargeCol, 0.1);
     }
 
-    // style switch (D-pad left / right, keys 1 / 2): Nero <-> Dante, live
-    // left = Nero in Soresu (balanced); left twice within 0.4 s = Nero in Djem So (brute)
-    if (input.pressed('formLeft')) {
-      const dbl = g.time - (this._formLeftT ?? -9) < 0.4;
-      this._formLeftT = dbl ? -9 : g.time;
-      if (g.moveset !== 'nero') g.setMoveset('nero');          // comes in as Soresu
-      if (dbl) { if (this.form !== 'djemso') { this.setForm('djemso', true); if (!this.action) this.startAction('tomboyStart'); } }
-      else if (this.form !== 'soresu') this.setForm('soresu', true);
-    }
-    // right = Dante in Ataru; right twice = Dante in Shii-Cho (crowds, saber throw)
-    if (input.pressed('formRight')) {
-      const dbl = g.time - (this._formRightT ?? -9) < 0.4;
-      this._formRightT = dbl ? -9 : g.time;
-      if (g.moveset !== 'dante') g.setMoveset('dante');         // comes in as Ataru
-      if (dbl) { if (this.form !== 'shiicho') this.setForm('shiicho', true); }
-      else if (this.form !== 'ataru') this.setForm('ataru', true);
-    }
-    // up = Vergil Yamato (Makashi); up twice = V (Niman)
-    if (input.pressed('formUp')) {
-      const dbl = g.time - (this._formUpT ?? -9) < 0.4;
-      this._formUpT = dbl ? -9 : g.time;
-      const want = dbl && g.movesets.niman ? 'niman' : 'yamato';
-      if (g.moveset !== want) g.setMoveset(want);
-    }
-    // down = Vergil Force Edge (Juyo); down twice = Dante's Teräs Käsi (Balrog, Punch mode)
-    if (input.pressed('formDown')) {
-      const dbl = g.time - (this._formDownT ?? -9) < 0.4;
-      this._formDownT = dbl ? -9 : g.time;
-      const want = dbl && g.movesets.balrog ? 'balrog' : 'forceedge';
-      if (g.moveset !== want && !(want === 'balrog' && g.moveset === 'balrogKick')) g.setMoveset(want);
+    // style switch (D-pad, keys 1-4), live: each direction has two styles, tap and double tap (within
+    // 0.4 s): left Nero (Soresu / Djem So), right Dante (Ataru / Shii-Cho), up Vergil Yamato (Makashi)
+    // / V (Niman), down Vergil Force Edge (Juyo) / Dante's Teräs Käsi. A style the story has not
+    // unlocked yet only flashes on the D-pad view; a direction whose double-tap style is the only one
+    // open gives it on a single tap
+    for (const [btn, dir] of STYLE_BUTTONS) {
+      if (!input.pressed(btn)) continue;
+      const last = (this._styleTapT ||= {})[dir] ?? -9, dbl = g.time - last < 0.4;
+      this._styleTapT[dir] = dbl ? -9 : g.time;
+      const one = styleAt(dir, false), two = styleAt(dir, true);
+      if (dbl && g.hasStyle(two)) this.selectStyle(two);
+      else if (dbl) g.dpad?.deny(two);
+      else if (g.hasStyle(one)) this.selectStyle(one);
+      else if (g.hasStyle(two)) this.selectStyle(two);
+      else { g.dpad?.deny(one); g.dpad?.deny(two); }
     }
     this.updateTkFlare(dt, input);
     this.updateBarrages(dt);
@@ -505,11 +492,21 @@ export class Player {
     if (dbg !== this._dbg) { this._dbg = dbg; const el = this._dbgEl || (this._dbgEl = document.getElementById('dbgMove')); if (el) el.textContent = dbg; }
   }
 
+  selectStyle(id) {
+    const g = this.game, S = STYLES[id];
+    if (S.moveset === 'balrog' && g.moveset === 'balrogKick') return; // Teräs Käsi already, Kick mode
+    if (g.moveset !== S.moveset) g.setMoveset(S.moveset);
+    if (S.moveset !== 'nero' && S.moveset !== 'dante') return; // one form each
+    if (this.form === S.form) return;
+    this.setForm(S.form, true);
+    if (id === 'djemso' && !this.action) this.startAction('tomboyStart');
+  }
   setForm(f, announce = false) {
     this.form = FORMS[f] ? f : 'soresu';
     this._tkLbl = null; // Teräs Käsi flare counter re-added to the label (updateTkFlare)
     const F = FORMS[this.form], el = document.getElementById('form');
     if (el) { el.textContent = this.form === 'niman' && !this.game.powers ? 'V · Form VI: Niman (Droid)' : F.name; el.style.color = F.color; }
+    this.game.dpad?.update(this.form);
     this.fig?.setTomboy?.(!!F.tomboy); // Djem So = Tomboy: the blade's scanline heat glow
     this.game.hudExceed?.(F.tomboy ? 0 : this.exceed || 0); // gauge hidden in Djem So (no Force Charge)
     if (announce) { this.game.popup(F.name.toUpperCase()); this.game.audio.sfx('sabClash', 0.4, 1.2, 0); }
@@ -1363,7 +1360,7 @@ export class Player {
     const g = this.game, f = this.facing();
     const k = 1 - Math.exp(-dt * 18);
     for (const e of g.enemies) {
-      if (!e.hittable || e.grabbedBy || e.pull || (e.cfg && e.cfg.ally)) continue;
+      if (!e.hittable || e.grabbedBy || e.pull || (e.cfg && (e.cfg.ally || e.cfg.fixed))) continue;
       const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
       if (Math.abs(e.pos.y - this.pos.y) > 1.7) continue;
       const d = Math.hypot(dx, dz);
@@ -1727,10 +1724,11 @@ export class Player {
   vGesture(key) {
     if (this.action) return; // a full-body move (Final Attack) owns the arms
     if (!this.game.powers) return; // soldier: Nero's clips have no command gestures; the drone just goes
-    const b = this.game.bindings[key];
+    const nero = this.game.nimanNero; // Nero's clips: the reach of his Snatch is the casting gesture
+    const b = this.game.bindings[nero ? 'snatch' : key];
     const clip = b && this.game.lib.get(b.bank, b.clip);
     if (!clip || !this.anim.playOverlay(clip, BOTH_ARMS, 0.1)) return;
-    this.anim.ov.endAt = clip.last * 0.35;
+    this.anim.ov.endAt = clip.last * (nero ? 0.5 : 0.35);
     this.anim.ov.speed = 1.5;
   }
   // hold B: Force Storm (no Nightmare shown): slam + lightning strikes around the target

@@ -140,6 +140,7 @@ export class StickFigure {
       p: (b, o) => o.setFromMatrixPosition(world[b]).multiplyScalar(0.01),
     };
     const model = new KModel(m.body, m.head);
+    this._rtSrc = src; // setBody
     this.group.add(model.root);
     const sword = makeProp(m.sword), gun = makeProp(m.gun);
     if (m.saber) addSaberBlade(sword, m.sword, m.saber); // lightsaber: blade along the hilt's +Z
@@ -184,15 +185,9 @@ export class StickFigure {
       // shooting); off hand carries the blaster, and the vibroblade while shooting
       swordHook: model.node(this.lib.mirror ? 'rhand' : 'lhand'), gunHook: model.node(this.lib.mirror ? 'lhand' : 'rhand'),
       swordMats: sword.userData.kmodel.materials, swordW: 0,
-      // Teräs Käsi kick trails (user): shin, foot, toe tip of each leg
-      legs: [['lshin_g', 'lfoot_g', 'lfoott_g'], ['rshin_g', 'rfoot_g', 'rfoott_g']].map((ns) => ns.map((n) => model.node(n)))
-        .filter((l) => l.every(Boolean)).map((l) => ({ shin: l[0], foot: l[1], toe: l[2], trail: null })) };
+      legs: this._legRefs(model) };
     this.swordActive = this.gunActive = false;
-    // rest pose of the hand hooks (KOTOR's weapon-holding wrist), used by placeWeapon
-    for (const h of [this.k.swordHook, this.k.gunHook]) if (h) h.userData.restNode = model.nodes.find((n) => n.obj === h) || null;
-    // torso frame for the sheathed blade on the back (Nero / Dante out of combat)
-    this.k.back = { lo: model.node('torso_g'), up: model.node('torsoupr_g') || model.node('torso_g'),
-      top: model.node('headhook') || model.node('neck_g'), l: model.node('lbicep_g'), r: model.node('rbicep_g') };
+    this._bodyRefs();
     for (const s of this.segs) s.mesh.visible = false;
     this.head.visible = this.sword.visible = this.gun.visible = false;
     // KOTOR vibroblade: blade along +Z like Red Queen's mount; blaster barrel +Y -> Blue Rose's
@@ -209,6 +204,40 @@ export class StickFigure {
     }
   }
 
+  // what the weapons need from the body model
+  _bodyRefs() {
+    const k = this.k, model = k.model;
+    // rest pose of the hand hooks (KOTOR's weapon-holding wrist), used by placeWeapon
+    for (const h of [k.swordHook, k.gunHook]) if (h) h.userData.restNode = model.nodes.find((n) => n.obj === h) || null;
+    // torso frame for the sheathed blade on the back (Nero / Dante out of combat)
+    k.back = { lo: model.node('torso_g'), up: model.node('torsoupr_g') || model.node('torso_g'),
+      top: model.node('headhook') || model.node('neck_g'), l: model.node('lbicep_g'), r: model.node('rbicep_g') };
+  }
+  // Teräs Käsi kick trails (user): shin, foot, toe tip of each leg
+  _legRefs(model) {
+    return [['lshin_g', 'lfoot_g', 'lfoott_g'], ['rshin_g', 'rfoot_g', 'rfoott_g']].map((ns) => ns.map((n) => model.node(n)))
+      .filter((l) => l.every(Boolean)).map((l) => ({ shin: l[0], foot: l[1], toe: l[2], trail: null }));
+  }
+
+  // another outfit in the middle of a level (story loadout): new body, same weapons
+  setBody(body, head, tex = null) {
+    const k = this.k;
+    if (!k || !body) return;
+    const model = new KModel(body, head);
+    model.retexture(tex);
+    // hand glows hang on the old body's hands: built again when next needed
+    for (const key of Object.keys(this)) if (key.startsWith('_glow_')) delete this[key];
+    for (const l of k.legs) l.trail?.mesh.removeFromParent();
+    k.model.root.removeFromParent();
+    this.group.add(model.root);
+    k.model = model;
+    k.rt = new Retarget(model, NERO_TO_KOTOR, this._rtSrc, { node: 'rootdummy', src: NERO_BONES.hips });
+    k.swordHook = model.node(this.lib.mirror ? 'rhand' : 'lhand');
+    k.gunHook = model.node(this.lib.mirror ? 'lhand' : 'rhand');
+    k.legs = this._legRefs(model);
+    this._bodyRefs();
+  }
+
   // style -> weapons: Nero/Dante the chosen blade + blaster (Dante dual), Vergil Yamato = the
   // blade with iaido blade-on-draw and no blaster, Vergil Force Edge = the long red saber
   setWeaponSet(style, powers = true) {
@@ -222,7 +251,7 @@ export class StickFigure {
     // V (Niman): the Yamato hilt as his cane, blade never lit
     this.cane = style === 'niman';
     // soldier V (user): no sword at all, only the blaster
-    this.noSword = (style === 'niman' && !powers) || tk;
+    this.noSword = (style === 'niman' && (!powers || this.nimanNero)) || tk; // (nor Meetra: she casts with her hands)
     // Vergil's sabers (Yamato, Force Edge) are off by default and ignite only on the cut
     this.iaido = style === 'yamato' || style === 'forceedge';
     this.dualSabers = style === 'forceedge';
@@ -297,7 +326,7 @@ export class StickFigure {
     // (Yamato A1-2 are scabbard strikes: hilt only, blade off)
     if (k.sword3) {
       // Force Edge off-hand saber: on the off hand's DMC mount (28, reflected grip like Ivory)
-      k.sword3.visible = !!this.dualSabers && !shooting;
+      k.sword3.visible = !!this.dualSabers && !shooting && !this.bare;
       if (k.sword3.visible) {
         const g = this.swordGrip;
         _g3.rx = g.rx; _g3.ry = -g.ry; _g3.rz = -g.rz; _g3.x = -g.x; _g3.y = g.y; _g3.z = g.z;
@@ -321,7 +350,8 @@ export class StickFigure {
       }
     }
     // Shii-Cho saber throw: the blade is out of the hand (specials.js ThrownSaber draws it)
-    if (this.swordThrown || this.noSword) { k.sword.visible = false; this._swHid = true; }
+    // (bare: unarmed until the story hands over the gear)
+    if (this.swordThrown || this.noSword || this.bare) { k.sword.visible = false; this._swHid = true; }
     else if (this._swHid) { this._swHid = false; if (!k.gun2) k.sword.visible = true; }
     if (k.swordLong && k.swordLong !== k.sword) k.swordLong.visible = false;
     this._placeGauntlets();
@@ -351,12 +381,7 @@ export class StickFigure {
         // ignite: eased extension to full length; retract: Vergil's slow slide back in after a
         // cut during combat, otherwise a quick switch-off
         // Yamato A1-2 (hilt strikes, offhandSword): blade gone at once, never seen sliding in
-        let s = lit ? b.scale.z + (1 - b.scale.z) * 0.3
-          : this.offhandSword ? 0
-          : (this.iaido && inCombat ? b.scale.z - 0.018 - b.scale.z * 0.01 : b.scale.z * 0.65);
-        if (lit && s > 0.995) s = 1;
-        // Yamato's sheathing tail (player.js def.sheath): the blade slides in with the scabbard hand
-        if (this.iaido && this.sheathK != null && p === k.sword) s = Math.min(s, 1 - this.sheathK);
+        const s = this._extStep(b.scale.z, lit, inCombat, p === k.sword);
         b.scale.z = Math.max(s, 1e-4);
         b.visible = s >= 0.02;
         // Force Charge move: thicker, hotter blade + bright recoloured trail
@@ -368,7 +393,7 @@ export class StickFigure {
       }
     }
     this._updateQuillons(on);
-    this._updateStaff(on);
+    this._updateStaff(on, inCombat);
     this._stepGauntlets(scene);
     // weapon-hand aura flares to full during a Force move, back to the charge level after
     if (this.forceMove !== this._fmPrev) { this._fmPrev = this.forceMove; this._handGlow('swordHook', this.redCharge ? 0xff4a2a : 0x6fb0ff, this.forceMove ? 1 : (this._exLv || 0) / 3); }
@@ -413,14 +438,25 @@ export class StickFigure {
   // short hilt, telescopes out on the cut (same moments the saber would ignite), slides back after
   // KOTOR's staff model already rests telescoped: its segment nodes sit stacked on the grip (a short
   // hilt). Extended = the segments slid out to their own places (node offsets to 0): the full staff
-  _updateStaff(on) {
+  // one step of a blade's extension (0..1), shared by the sabers and the soldier Yamato's
+  // telescoping staff (user: same speed both ways)
+  _extStep(x, lit, inCombat, main) {
+    let s = lit ? x + (1 - x) * 0.3
+      : this.offhandSword ? 0
+      : (this.iaido && inCombat ? x - 0.018 - x * 0.01 : x * 0.65);
+    if (lit && s > 0.995) s = 1;
+    // Yamato's sheathing tail (player.js def.sheath): the blade slides in with the scabbard hand
+    if (this.iaido && this.sheathK != null && main) s = Math.min(s, 1 - this.sheathK);
+    return Math.max(0, s);
+  }
+
+  _updateStaff(on, inCombat) {
     const p = this.k.swordY;
     if (!p || !p.userData.staff) return;
     const km = p.userData.kmodel;
     if (!p.userData.segs) p.userData.segs = km.nodes.filter((n, i) => i > 1 && n.parent >= 1);
     const lit = p === this.k.sword && on;
-    let e = p.userData.ext ?? 0;
-    e = lit ? e + (1 - e) * 0.45 : this.offhandSword ? 0 : e * 0.9;
+    let e = this._extStep(p.userData.ext ?? 0, lit, inCombat, p === this.k.sword);
     if (e < 0.01) e = 0;
     p.userData.ext = e;
     for (const n of p.userData.segs) n.obj.position.copy(n.restP).multiplyScalar(1 - e);
@@ -428,7 +464,7 @@ export class StickFigure {
   }
   // Teräs Käsi gauntlets on both forearms, the blade out past the fist along the forearm
   _placeGauntlets() {
-    const k = this.k, on = !!this.gauntlets && !!k.gaunt;
+    const k = this.k, on = !!this.gauntlets && !!k.gaunt && !this.bare;
     for (const gt of k.gaunt || []) gt.visible = on;
     if (!on) return;
     this.group.getWorldQuaternion(_gaQ).invert();

@@ -1,0 +1,268 @@
+// Story loadout: which styles and which outfit each campaign chapter has, the D-pad view that shows
+// them, and the tutorial screen for a newly unlocked style. The plan: docs/plan-story-loadout.md.
+// KOTOR has no lightsaber forms in its first game, so when a style unlocks is this mod's choice;
+// the outfits follow the story.
+
+export const LOADOUT_KEY = 'kotordmc.loadout.v1';            // 'story' (default) | 'all'
+export const TUTOR_ALWAYS_KEY = 'kotordmc.tutorAlways.v1';   // '1' = show a tutorial again even if it was seen
+const TUTOR_SEEN_KEY = 'kotordmc.tutorSeen.v1';
+export const LOADOUT_OPTS = { story: 'Story: styles and outfits by chapter', all: 'Unlock all' };
+export const isStoryLoadout = () => localStorage.getItem(LOADOUT_KEY) !== 'all';
+
+// the eight styles: D-pad direction (tap / double tap), DMC moveset, lightsaber form (player.js FORMS)
+export const STYLES = {
+  soresu: { dir: 'left', name: 'Soresu', who: 'Nero', form: 'soresu', moveset: 'nero', color: '#5fa8ff' },
+  djemso: { dir: 'left', dbl: true, name: 'Djem So', who: 'Nero · Tomboy', form: 'djemso', moveset: 'nero', color: '#ff8a30' },
+  ataru: { dir: 'right', name: 'Ataru', who: 'Dante', form: 'ataru', moveset: 'dante', color: '#ff5a4a' },
+  shiicho: { dir: 'right', dbl: true, name: 'Shii-Cho', who: 'Dante · Round Trip', form: 'shiicho', moveset: 'dante', color: '#ffd166' },
+  makashi: { dir: 'up', name: 'Makashi', who: 'Vergil · Yamato', form: 'makashi', moveset: 'yamato', color: '#8fd0ff' },
+  niman: { dir: 'up', dbl: true, name: 'Niman', who: 'V', form: 'niman', moveset: 'niman', color: '#9a7cff' },
+  juyo: { dir: 'down', name: 'Juyo', who: 'Vergil · Force Edge', form: 'juyo', moveset: 'forceedge', color: '#ff3a6a' },
+  teraskasi: { dir: 'down', dbl: true, name: 'Teräs Käsi', who: 'Dante · Balrog', form: 'tkPunch', moveset: 'balrog', color: '#ff9a5a' },
+};
+const styleOfForm = (f) => (f === 'tkKick' ? 'teraskasi' : Object.keys(STYLES).find((k) => STYLES[k].form === f));
+export const styleAt = (dir, dbl) => Object.keys(STYLES).find((k) => STYLES[k].dir === dir && !!STYLES[k].dbl === dbl);
+
+// Campaign order. `add`: styles new in this chapter (they stay for the later ones). `reset`: the
+// list starts over (Dantooine: training begins again with a lightsaber). `parts`: a part that starts
+// in something else; `bare` = unarmed until the step marked `gear: true` in campaign.js, which puts
+// on the chapter's own outfit. `tex`: another skin of the same body.
+const ROBE = { outfit: 'pmbim' };
+const DARK = { outfit: 'pmbim', tex: 'pmbi02' }, KNIGHT = { outfit: 'pmbim', tex: 'pmbi03' };
+const CHAPTERS = [
+  ['endar', { add: ['soresu'], outfit: 'pmbbm', parts: { 0: { outfit: 'pmbam', bare: true } } }],
+  ['tarisUpper', { add: ['ataru'], outfit: 'pmbbm' }],
+  ['tarisLower', { add: ['teraskasi'], outfit: 'pmbcm' }],
+  ['tarisSewers', { add: ['djemso'], outfit: 'pmbcm' }],
+  ['vulkarBase', { add: ['niman'], outfit: 'pmbdm' }],
+  ['swoop', { outfit: 'pmbbm' }],
+  ['tarisSith', { add: ['makashi'], outfit: 'pmbem' }],
+  ['davik', { outfit: 'pmbbm' }],
+  ['dantEnclave', { reset: true, add: ['shiicho', 'soresu', 'teraskasi'], ...ROBE, parts: { 0: { outfit: 'pmbbm', bare: true } } }],
+  ['dantooine', { add: ['ataru'], ...ROBE }],
+  ['dantFeud', ROBE], ['dantCave', ROBE], ['dantRuins', ROBE],
+  ['manAhto', { add: ['makashi'], ...ROBE }],
+  ['manaan', ROBE], ['hrakert', ROBE], ['manRift', ROBE],
+  ['tatAnchorhead', { add: ['djemso'], ...ROBE }],
+  ['tatDunes', ROBE], ['tatooine', ROBE],
+  ['kasWalkway', { add: ['niman'], ...ROBE }],
+  ['kashyyyk', ROBE], ['kasChuundar', ROBE],
+  ['korDreshdae', { add: ['juyo'], ...DARK }],
+  ['korShyrack', DARK], ['korTombs', DARK], ['korriban', DARK],
+  ['leviathan', { ...ROBE, parts: { 0: { outfit: 'pmbam', bare: true } } }],
+  ['lehonBeaches', KNIGHT], ['lehonOne', KNIGHT], ['lehonTemple', KNIGHT],
+  ['starforge', { outfit: 'pmbjm', tex: 'pmbj02' }],
+];
+// KOTOR 2: the Exile wakes up in underwear and finds the miner's uniform with the emergency supplies
+// (`gear: true` in campaign_k2.js). Station clothes on Citadel Station, where the security force takes
+// the weapons (`fists`: the cell is fought bare-handed, `only` with these styles); a Jedi robe
+// from the surface on. No armor, and the Force from the start (user: she is a Jedi)
+const MINER = { outfit: 'k2/pfbcm', tex: 'k2/pfbc09' }, CIVIL = { outfit: 'k2/n_commf' }, robe = (n) => ({ outfit: 'k2/pfbim', tex: 'k2/pfbi' + n }), knight = (n) => ({ outfit: 'k2/pfbnm', tex: 'k2/pfbn' + n });
+// KOTOR 2's robes, another one per stage (user): skins by the TextureVar of its robe items
+const PADAWAN = robe('01'), NORRIS = robe('09'), BARAN_DO = robe('07'), BARAN_DO_SAGE = robe('10'), OSSUS = robe('08'), DARK2 = robe('06'),
+  MATUKAI = knight('13'), MATUKAI_ADEPT = knight('12'), GRAY = knight('05'), KNIGHT2 = knight('01'), ARCA = knight('15'), MASTER = knight('06');
+const CELL = { bare: true, fists: true, only: ['teraskasi'] };
+const CHAPTERS2 = [
+  ['peragus', { add: ['soresu'], outfit: 'k2/pfbam' }],
+  ['perTunnels', { add: ['ataru'], ...MINER, parts: { 0: { outfit: 'k2/pfbam' } } }],
+  ['perDorms', { add: ['djemso'], ...MINER }],
+  ['harbinger', { add: ['makashi'], ...MINER }],
+  ['perEscape', { add: ['niman'], ...MINER }],
+  ['citadel', { add: ['teraskasi'], ...CIVIL, parts: { 0: { fresh: [] }, 1: CELL, 2: CELL } }],
+  ['citExchange', CIVIL], ['citCzerka', CIVIL],
+  ['telosSurface', { add: ['shiicho'], ...PADAWAN }],
+  ['telosBase', { add: ['juyo'], ...NORRIS }],
+  ['telosAcademy', GRAY], ['narRefugees', BARAN_DO], ['narSide', BARAN_DO], ['narJekk', BARAN_DO], ['narYacht', MATUKAI],
+  ['dxunJungle', MATUKAI_ADEPT], ['dxunCamp', MATUKAI_ADEPT], ['ondIziz', OSSUS],
+];
+
+// { styles: Set | null (null = all), fresh: [ids new in this chapter], outfit, tex, bare, fists, gear }
+export function storyLoadout(id, part) {
+  let have = [];
+  for (const [cid, c] of CHAPTERS2.some(([k]) => k === id) ? CHAPTERS2 : CHAPTERS) {
+    if (c.reset) have = [];
+    have = [...new Set([...have, ...(c.add || [])])];
+    if (cid !== id) continue;
+    const own = { outfit: c.outfit, tex: c.tex || null }, p = c.parts?.[part];
+    return { styles: new Set(p?.only || have), fresh: p?.fresh || c.add || [], ...own, ...(p?.outfit ? { outfit: p.outfit, tex: null } : {}),
+      bare: !!p?.bare, fists: !!p?.fists, gear: p?.outfit ? own : null };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- D-pad view (top left)
+// two pads per direction: the inner one = tap, the outer one = double tap. The style in use is lit in
+// its colour with its name below; the others are plain, locked ones faint
+export class DpadView {
+  constructor(el, has) {
+    this.has = has;
+    this.cells = {};
+    el.innerHTML = '<div>' + Object.entries(STYLES).map(([id, S]) => `<i class="${S.dir}${S.dbl ? ' dbl' : ''}" data-s="${id}" style="--c:${S.color}"></i>`).join('') + '</div><b></b>';
+    for (const s of el.querySelectorAll('[data-s]')) this.cells[s.dataset.s] = s;
+    this.name = el.querySelector('b');
+  }
+  update(form) {
+    const cur = styleOfForm(form);
+    for (const [id, c] of Object.entries(this.cells)) { c.classList.toggle('locked', !this.has(id)); c.classList.toggle('on', id === cur); }
+    this.name.textContent = STYLES[cur]?.name || '';
+    this.name.style.color = STYLES[cur]?.color || '';
+  }
+  // a locked direction was pressed
+  deny(id) {
+    const c = this.cells[id];
+    c.classList.remove('deny');
+    void c.offsetWidth; // restart the animation
+    c.classList.add('deny');
+  }
+}
+
+// ---------------------------------------------------------------- tutorials
+// [inputs, name, what it does]. Inputs: Y melee, X gun, B devil, L lock-on, T rev, plus words.
+// `jedi` / `soldier` rows are added to the shared ones where the kit changes the move.
+const TUTORIALS = {
+  soresu: {
+    trait: 'Balanced. You take 25% less damage, and holding lock-on stops blaster bolts from every side.',
+    rows: [
+      ['Y Y Y Y', 'Red Queen combos', 'Pause between presses for other combos'],
+      ['L + forward + Y', 'Streak', 'Dash in with a cut'],
+      ['L + back + Y', 'High Roller', 'Launch the enemy; hold the button to go up with it'],
+      ['hold X, release', 'Charge Shot', 'A homing blast. Three charge levels'],
+    ],
+    soldier: [['T', 'Overcharge', 'Rev the blade: the next move hits harder'], ['B', 'Shock drone', 'A drone throws an electric strike'],
+      ['L + B', 'Snatch', 'A grappling hook pulls the enemy to you']],
+    jedi: [['T', 'Force Charge', 'Rev the blade: the next move becomes a Force move'], ['B', 'Force Lightning', 'Arcs into up to 3 enemies'],
+      ['L + B', 'Snatch', 'A Force pull brings the enemy to you']],
+  },
+  djemso: {
+    trait: 'Brute strength. Damage x2.4, but the guard covers the front only and the blade cannot be charged.',
+    rows: [
+      ['Y Y Y Y', 'Tomboy combo', 'Heavy swings with a two-hit finisher'],
+      ['L + forward + Y', 'Tomboy Streak', 'A slash that flies at the target'],
+      ['L + back + Y', 'High Roller', 'Launch the enemy'],
+      ['in the air: L + back + Y', 'Tomboy Split', 'A diving smash'],
+      ['hold X, release', 'Charge Shot', 'As in Soresu'],
+    ],
+  },
+  ataru: {
+    trait: 'Aggressive. Damage +25% and speed +15%, but you take 15% more damage.',
+    rows: [
+      ['Y Y Y', 'Rebellion combos', 'Pause between presses for other combos'],
+      ['X, rapid', 'Ebony & Ivory', 'One shot for every press'],
+      ['L + forward + Y', 'Stinger', 'A long thrust'],
+      ['L + back + Y', 'High Time', 'Launch the enemy'],
+      ['L, back then forward + Y', 'Drive', 'A cutting wave along the ground. Y again: two more'],
+    ],
+    soldier: [['B', 'Drone volley', 'Attack drones strike the target'], ['hold B', 'Attack drones', 'They fight beside you for 10 seconds']],
+    jedi: [['B', 'Summoned swords', 'They strike from behind you, on the ground or in the air'], ['hold B', 'Spiral Swords', 'Force swords circle you for 10 seconds']],
+  },
+  shiicho: {
+    trait: 'For crowds. Wide swings that disarm troopers, and bolts are blocked without lock-on.',
+    rows: [
+      ['L + forward + Y', 'Saber Throw', 'The blade grinds through the target and flies back'],
+      ['Y Y, pause, Y', 'Shredder', 'A spinning grind; keep pressing to hold it'],
+      ['X, rapid', 'Ebony & Ivory', 'One shot for every press'],
+      ['B', 'Trickster', 'Dash in the direction you push'],
+      ['L + forward + B', 'Air Trick', 'Appear at the target'],
+      ['hold B', 'Spiral Swords', 'Force swords circle you for 10 seconds'],
+      ['L, back then forward + Y', 'Drive', 'One cutting wave'],
+    ],
+  },
+  makashi: {
+    trait: "The duellist's form. Damage +15% and speed +10%, with exact cuts.",
+    rows: [
+      ['Y Y Y, pause, Y', 'Combo C', 'Keep pressing for a flurry of cuts'],
+      ['L + forward + Y', 'Rapid Slash', 'Dash straight through the enemy; hold the button for Rising Star'],
+      ['L, back then forward + Y', 'Void Slash', 'One huge cut in front of you'],
+      ['B + direction', 'Trick', 'A short teleport. In the air: straight down'],
+      ['L + B', 'Trick', 'Appear in front of the target'],
+    ],
+    soldier: [['X', 'Drone shots', 'Drones fire at the target'], ['hold X', 'Drone ring', 'Guards you for 5 seconds']],
+    jedi: [['X', 'Summoned Swords', 'Three blades fly at the target'], ['hold X', 'Sword Shield', 'A ring of swords guards you for 5 seconds']],
+  },
+  niman: {
+    trait: 'Fights from a distance: attacks land on the target while you keep walking. The guard covers every side.',
+    rows: [],
+    soldier: [['Y Y Y', 'Steel cuts', 'Unseen cuts land on the target'], ['hold Y, release', 'Blade storm', 'A storm of cuts around the target'],
+      ['X', 'Droid fire', 'Shots at the target'], ['hold B', 'Orbital Strike', 'Strikes around the target for 7 seconds'],
+      ['L + B', 'Final Attack', 'Point blank. Finishes an enemy at 35% health or less']],
+    jedi: [['Y Y Y', 'Phantom Cuts', 'Unseen saber cuts land on the target'], ['hold Y, release', 'Phantom Blades', 'A storm of cuts around the target'],
+      ['L + forward + Y', 'Piercer', 'A spear of Force through the target'], ['X', 'Force Lightning', 'Three bolts. Hold the button: it arcs to 4 more enemies'],
+      ['hold B', 'Force Storm', 'Lightning around the target for 7 seconds'], ['L + B', 'Final Attack', 'Finishes an enemy at 35% health or less']],
+  },
+  juyo: {
+    trait: 'Two blades and no mercy. Damage +40%, but you take 25% more damage.',
+    rows: [
+      ['Y Y, pause, Y', 'Combo B', 'Keep pressing for rapid thrusts and a rising spin'],
+      ['L, back then forward + Y', 'Drive', 'Two waves. Keep the button held: one big wave'],
+      ['in the air: L + back + Y', 'Helm Breaker', 'A falling cut'],
+      ['B', 'Force Push', 'Blasts enemies off their feet'],
+      ['L + B', 'Trick', 'Appear in front of the target'],
+      ['X', 'Summoned Swords', 'Hold the button: a ring of swords guards you'],
+    ],
+  },
+  teraskasi: {
+    trait: 'Unarmed, with two modes: Punch and Kick. Flare up for double damage.',
+    rows: [
+      ['Y Y Y Y', 'Combo', 'Jabs in Punch mode; pause for other combos'],
+      ['L + back + Y', 'Switch mode', 'Punch or Kick, on the ground or in the air'],
+      ['L + forward + Y', 'Hook / Updraft', 'Punch / Kick'],
+      ['B', 'Middle Break / Break Spiral', 'Punch / Kick'],
+      ['10 hits, or hold Y in Kick mode', 'Flare-up', 'Double damage for 30 seconds'],
+      ['X, rapid', 'Ebony & Ivory', 'One shot for every press'],
+    ],
+  },
+};
+const DIRS = { left: ['◀', '1'], right: ['▶', '2'], up: ['▲', '3'], down: ['▼', '4'] };
+// these two are different moves with and without the Force: each kit has its own tutorial
+const seenId = (id, jedi) => (jedi && (id === 'niman' || id === 'makashi') ? id + '.jedi' : id);
+const loadSeen = () => { try { return JSON.parse(localStorage.getItem(TUTOR_SEEN_KEY) || '[]'); } catch { return []; } };
+
+export class StyleTutor {
+  constructor(game) {
+    this.g = game;
+    this.open = false;
+    this.el = document.createElement('div');
+    this.el.id = 'tutor';
+    this.el.className = 'hidden';
+    this.el.onclick = () => this._close();
+    document.body.appendChild(this.el);
+  }
+  // show the tutorials of these styles one after another (the seen ones are skipped unless the
+  // "Always show tutorials" setting is on), then call done
+  run(ids, done = () => {}) {
+    const always = localStorage.getItem(TUTOR_ALWAYS_KEY) === '1', seen = loadSeen();
+    this.queue = ids.filter((id) => this.g.hasStyle(id) && (always || !seen.includes(seenId(id, this.g.powers))));
+    this.done = done;
+    this._next();
+  }
+  _next() {
+    this.id = this.queue.shift();
+    this.open = !!this.id;
+    this.el.classList.toggle('hidden', !this.open);
+    if (!this.open) { const d = this.done; this.done = null; d?.(); return; }
+    this.t0 = performance.now();
+    this._render();
+    this.g.audio.sfx('sabClash', 0.4, 1.2, 0);
+  }
+  _close() {
+    if (!this.open || performance.now() - this.t0 < 500) return; // a press left over from the fight must not skip it
+    const key = seenId(this.id, this.g.powers), seen = loadSeen();
+    if (!seen.includes(key)) localStorage.setItem(TUTOR_SEEN_KEY, JSON.stringify([...seen, key]));
+    this._next();
+  }
+  update(input) {
+    if (input.uiPressed('jump') || input.uiPressed('melee')) this._close();
+  }
+  _render() {
+    const g = this.g, S = STYLES[this.id], T = TUTORIALS[this.id], pad = !!g.input.padName;
+    const keys = pad ? { Y: 'Y', X: g.input.layout === 'B' ? 'LB' : 'X', B: 'B', L: 'RB', T: 'LT' } : { Y: 'J', X: 'K', B: 'L', L: 'Shift', T: 'E' };
+    const inp = (s) => s.replace(/\b[YXBLT]\b/g, (m) => `<kbd>${keys[m]}</kbd>`);
+    const key = DIRS[S.dir][pad ? 0 : 1];
+    const rows = [...T.rows, ...((g.powers ? T.jedi : T.soldier) || [])];
+    this.el.style.setProperty('--c', S.color);
+    this.el.innerHTML = `<div class="box"><small>NEW STYLE</small><h2>${S.name}</h2><h3>${S.who}</h3>
+      <p>${pad ? 'D-pad ' : ''}<kbd>${key}</kbd>${S.dbl ? ` <kbd>${key}</kbd> quickly` : ''} to switch to it</p><p>${T.trait}</p>
+      <table>${rows.map(([i, n, d]) => `<tr><td>${inp(i)}</td><td><b>${n}</b>${d}</td></tr>`).join('')}</table>
+      <small>${pad ? 'A' : 'Space / click'}: continue</small></div>`;
+  }
+}

@@ -10,11 +10,15 @@ import { DEFAULT_BINDINGS, ACTIONS, STYLE_RANKS, TUNING, DMC5_BINDINGS, DMC5_ACT
   BALROG_BINDINGS, BALROG_ACTIONS, BALROG_KICK_BINDINGS, BALROG_KICK_ACTIONS } from './moves.js';
 import { ClipBrowser } from './browser.js';
 import { NERO_BONES, setNeroHandedness } from './stick.js';
+import { Robe } from './robe.js';
 import { fetchModels, SABER_COLORS, KModel, makeProp, addSaberBlade } from './kotor.js';
 import { GameAudio, trackLabel } from './audio.js';
 import { ArenaWorld, KotorWorld } from './world.js';
 import { Fighter, FIGHTERS } from './boss.js';
-import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, SAVE_KEY } from './campaign.js';
+import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, gameOf } from './campaign.js';
+import { K2_KINDS, K2_MAPS } from './campaign_k2.js';
+import { K2B_KINDS, K2B_MAPS } from './campaign_k2b.js';
+import { STYLES, DpadView, StyleTutor, storyLoadout, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY } from './loadout.js';
 import { loadLife, lifeModels, fetchSome } from './life.js';
 
 // spawn points come from kotor_map.ps1 (centre of the largest walkable room)
@@ -97,6 +101,8 @@ const MAPS = {
   m38aa: { name: 'Tomb of Tulak Hord', bg: 0x080504, fog: [25, 110] },
   m38ab: { name: 'Tomb of Marka Ragnos', bg: 0x080504, fog: [25, 110] },
   m39aa: { name: 'Tomb of Naga Sadow', bg: 0x080504, fog: [25, 110] },
+  // KOTOR 2 (its files are built only with a KOTOR 2 install: setup.ps1, kotor2 step)
+  ...K2_MAPS, ...K2B_MAPS, // KOTOR 2 (campaign_k2.js)
 };
 
 // KOTOR-style stages (?stage=<id>): fixed map, loadout and waves, then an optional boss.
@@ -219,6 +225,7 @@ const ENEMY_KINDS = {
   // Korriban (campaign.js fighters): Dreshdae's Sith students, the Shyrack cave, the Valley tombs' droids
   sithStudentF2: { melee: 'sithStudentF2' }, sithStudentT: { melee: 'sithStudentT' },
   shyrack: { melee: 'shyrack' }, shyrackAlpha: { melee: 'shyrackAlpha' }, tukataDire: { melee: 'tukataDire' },
+  ...K2_KINDS, ...K2B_KINDS, // KOTOR 2 (campaign_k2.js)
   mkOne: { melee: 'mkOne' }, mkTwo: { melee: 'mkTwo' },
   warDroid3: { melee: 'warDroid3' }, warDroid4: { melee: 'warDroid4' }, warDroid5: { melee: 'warDroid5' },
   // Lehon: the One's tribe (campaign.js fighter)
@@ -238,9 +245,13 @@ const STYLE_LABEL = { nero: 'Nero', dante: 'Dante', yamato: 'Vergil · Yamato', 
   balrog: 'Dante · Teräs Käsi (punch)', balrogKick: 'Dante · Teräs Käsi (kick)' };
 // bodies with their own head: the Sith armour's helmet; canon Revan's hood and mask are part of his
 // torso mesh (KOTOR's N_DarthRevanH head is an empty stub: nothing renders)
-const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm']);
+const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm', 'k2/spacesuit01']);
 // the player's head: PMHC04, KOTOR's white male head 4, the face usually taken as canon Revan's
 const PLAYER_HEAD = 'pmhc04';
+// KOTOR 2 is optional: were its files built? (GET: serve.ps1 and the launcher abort HEAD requests)
+const hasK2 = () => fetch('assets/kotor/mod/k2/101per.json').then((r) => r.ok).catch(() => false);
+const FISTS_OFF = ['gun', 'devil', 'rev']; // weapons taken away, Teräs Käsi only (loadout.js `fists`)
+const UNARMED_OFF = ['melee', 'gun', 'devil', 'rev', 'buster', 'formLeft', 'formRight', 'formUp', 'formDown'];
 const OUTFIT_KEY = 'kotordmc.outfit.v1', WEAPON_KEY = 'kotordmc.weapon.v1', SABER_KEY = 'kotordmc.saberColor.v1';
 // Vergil Force Edge (Juyo) sabers, one colour per hand: right purple, left blue by default
 const FE_RIGHT_KEY = 'kotordmc.feSaberRight.v1', FE_LEFT_KEY = 'kotordmc.feSaberLeft.v1';
@@ -257,6 +268,7 @@ const SOLDIER_WEAPON_KEY = 'kotordmc.weaponSoldier.v1', JEDI_WEAPON_KEY = 'kotor
 const WEAPONS = { saber: { model: 'w_lghtsbr_001', saber: true, name: 'Lightsaber' }, vibro: { model: 'w_vbroswrd_001', name: 'Vibroblade' } };
 const $ = (id) => document.getElementById(id);
 const _ray = new THREE.Raycaster(), _camDir = new THREE.Vector3(), _sunOff = new THREE.Vector3(8, 16, 6);
+const _tcA = new THREE.Vector3(); // talk camera scratch
 
 window.addEventListener('error', (e) => { document.body.dataset.error = String(e.message); showError(e.message); });
 window.addEventListener('unhandledrejection', (e) => { document.body.dataset.error = String(e.reason); showError(String(e.reason)); });
@@ -406,7 +418,7 @@ class FX {
     m.lookAt(b);
     m.rotateY(Math.PI); // box points along -Z after the translate: tip leads
     const from = a.clone(), to = b.clone();
-    this.add(m, 0.16, (it, k) => { m.position.lerpVectors(from, to, Math.min(1, k * 1.25)); m.material.opacity = k > 0.8 ? (1 - k) * 5 : 1; });
+    this.add(m, 0.16, (it, k) => { m.position.lerpVectors(from, to, Math.min(1, k * 1.25)); m.material.opacity = 0.5 * (k > 0.8 ? (1 - k) * 5 : 1); }); // see-through (user)
     this.flash(a, color, 0.1);
   }
   // Force Charge move: an expanding pale-blue sphere of light + a flat shock ring + a quick flash,
@@ -840,6 +852,20 @@ class Game {
     // Force powers (Devil Bringer moves, Spiral Swords vs drones, Summoned Swords vs rifle): the
     // stage decides; free play has an Options switch (saved)
     this.powers = this.stage ? this.stage.powers : localStorage.getItem(POWERS_KEY) !== '0';
+    // KOTOR 2's Meetra (user): no Nero voice lines; Niman with the Force, but on Nero's animations
+    this.nimanNero = this.stage?.game === 'k2';
+    // story loadout: the chapter decides outfit, weapon and styles. The last style used stays if the
+    // chapter has it, else the chapter's first one
+    this.story = this.campaignId && isStoryLoadout() ? storyLoadout(this.campaignId, this.campaignPart) : null;
+    // a part played as a teammate: only their styles, in either loadout mode
+    const pl = this.stage?.play;
+    if (pl) this.story = { styles: new Set(pl.styles), fresh: [], outfit: pl.outfit, tex: null, bare: false, gear: null };
+    this.startStyle = null;
+    if (this.story?.styles) {
+      const open = [...this.story.styles].filter((s) => this.hasStyle(s)), set = this.moveset === 'balrogKick' ? 'balrog' : this.moveset;
+      this.startStyle = open.find((s) => STYLES[s].moveset === set) || open[0] || null;
+      if (this.startStyle && STYLES[this.startStyle].moveset !== this.moveset) this._applyMoveset(STYLES[this.startStyle].moveset);
+    }
     if (this.moveset === 'niman') this._applyMoveset('niman'); // soldier V takes Nero's clips
     try {
       // outfit / melee weapon chosen in the Tab menu: Jedi robe + lightsaber by default
@@ -850,11 +876,13 @@ class Game {
       const st = this.stage;
       if (st) {
         const pickO = (key, def) => (OUTFITS[localStorage.getItem(key)] ? localStorage.getItem(key) : def);
-        this.outfit = st.forceOutfit || (st.powers ? pickO(JEDI_OUTFIT_KEY, st.outfit) : pickO(SOLDIER_OUTFIT_KEY, st.outfit));
+        this.outfit = st.forceOutfit || (st.game === 'k2' ? st.outfit /* the outfits to pick in the menu are male bodies */ : st.powers ? pickO(JEDI_OUTFIT_KEY, st.outfit) : pickO(SOLDIER_OUTFIT_KEY, st.outfit));
         const wk = localStorage.getItem(st.powers ? JEDI_WEAPON_KEY : SOLDIER_WEAPON_KEY);
         this.weapon = WEAPONS[wk] ? wk : st.weapon;
+        if (this.story) { this.outfit = st.outfit; this.weapon = st.weapon; }
       }
-      const names = [this.outfit, PLAYER_HEAD, 'n_sithsoldier', WEAPONS[this.weapon].model, 'w_lghtsbr_001', 'w_blstrrfl_001', 'w_rptnblstr_001', 'w_dblsbr_001', 'w_vbrdblswd_001', 'w_vbroswrd_001', 'w_shortswrd_001', 'w_blstrpstl_001', 'w_blstrrfl_001', 'anim_trooper',
+      this.headId = this.stage?.head || PLAYER_HEAD; // KOTOR 2: the Exile's own face
+      const names = [this.outfit, this.headId, 'n_sithsoldier', WEAPONS[this.weapon].model, ...(this.stage?.sword ? [this.stage.sword] : []), 'w_lghtsbr_001', 'w_blstrrfl_001', 'w_rptnblstr_001', 'w_dblsbr_001', 'w_vbrdblswd_001', 'w_vbroswrd_001', 'w_shortswrd_001', 'w_blstrpstl_001', 'w_blstrrfl_001', 'anim_trooper',
         'w_lngswrd_001', 'w_qtrstaff_001'];
       const fighter = (id) => { const f = FIGHTERS[id]; names.push(f.body, f.anim); if (f.head) names.push(f.head); if (f.weapon) names.push(f.weapon); };
       if (st) {
@@ -865,6 +893,12 @@ class Game {
         names.push(...(st.models || []));
       } else if (MAPS[this.requestedMap()]?.boss) fighter('malak');
       this.kotor = await fetchModels([...new Set(names)]);
+      // the story's outfits (files built before this feature may lack one: the plain outfit stays)
+      const S = this.story;
+      if (S && !st.forceOutfit) {
+        Object.assign(this.kotor, await fetchSome([S.outfit, S.gear?.outfit].filter((n) => n && !this.kotor[n])));
+        if (this.kotor[S.outfit]) this.outfit = S.outfit;
+      }
     } catch (err) {
       console.warn('KOTOR models not loaded, using stick figures:', err);
       this.kotor = null;
@@ -895,6 +929,7 @@ class Game {
     this.input = new Input(this.renderer.domElement);
     this.fx = new FX(this.scene);
     this.audio = new GameAudio();
+    this.audio.noVoice = this.nimanNero;
     this.time = 0;
     this.hitstop = 0;
     this.shakeT = 0;
@@ -916,7 +951,11 @@ class Game {
     const wv = localStorage.getItem(WAVE_KEY);
     this.waveSize = wv === null ? 1 : Math.max(0, Math.min(8, Math.round(+wv) || 0));
 
+    this.dpad = new DpadView($('dpadView'), (id) => this.hasStyle(id));
+    this.tutor = new StyleTutor(this);
     this.player = new Player(this);
+    this.player.fig.nimanNero = this.nimanNero;
+    if (this.startStyle) this.player.setForm(STYLES[this.startStyle].form);
     // Force Charge is a Force power: a soldier (no powers yet) overcharges the vibroblade's
     // power cell instead: same mechanic, named Overcharge, red instead of Force blue
     this.chargeName = this.powers ? 'Force Charge' : 'Overcharge';
@@ -926,8 +965,10 @@ class Game {
     const K = this.kotor;
     if (K) {
       const wdef = WEAPONS[this.weapon];
+      // KOTOR 2: Meetra carries KOTOR's vibroblade model; KOTOR 1's 'vibro' is the longer vibrosword
+      const blade = (!wdef.saber && K[this.stage?.sword]) || K[wdef.model];
       // a forced body (the Sith uniform disguise) keeps the player's head unless it has its own helmet (NO_HEAD)
-      this.player.fig.attachKotor({ body: K[this.outfit] || K.pmbbm, head: NO_HEAD.has(this.outfit) ? null : K[PLAYER_HEAD] || K.pmhc01, sword: K[wdef.model], gun: K.w_blstrpstl_001,
+      this.player.fig.attachKotor({ body: K[this.outfit] || K.pmbbm, head: NO_HEAD.has(this.outfit) ? null : K[this.headId] || K.pmhc01, sword: blade, gun: K.w_blstrpstl_001,
         saber: wdef.saber ? this.saberColor : null, dualGuns: this.moveset === 'dante' || this.moveset === 'balrog' || this.moveset === 'balrogKick',
         // Vergil: Yamato double blade, Force Edge main + off-hand blade; sabers only as a Jedi
         gunY: K.w_blstrrfl_001, gunFE: K.w_rptnblstr_001, // Vergil: Force Edge carries the rifle (gunY); Yamato has no gun (summoned swords); gunFE unused
@@ -935,8 +976,10 @@ class Game {
         vSaber: !!wdef.saber, yamato: wdef.saber ? K.w_dblsbr_001 : (K.w_qtrstaff_001 || K.w_vbrdblswd_001),
         // soldier Djem So (Tomboy, user): KOTOR's long sword instead of the vibroblade
         longSword: wdef.saber ? null : K.w_lngswrd_001,
-        fe1: wdef.saber ? K.w_lghtsbr_001 : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001,
+        fe1: wdef.saber ? K.w_lghtsbr_001 : this.stage?.sword ? blade : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001,
         feRight: feColor(FE_RIGHT_KEY, 'purple'), feLeft: feColor(FE_LEFT_KEY, 'blue') });
+      if (this.outfit === this.story?.outfit) this.player.fig.k.model.retexture(this.story.tex);
+      this.player.fig.bare = !!this.story?.bare;
       this.player.fig.setWeaponSet(this.moveset, this.powers);
       this.audio.saber = !!wdef.saber;
     }
@@ -966,6 +1009,7 @@ class Game {
     if (this.campaignId && this.world instanceof KotorWorld && this.kotor) {
       this.lifeDigest = await loadLife(this.mapId);
       if (this.lifeDigest) {
+        this.lifeDigest.creatures.unshift(...(this.stage.cast || [])); // people KOTOR's scripts spawn (first: they win over the area's own)
         const need = lifeModels(this.lifeDigest, { people: this.stage.people, actors: this.stage.actors }).filter((n) => !this.kotor[n]);
         Object.assign(this.kotor, await fetchSome(need));
       }
@@ -986,8 +1030,9 @@ class Game {
     this.options = new OptionsMenu(this); // Tab / Back pause menu (gamepad); Debug opens the browser
     // map picker: reloads with ?map=<id> (or ?arena)
     const ms = $('mapSel');
-    for (const [id, m] of Object.entries(MAPS)) ms.add(new Option(m.name, id));
+    for (const [id, m] of Object.entries(MAPS)) if (!id.startsWith('k2/') || id === this.mapId) ms.add(new Option(m.name, id));
     ms.add(new Option('Empty arena', 'arena'));
+    hasK2().then((ok) => { if (ok) for (const [id, m] of Object.entries(MAPS)) if (id.startsWith('k2/') && id !== this.mapId) ms.add(new Option(m.name, id)); });
     ms.value = this.world instanceof KotorWorld ? this.mapId : 'arena';
     ms.onchange = () => { location.search = ms.value === 'arena' ? '?arena' : '?map=' + ms.value; };
     // stage picker: free play (map picker above) or a KOTOR stage with its preset loadout
@@ -1028,12 +1073,29 @@ class Game {
       s.value = value;
       s.onchange = () => { localStorage.setItem(key, s.value); location.reload(); };
     };
-    pick('movesetSel', Object.keys(this.movesets).map((k) => [k, STYLE_LABEL[k]]), this.moveset, MOVESET_KEY);
-    $('hudName').textContent = 'REVAN (' + STYLE_LABEL[this.moveset] + ')';
+    const styleSets = Object.keys(this.movesets).filter((k) => Object.keys(STYLES).some((s) => STYLES[s].moveset === (k === 'balrogKick' ? 'balrog' : k) && this.hasStyle(s)));
+    pick('movesetSel', styleSets.map((k) => [k, STYLE_LABEL[k]]), this.moveset, MOVESET_KEY);
+    $('hudName').textContent = (this.stage?.hero || 'Revan').toUpperCase() + ' (' + STYLE_LABEL[this.moveset] + ')';
     // in a stage, outfit / weapon save to that stage type's loadout (soldier or Jedi)
     const sj = this.stage ? (this.stage.powers ? 'jedi' : 'soldier') : null;
     pick('outfitSel', Object.entries(OUTFITS), this.outfit, sj ? (sj === 'jedi' ? JEDI_OUTFIT_KEY : SOLDIER_OUTFIT_KEY) : OUTFIT_KEY);
     pick('weaponSel', Object.entries(WEAPONS).map(([k, w]) => [k, w.name]), this.weapon, sj ? (sj === 'jedi' ? JEDI_WEAPON_KEY : SOLDIER_WEAPON_KEY) : WEAPON_KEY);
+    if (this.story) { // the chapter decides both
+      for (const id of ['outfitSel', 'weaponSel']) $(id).disabled = true;
+      const o = $('outfitSel');
+      if (!o.value) { o.add(new Option('Story', '')); o.value = ''; }
+    }
+    // story / unlock all: a campaign comes back at its checkpoint
+    const ls = $('loadoutSel');
+    for (const [v, label] of Object.entries(LOADOUT_OPTS)) ls.add(new Option(label, v));
+    ls.value = isStoryLoadout() ? 'story' : 'all';
+    ls.onchange = () => {
+      localStorage.setItem(LOADOUT_KEY, ls.value);
+      if (this.campaignId) location.search = `?campaign=${this.campaignId}&part=${this.campaignPart}&resume=1`; else location.reload();
+    };
+    const ta = $('bTutor');
+    ta.checked = localStorage.getItem(TUTOR_ALWAYS_KEY) === '1';
+    ta.onchange = () => localStorage.setItem(TUTOR_ALWAYS_KEY, ta.checked ? '1' : '0');
     pick('saberSel', Object.keys(SABER_COLORS).map((c) => [c, c]), this.saberColor, SABER_KEY);
     pick('feRightSel', Object.keys(SABER_COLORS).map((c) => [c, c]), feColor(FE_RIGHT_KEY, 'purple'), FE_RIGHT_KEY);
     pick('feLeftSel', Object.keys(SABER_COLORS).map((c) => [c, c]), feColor(FE_LEFT_KEY, 'blue'), FE_LEFT_KEY);
@@ -1112,9 +1174,10 @@ class Game {
     let S = this.movesets[m];
     // soldier V (user): Nero's animations (his shooting and aiming), V's command logic; Final
     // Attack becomes a point-blank shot
-    if (m === 'niman' && this.powers === false && this.movesets.nero) {
+    if (m === 'niman' && (this.powers === false || this.nimanNero) && this.movesets.nero) {
       const N = this.movesets.nero.B;
-      S = { B: { ...structuredClone(N), vFinal: structuredClone(N.shoot), vFinalAir: structuredClone(N.shootAir || N.shoot) }, A: S.A };
+      const fin = this.powers && N.snatch; // Force: an open hand instead of the shot
+      S = { B: { ...structuredClone(N), vFinal: structuredClone(fin || N.shoot), vFinalAir: structuredClone(fin || N.shootAir || N.shoot) }, A: S.A };
     }
     for (const k of Object.keys(DEFAULT_BINDINGS)) delete DEFAULT_BINDINGS[k];
     Object.assign(DEFAULT_BINDINGS, structuredClone(S.B));
@@ -1126,6 +1189,18 @@ class Game {
     const saved = JSON.parse(localStorage.getItem(this.bindingsKey) || '{}');
     for (const [k, v] of Object.entries(saved)) if (!v || !this._bankNames.has(v.bank)) delete saved[k];
     this.bindings = { ...structuredClone(DEFAULT_BINDINGS), ...saved };
+  }
+
+  // can this style be used now? (its animations are there, and the story has unlocked it)
+  hasStyle(id) { return !!this.movesets[STYLES[id].moveset] && (!this.story?.styles || this.story.styles.has(id)); }
+  // story loadout: the step that hands over the gear (campaign.js `gear`)
+  wearGear() {
+    const s = this.story, K = this.kotor;
+    if (!s?.gear) return;
+    this.outfit = K?.[s.gear.outfit] ? s.gear.outfit : 'pmbbm';
+    if (K) this.player.fig.setBody(K[this.outfit], NO_HEAD.has(this.outfit) ? null : K[this.headId] || K.pmhc01, s.gear.tex);
+    this.player.fig.bare = s.bare = false;
+    s.gear = null;
   }
 
   // live style switch (D-pad): Nero (Soresu / Djem So), Dante (Ataru / Shii-Cho), Vergil (Yamato, V = Niman), Force Edge
@@ -1143,7 +1218,7 @@ class Game {
     p.loco = '';
     p.setForm(STYLE_FORM[m], true);
     this.hudExceed(m === 'nero' ? p.exceed || 0 : 0); // gauge: Nero only
-    $('hudName').textContent = 'REVAN (' + STYLE_LABEL[m] + ')';
+    $('hudName').textContent = (this.stage?.hero || 'Revan').toUpperCase() + ' (' + STYLE_LABEL[m] + ')';
     const ms = $('movesetSel'); if (ms) ms.value = m;
   }
 
@@ -1432,10 +1507,20 @@ class Game {
     });
   }
 
+  // cloth on the robes (robe.js), after everybody's animation: the player, the team and the enemies
+  stepRobes(dt) {
+    const pm = this.player?.fig?.k?.model;
+    if (pm) Robe.of(pm)?.update(dt);
+    for (const f of this.allies) if (f.model) Robe.of(f.model)?.update(dt);
+    for (const f of this.enemies) if (f.model && !f.removed) Robe.of(f.model)?.update(dt);
+  }
+
   frame(fixedDt) {
     const rawDt = fixedDt ?? Math.min(0.05, this.clock.getDelta());
     const input = this.input;
     input.update();
+    // unarmed (story loadout): walk and jump only, until the gear is found
+    if (this.story?.bare && !this.campaign?.modal) for (const n of this.story.fists ? FISTS_OFF : UNARMED_OFF) input.cur[n] = false;
 
     // Tab / Back: Options (pause menu, gamepad-friendly); its Debug entry opens the clip browser.
     // Tab / Back in Debug closes it; in Options resumes.
@@ -1468,6 +1553,13 @@ class Game {
       this.renderer.render(this.scene, this.camera);
       return;
     }
+    // style tutorial: everything waits
+    if (this.tutor.open) {
+      input.enabled = false;
+      this.tutor.update(input);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     // campaign dialogue / results / part fade: gameplay paused, only the camera turns
     if (this.campaign?.modal) {
       input.enabled = false;
@@ -1482,8 +1574,10 @@ class Game {
         input.move = mv;
       }
       this.campaign.update(rawDt, input);
-      this.updateCamera(rawDt, input, true);
+      if (this.campaign.modal === 'talk' && this.campaign.talkCam) this.talkCamera(rawDt, this.campaign.talkCam);
+      else { this._talkCamOn = false; this.updateCamera(rawDt, input, true); }
       this.updateHud();
+      this.stepRobes(rawDt);
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -1516,6 +1610,7 @@ class Game {
     this.sun.target.position.copy(this.player.pos);
     this.sun.position.copy(this.player.pos).add(_sunOff);
     this.updateHud();
+    this.stepRobes(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1550,6 +1645,41 @@ class Game {
       this.camera.position.x += (Math.random() - 0.5) * s;
       this.camera.position.y += (Math.random() - 0.5) * s;
     }
+  }
+
+  // KOTOR conversation camera (user): a close-up of the speaker's face, seen over the listener's
+  // shoulder; it glides between speakers and hands back to the game camera after the talk
+  talkCamera(dt, tc) {
+    const head = (ent) => {
+      const m = ent.model || ent.fig?.k?.model;
+      const n = m?.node?.('headhook') || m?.node?.('head_g');
+      if (n) { n.getWorldPosition(_tcA); _tcA.y -= 0.1; return _tcA.clone(); }
+      return new THREE.Vector3(ent.pos.x, ent.pos.y + 1.6, ent.pos.z);
+    };
+    const face = head(tc.ent);
+    const lis = tc.to ? head(tc.to) : null;
+    // toward the listener (or the speaker's front when there is none), a little to the side
+    const dir = lis ? new THREE.Vector3(lis.x - face.x, 0, lis.z - face.z) : new THREE.Vector3(Math.sin(tc.ent.yaw ?? 0), 0, Math.cos(tc.ent.yaw ?? 0));
+    if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1);
+    dir.normalize();
+    const side = new THREE.Vector3(dir.z, 0, -dir.x);
+    const dist = Math.min(1.7, lis ? Math.max(0.9, face.distanceTo(lis) * 0.8) : 1.4);
+    const want = face.clone().addScaledVector(dir, dist).addScaledVector(side, 0.45);
+    want.y += 0.08;
+    // walls: pull in front of them
+    if (this.world.colliders.length) {
+      const d = _camDir.subVectors(want, face), len = d.length();
+      _ray.set(face, d.divideScalar(len));
+      _ray.far = len;
+      const hit = _ray.intersectObjects(this.world.colliders, false)[0];
+      if (hit) want.copy(face).addScaledVector(d, Math.max(0.35, hit.distance - 0.15));
+    }
+    const k = this._talkCamOn ? 1 - Math.exp(-dt * 6) : 1;
+    this._talkCamOn = true;
+    this._tcLook ??= face.clone();
+    this.camera.position.lerp(want, k);
+    this._tcLook.lerp(face, k);
+    this.camera.lookAt(this._tcLook);
   }
 
   updateHud() {
@@ -1662,6 +1792,8 @@ class OptionsMenu {
     this.items = [
       { label: 'Resume', act: () => this.toggle() },
       sel('movesetSel', 'Style'),
+      sel('loadoutSel', 'Campaign loadout', true),
+      chk('bTutor', 'Always show tutorials'),
       { label: 'Enemy fire', value: () => (game.enemyFire ? 'On' : 'Off'), step: () => game.setEnemyFire(!game.enemyFire) },
       { label: 'Force powers (free play)', value: () => (game.stage ? (game.powers ? 'On' : 'Off') + ' · set by the stage' : game.powers ? 'On' : 'Off'),
         step: () => game.setPowers(!game.powers) },
@@ -1895,11 +2027,26 @@ function loadoutPreview(host) {
 }
 
 // ---------- start menu: stage select or free play (shown when the URL picks neither) ----------
+// KOTOR 1 or KOTOR 2 first (the last one played is preselected), then that game's own menu
+const GAME_KEY = 'kotordmc.game.v1';
+// each game's own main menu music, as its executable names it
+const MENU_MUSIC = { k1: 'mus_theme_cult.mp3', k2: 'k2/mus_sion.mp3' };
+// plays the theme of the game the menu is on. Browsers allow sound only after a click, a key or a
+// pad button, so a blocked start is tried again then (kick)
+function menuMusic() {
+  const a = new Audio();
+  a.loop = true;
+  a.volume = +(localStorage.getItem('kotordmc.musicVol') ?? 0.45);
+  let cur = null;
+  const kick = () => { if (cur && a.paused) a.play().catch(() => {}); };
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, kick);
+  return { a, kick, set(game) { if (game === cur) return; cur = game; a.src = 'assets/audio/bgm/' + MENU_MUSIC[game]; kick(); } };
+}
 function startMenu() {
   const m = $('menu');
   $('loading').style.display = 'none';
   m.style.display = 'flex';
-  const main = $('menuMain'), list = $('menuStages');
+  const pick = $('menuGame'), main = $('menuMain'), list = $('menuStages');
   const btn = (label, on, parent, sub = '') => {
     const b = document.createElement('button');
     b.innerHTML = label + (sub ? `<small>${sub}</small>` : '');
@@ -1908,47 +2055,60 @@ function startMenu() {
     return b;
   };
   const camp = $('menuCampaign');
-  // Continue: the last checkpoint of the campaign story (written by campaign.js)
-  const sv = loadSave();
-  if (sv && CAMPAIGNS[sv.campaign] && !CAMPAIGNS[sv.campaign].planned) {
-    const b = btn('Continue', () => { location.search = `?campaign=${sv.campaign}&part=${sv.part}&resume=1`; }, main,
-      `${sv.name}: ${(sv.title || '').replace(/^.*?: /, '')}${sv.obj ? ' · ' + sv.obj : ''}`);
-    b.classList.add('continue');
-  }
-  btn('Campaign', () => { main.style.display = 'none'; camp.style.display = 'flex'; focus(camp); }, main, 'play through KOTOR areas start to end: objectives, checkpoints, mission rank');
-  btn('Arena stages', () => { main.style.display = 'none'; list.style.display = 'flex'; focus(list); }, main, 'KOTOR story fights in waves, with preset loadouts');
-  // Campaigns are grouped by planet (the name before ':'). A planet with one campaign is a
-  // single entry; a planet with several (Taris, Manaan) opens a sub-list of its parts.
-  const campBtn = (id, c, label, parent) => {
-    const best = JSON.parse(localStorage.getItem(BEST_KEY + id) || 'null');
-    const kit = c.powers ? 'lightsaber · Force powers' : 'vibroblade + blaster · no powers';
-    const b = btn(`${label}${best ? ` <span class="best">${best.rank}</span>` : ''}`, c.planned ? () => {} : () => { location.search = '?campaign=' + id; },
-      parent, (c.planned ? 'coming later · ' : '') + c.blurb + ' · ' + kit);
-    if (c.planned) b.classList.add('planned');
+  const music = menuMusic();
+  const subs = [];
+  // one game's main menu + campaign list, rebuilt when KOTOR 1 / KOTOR 2 is picked
+  const openGame = (game) => {
+    localStorage.setItem(GAME_KEY, game);
+    music.set(game);
+    main.replaceChildren(); camp.replaceChildren();
+    for (const x of subs.splice(0)) x.remove();
+    // Continue: the last checkpoint of the campaign story (written by campaign.js)
+    const sv = loadSave(game);
+    if (sv && CAMPAIGNS[sv.campaign] && !CAMPAIGNS[sv.campaign].planned) {
+      const b = btn('Continue', () => { location.search = `?campaign=${sv.campaign}&part=${sv.part}&resume=1`; }, main,
+        `${sv.name}: ${(sv.title || '').replace(/^.*?: /, '')}${sv.obj ? ' · ' + sv.obj : ''}`);
+      b.classList.add('continue');
+    }
+    btn('Campaign', () => { main.style.display = 'none'; camp.style.display = 'flex'; focus(camp); }, main, 'play through KOTOR areas start to end: objectives, checkpoints, mission rank');
+    if (game === 'k1') btn('Arena stages', () => { main.style.display = 'none'; list.style.display = 'flex'; focus(list); }, main, 'KOTOR story fights in waves, with preset loadouts');
+    // Campaigns are grouped by planet (the name before ':'). A planet with one campaign is a
+    // single entry; a planet with several (Taris, Manaan) opens a sub-list of its parts.
+    const campBtn = (id, c, label, parent) => {
+      const best = JSON.parse(localStorage.getItem(BEST_KEY + id) || 'null');
+      const kit = c.powers ? (c.weapon === 'vibro' ? 'vibroblade' : 'lightsaber') + ' · Force powers' : 'vibroblade + blaster · no powers';
+      const b = btn(`${label}${best ? ` <span class="best">${best.rank}</span>` : ''}`, c.planned ? () => {} : () => { location.search = '?campaign=' + id; },
+        parent, (c.planned ? 'coming later · ' : '') + c.blurb + ' · ' + kit);
+      if (c.planned) b.classList.add('planned');
+    };
+    const planets = [];
+    for (const [id, c] of Object.entries(CAMPAIGNS)) {
+      if (gameOf(id) !== game) continue;
+      const p = c.name.includes(':') ? c.name.split(':')[0].trim() : c.name;
+      let g = planets.find((x) => x.name === p);
+      if (!g) planets.push(g = { name: p, parts: [] });
+      g.parts.push([id, c]);
+    }
+    planets.forEach((g, i) => {
+      if (g.parts.length === 1) { const [id, c] = g.parts[0]; campBtn(id, c, `${i + 1}. ${c.name}`, camp); return; }
+      const sub = document.createElement('div');
+      sub.className = 'col';
+      sub.style.display = 'none';
+      camp.after(sub);
+      subs.push(sub);
+      g.parts.forEach(([id, c], j) => campBtn(id, c, `Part ${j + 1}: ${c.name.replace(/^.*?:\s*/, '')}`, sub));
+      btn('Back', () => { sub.style.display = 'none'; camp.style.display = 'flex'; focus(camp); }, sub);
+      const open = g.parts.filter(([, c]) => !c.planned).length;
+      btn(`${i + 1}. ${g.name} ▸`, () => { camp.style.display = 'none'; sub.style.display = 'flex'; focus(sub); }, camp,
+        `${g.parts.length} parts${open < g.parts.length ? ` (${open} playable)` : ''}: ` + g.parts.map(([, c]) => c.name.replace(/^.*?:\s*/, '')).join(' · '));
+    });
+    btn('Back', () => { camp.style.display = 'none'; main.style.display = 'flex'; focus(main); }, camp);
+    btn('Styles', () => { main.style.display = 'none'; fm.style.display = 'flex'; focus(fm); }, main, 'the four lightsaber forms and what each can do');
+    btn('Loadout', () => { main.style.display = 'none'; lo.style.display = 'flex'; focus(lo); preview.show(true); }, main, 'campaign by story or everything unlocked, tutorials, lightsaber colour; outfits and weapons for arena stages and Unlock all');
+    btn('Free play', () => { location.search = '?map=' + (game === 'k2' ? 'k2/101per' : localStorage.getItem('kotordmc.lastMap') || 'm14aa'); }, main, 'any map, any outfit and weapon, endless waves');
+    btn('Back', () => { main.style.display = 'none'; pick.style.display = 'flex'; focus(pick); }, main, 'choose KOTOR 1 or KOTOR 2');
+    pick.style.display = 'none'; main.style.display = 'flex'; focus(main);
   };
-  const planets = [];
-  for (const [id, c] of Object.entries(CAMPAIGNS)) {
-    const p = c.name.includes(':') ? c.name.split(':')[0].trim() : c.name;
-    let g = planets.find((x) => x.name === p);
-    if (!g) planets.push(g = { name: p, parts: [] });
-    g.parts.push([id, c]);
-  }
-  planets.forEach((g, i) => {
-    if (g.parts.length === 1) { const [id, c] = g.parts[0]; campBtn(id, c, `${i + 1}. ${c.name}`, camp); return; }
-    const sub = document.createElement('div');
-    sub.className = 'col';
-    sub.style.display = 'none';
-    camp.after(sub);
-    g.parts.forEach(([id, c], j) => campBtn(id, c, `Part ${j + 1}: ${c.name.replace(/^.*?:\s*/, '')}`, sub));
-    btn('Back', () => { sub.style.display = 'none'; camp.style.display = 'flex'; focus(camp); }, sub);
-    const open = g.parts.filter(([, c]) => !c.planned).length;
-    btn(`${i + 1}. ${g.name} ▸`, () => { camp.style.display = 'none'; sub.style.display = 'flex'; focus(sub); }, camp,
-      `${g.parts.length} parts${open < g.parts.length ? ` (${open} playable)` : ''}: ` + g.parts.map(([, c]) => c.name.replace(/^.*?:\s*/, '')).join(' · '));
-  });
-  btn('Back', () => { camp.style.display = 'none'; main.style.display = 'flex'; focus(main); }, camp);
-  btn('Styles', () => { main.style.display = 'none'; fm.style.display = 'flex'; focus(fm); }, main, 'the four lightsaber forms and what each can do');
-  btn('Loadout', () => { main.style.display = 'none'; lo.style.display = 'flex'; focus(lo); preview.show(true); }, main, 'outfits for soldier and Jedi stages, lightsaber colour');
-  btn('Free play', () => { location.search = '?map=' + (localStorage.getItem('kotordmc.lastMap') || 'm14aa'); }, main, 'any map, any outfit and weapon, endless waves');
   Object.entries(STAGES).forEach(([id, s], i) => {
     const kit = s.powers ? 'lightsaber · Force powers' : 'vibroblade + blaster · no powers';
     btn(`${i + 1}. ${s.name}`, () => { location.search = '?stage=' + id; }, list, kit + (s.boss ? ' · boss: ' + FIGHTERS[s.boss].name : ''));
@@ -1975,6 +2135,8 @@ function startMenu() {
     b.onclick = () => b.cycle(1);
     show();
   };
+  cycler('Campaign', LOADOUT_OPTS, LOADOUT_KEY, 'story');
+  cycler('Always show tutorials', { 0: 'Off', 1: 'On' }, TUTOR_ALWAYS_KEY, '0');
   cycler('Soldier outfit (Endar Spire, Taris)', OUTFITS, SOLDIER_OUTFIT_KEY, 'pmbbm', 'soldier');
   cycler('Jedi outfit (Dantooine on)', OUTFITS, JEDI_OUTFIT_KEY, 'pmbim', 'jedi');
   cycler('Soldier weapon', Object.fromEntries(Object.entries(WEAPONS).map(([k, w]) => [k, w.name])), SOLDIER_WEAPON_KEY, 'vibro', 'soldier');
@@ -1984,9 +2146,22 @@ function startMenu() {
   cycler('Force Edge saber, left hand', Object.fromEntries(Object.keys(SABER_COLORS).map((c) => [c, c])), FE_LEFT_KEY, 'blue', 'jedi');
   btn('Back', () => { lo.style.display = 'none'; main.style.display = 'flex'; focus(main); preview.show(false); }, lo);
   // gamepad: d-pad / stick up-down to move, A to choose, B back
-  let idx = 0, cur = main, prev = {};
+  let idx = 0, cur = pick, prev = {};
   function focus(p) { cur = p; idx = 0; p.querySelectorAll('button')[0].focus(); }
-  focus(main);
+  const lastK2 = localStorage.getItem(GAME_KEY) === 'k2';
+  const b1 = btn('KOTOR 1', () => openGame('k1'), pick, 'Knights of the Old Republic: from the Endar Spire to the Star Forge');
+  for (const ev of ['focus', 'mouseenter']) b1.addEventListener(ev, () => music.set('k1'));
+  const b2 = btn('KOTOR 2', () => {}, pick, 'checking…');
+  focus(pick);
+  music.set('k1');
+  hasK2().then((ok) => {
+    const small = b2.querySelector('small');
+    if (!ok) { b2.classList.add('planned'); small.textContent = 'needs your own KOTOR 2: pick its folder in the launcher and build the game files'; return; }
+    small.textContent = 'The Sith Lords';
+    b2.onclick = () => openGame('k2');
+    for (const ev of ['focus', 'mouseenter']) b2.addEventListener(ev, () => music.set('k2'));
+    if (lastK2 && cur === pick) { idx = 1; b2.focus(); music.set('k2'); }
+  });
   (function poll() {
     if (m.style.display === 'none') return;
     const pad = [...(navigator.getGamepads?.() || [])].find((p) => p);
@@ -1998,8 +2173,9 @@ function startMenu() {
       if (st.down && !prev.down) idx = (idx + 1) % btns.length;
       if (st.up && !prev.up) idx = (idx - 1 + btns.length) % btns.length;
       if ((st.down && !prev.down) || (st.up && !prev.up)) btns[idx].focus();
+      if ((st.a && !prev.a) || (st.down && !prev.down) || (st.up && !prev.up)) music.kick();
       if (st.a && !prev.a) btns[idx].click();
-      if (st.back && !prev.back && cur !== main) btns[btns.length - 1].click();
+      if (st.back && !prev.back && cur !== pick) btns[btns.length - 1].click();
       if (btns[idx].cycle && st.left && !prev.left) btns[idx].cycle(-1);
       if (btns[idx].cycle && st.right && !prev.right) btns[idx].cycle(1);
       prev = st;

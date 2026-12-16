@@ -7,14 +7,20 @@
 // drive them by resref / tag: walk somewhere, shoot or strike another NPC, die, turn hostile.
 import * as THREE from 'three';
 import { KModel, KAnimator, fetchModels, makeProp, addSaberBlade } from './kotor.js';
+import { txiFlags } from './world.js';
 
 const _v = new THREE.Vector3();
 const NEAR = 55;          // m: NPCs further than this from the player skip animation updates
 const MAX_NPCS = 40;
-const SKIP_PROPS = new Set(['plc_invis']);
+const SKIP_PROPS = new Set(['plc_invis', 'k2/plc_invis']);
+// a door model's open / close clips: danim_<model>, in the same folder (k2/dor_per01 -> k2/danim_dor_per01)
+const doorAnim = (m) => m.replace(/[^/]*$/, 'danim_$&');
 // party members appear in their own outfit in KOTOR, not the bare body + clothes texture the
 // module templates give (Canderous at the Undercity salvage site)
 const PARTY_BODY = { p_candba: ['p_candbb', 'p_candbb01'] };
+// the same for party members on a shared bare body, told apart by their head (KOTOR 2: Atton's ribbed jacket)
+const PARTY_BODY_BY_HEAD = { 'k2/p_attonh': ['k2/p_attonbb'] };
+const partyBody = (r) => PARTY_BODY[r.model] || PARTY_BODY_BY_HEAD[r.head];
 // creatures with their own rigs (setup's creature animation loop)
 const CREATURE_ANIM = { c_drdwar: 'anim_drdwar', c_drdassassin: 'anim_drdassassin', c_khounda: 'anim_khound', c_drdmkfour: 'anim_drdmkfour',
   c_kataarn: 'anim_kataarn', c_kinrath: 'anim_kinrath', c_terantanak: 'anim_terantanak', c_tukata: 'anim_tukata', c_rancor: 'anim_rancor',
@@ -22,6 +28,12 @@ const CREATURE_ANIM = { c_drdwar: 'anim_drdwar', c_drdassassin: 'anim_drdassassi
   c_drdprot: 'anim_drdprot', c_ithorian: 'anim_ithorian', c_drdmktwo: 'anim_drdmktwo', // protocol droids, Ithorians, Mark II droids
   c_tach: 'anim_tach', // Kashyyyk tach (user: they T-posed with no clips); the same for the rest:
   c_jawa: 'anim_jawa', c_ronto: 'anim_ronto', c_dewback: 'anim_dewback', c_kraytdragon: 'anim_kraytdragon', c_bantha: 'anim_bantha',
+  // KOTOR 2: its rigs' own clips (T3-M4 and the HK-50s are no creatures there, but have their own rigs too)
+  'k2/c_mk1_drd': 'k2/anim_mk1_drd', 'k2/c_mk2_drd': 'k2/anim_mk2_drd', 'k2/c_drdmkone': 'k2/anim_drdmkone', 'k2/c_drdsentry': 'k2/anim_drdsentry',
+  'k2/c_cannok': 'k2/anim_cannok', 'k2/c_tankdroid': 'k2/anim_tankdroid', 'k2/c_gammorean': 'k2/anim_gammorean', 'k2/c_drdwar': 'k2/anim_drdwar',
+  'k2/c_ithorian': 'k2/anim_ithorian', 'k2/c_drdprot': 'k2/anim_drdprot', 'k2/c_drdprobe': 'k2/anim_drdprobe',
+  'k2/c_khounda': 'k2/anim_khounda', 'k2/c_khoundb': 'k2/anim_khoundb', 'k2/c_hutt': 'k2/anim_hutt', 'k2/c_toydarian': 'k2/anim_toydarian', 'k2/c_condrdm': 'k2/anim_condrdm', 'k2/p_g0t0': 'k2/anim_g0t0',
+  'k2/p_t3m4': 'k2/anim_t3m4', 'k2/p_hk47': 'k2/anim_hk50',
   c_drdmkone: 'anim_drdmkone', c_gizka: 'anim_gizka', c_drdspyder: 'anim_drdspyder' }; // (astromechs, the holo Rakata: no clips of their own)
 
 // KOTOR facing vector [x, y] -> game yaw
@@ -39,12 +51,12 @@ export class Npc {
     this.group.add(this.model.root);
     // people (every non-creature model chains to the s_male / s_female supermodels) share the
     // merged human clips; creatures use their own rig's clips, or stand still without them
-    const animName = rec.anim || (rec.model.startsWith('c_') ? CREATURE_ANIM[rec.model] : rec.female ? 'anim_female' : 'anim_male');
+    const animName = rec.anim || CREATURE_ANIM[rec.model] || (rec.creature ? null : rec.female ? 'anim_female' : 'anim_male');
     this.anim = animName && K[animName] ? new KAnimator(this.model, K[animName]) : null;
     this.pos = this.group.position;
     // gamePos: an actor made on the spot (a teammate handed to a scene) stands exactly there
     const p = rec.gamePos ? rec.gamePos.clone() : g.world.toGame(rec.pos[0], rec.pos[1], rec.pos[2] || 0);
-    if (!rec.gamePos) { const gy = g.world.groundAt(p.x, p.z, p.y + 1); p.y = gy ?? p.y; }
+    if (!rec.gamePos) { const gy = g.world.groundAt(p.x, p.z, rec.pos[2] === undefined ? undefined : p.y + 1); p.y = gy ?? p.y; } // no height given: the floor there
     this.pos.copy(p);
     this.home = p.clone();
     this.yaw = faceYaw(rec.face || [0, 1]);
@@ -163,7 +175,7 @@ export class Life {
     for (const rec of opts.people ? digest.creatures : []) {
       if (this.npcs.length >= MAX_NPCS) break;
       if (rec.fac === 1 || rec.fac === 3) continue;
-      if (rec.model.startsWith('c_turret')) continue; // gun emplacements (the swoop track's), not people
+      if (/^(k2\/)?c_turret/.test(rec.model)) continue; // gun emplacements (the swoop track's), not people
       if (only && !only.has(rec.resref) && !only.has(rec.tag)) continue;
       if (skip.has(rec.resref) || skip.has(rec.tag)) continue;
       this.spawn(rec);
@@ -180,12 +192,24 @@ export class Life {
       m.root.position.set(p.pos[0], p.pos[1], p.pos[2]);
       w.group.add(m.root);
       this.props.push({ rec: p, model: m });
+      if (p.model.startsWith('k2/')) this._glow(m);
     }
+  }
+
+  // KOTOR 2 props with energy fields (Peragus force cages): those panels are glow, not solid sheets
+  _glow(m) {
+    txiFlags().then((f) => m.root.traverse((o) => {
+      const t = o.isMesh && o.material?.map?.name;
+      if (!t || !(f.additive.has(t) || /frcdist/.test(t))) return;
+      o.material = new THREE.MeshBasicMaterial({ map: o.material.map, transparent: true, opacity: 0.28,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      o.castShadow = false;
+    }));
   }
 
   // one NPC from a digest record (or a record built by a scene)
   spawn(rec, mode) {
-    const pb = PARTY_BODY[rec.model];
+    const pb = partyBody(rec);
     if (pb && this.K[pb[0]]) rec = { ...rec, model: pb[0], tex: pb[1] };
     if (!this.K[rec.model]) return null;
     if (rec.head && !this.K[rec.head]) rec = { ...rec, head: undefined };
@@ -224,7 +248,9 @@ export class Life {
       // it's no barrier here, and its shimmer read as a cloud in the doorway (user)
       if (this.pass.has(d.tag)) m.root.visible = false;
       w.group.add(m.root);
-      const A = K['danim_' + d.model];
+      // KOTOR 2's force field doors: their clips push the field metres away through the walls while it
+      // fades out; here it just switches off
+      const A = /(dor_per0[46]|mydoor2)$/.test(d.model) ? null : K[doorAnim(d.model)];
       const at = w.toGame(d.pos[0], d.pos[1], d.pos[2]);
       // the door plane: KOTOR local X turned by the bearing, flipped into game space
       const ax = -Math.cos(d.bearing), az = Math.sin(d.bearing), half = 1.6;
@@ -272,7 +298,7 @@ export class Life {
       if (want !== d.open) {
         d.open = want;
         d.fullyOpen = false;
-        d.openAt = g.time + 1.2; // no clips: blocks this long after it starts opening
+        d.openAt = g.time + (/(dor_per0[46]|mydoor2)$/.test(d.rec.model) ? 0.2 : 1.2); // no clips: blocks this long after it starts opening
         if (d.anim) d.anim.play(want ? 'opening1' : 'closing1', { loop: false, blend: 0 });
         else if (!this.pass.has(d.rec.tag)) d.model.root.visible = !want; // no clips: just out of the way
         this.setDoor(d, d.state); // closing: blocks again at once
@@ -310,14 +336,14 @@ export function lifeModels(digest, opts = {}) {
   const s = new Set(), actors = new Set((opts.actors || []).map((a) => a.toLowerCase()));
   const only = Array.isArray(opts.people) ? new Set(opts.people.map((x) => x.toLowerCase())) : null;
   for (const c of digest.creatures) {
-    const person = opts.people && c.fac !== 1 && c.fac !== 3 && !c.model.startsWith('c_turret') && (!only || only.has(c.resref) || only.has(c.tag));
+    const person = opts.people && c.fac !== 1 && c.fac !== 3 && !/^(k2\/)?c_turret/.test(c.model) && (!only || only.has(c.resref) || only.has(c.tag));
     if (!person && !actors.has(c.resref) && !actors.has(c.tag)) continue;
     s.add(c.model); if (c.head) s.add(c.head);
-    if (PARTY_BODY[c.model]) s.add(PARTY_BODY[c.model][0]);
-    if (c.model.startsWith('c_') && CREATURE_ANIM[c.model]) s.add(CREATURE_ANIM[c.model]);
+    if (partyBody(c)) s.add(partyBody(c)[0]);
+    if (CREATURE_ANIM[c.model]) s.add(CREATURE_ANIM[c.model]);
   }
   if (!skipProps) for (const p of digest.placeables) if (!SKIP_PROPS.has(p.model)) s.add(p.model);
-  for (const d of digest.doors || []) if (d.model) { s.add(d.model); s.add('danim_' + d.model); }
+  for (const d of digest.doors || []) if (d.model) { s.add(d.model); s.add(doorAnim(d.model)); }
   s.add('anim_male'); s.add('anim_female');
   return [...s];
 }
