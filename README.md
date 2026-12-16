@@ -15,6 +15,26 @@ Republic enemies, in KOTOR's own areas, in your browser.
 > computer from **your own legally owned copies** of the games. Never share the files it
 > generates (`game/assets/`, `extracted/`).
 
+## Characters and styles
+
+Revan fights with the movesets of four Devil May Cry characters, each mapped to a lightsaber form:
+
+- **Nero**: the young hothead with the Red Queen sword and the Devil Bringer arm. Revs his blade for charged hits, pulls enemies in, answers blows with heavier ones.
+- **Dante**: the demon hunter. Acrobatic and aggressive, with the most styles: sword, saber throw and bare fists.
+- **Vergil**: Dante's brother, the cold swordsman. Iaido draws with the Yamato, or two blades with the Force Edge.
+- **V**: the poet with the cane. Fights from range with unseen Force attacks while he keeps walking.
+
+Styles switch live on the D-pad (keys 1-4); a double tap picks the second style on that direction.
+
+1. **Form I: Shii-Cho**, Dante (Sparda): wide sweeps for crowds, Round Trip saber throw, auto-blocks bolts. Double tap ▶ / 2.
+2. **Form II: Makashi**, Vergil (Yamato): precise iaido cuts, Rapid Slash, Void Slash, Summoned Swords. ▲ / 3.
+3. **Form III: Soresu**, Nero (Red Queen): the balanced default; Force Charge revs, Snatch, Force Lightning. ◀ / 1.
+4. **Form IV: Ataru**, Dante (Rebellion): maximum offence, Swordmaster tricks and summoned swords. ▶ / 2.
+5. **Form V: Djem So**, Nero (Tomboy): brute force, every hit heavy. Double tap ◀ / 1.
+6. **Form VI: Niman**, V: unseen Force blades, lightning and Force Storm, cast on the move. Double tap ▲ / 3.
+7. **Form VII: Juyo**, Vergil (Force Edge): two sabers, most damage dealt and taken. ▼ / 4.
+8. **Teräs Käsi**, Dante (Balrog): unarmed, punch and kick modes, flares up the longer the combo runs. Double tap ▼ / 4.
+
 ## How to play
 
 **You only need the launcher download and your own copies of the games. Nothing else to install.**
