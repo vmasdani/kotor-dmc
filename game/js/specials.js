@@ -129,9 +129,9 @@ export class SwordShield {
     this.items = [];
     this.cd = new Map(); // enemy -> next time the ring can cut it
     this.col = mode === 'drone' ? 0xff6040 : 0x6fb0ff;
-    this.base = mode === 'drone' ? 1.5 : 0.85; // item scale (drones: user, smaller)
+    this.base = mode === 'drone' ? 1 : 0.85; // item scale
     for (let i = 0; i < SHIELD_N; i++) {
-      const pivot = new THREE.Group(), b = mode === 'drone' ? makeShieldDroid() : makeForceBlade(0x6fa8ff);
+      const pivot = new THREE.Group(), b = mode === 'drone' ? makeDrone() : makeForceBlade(0x6fa8ff);
       b.scale.setScalar(this.base);
       pivot.add(b);
       this.root.add(pivot);
@@ -202,7 +202,8 @@ export class SwordShield {
 // (they hover by the Ebon Hawk on Dantooine), the red-eyed one for the attack and shield droids and the
 // orange-eyed one for the shoulder; KOTOR 2's sensor ball, the training remote, for all of them. Without
 // their files (built before this feature): a polished chrome ball with a glowing band
-const DROIDS = { k1: { model: 'l_astro02', tex: 'n_astro03', shoulder: 'n_astro02', axis: 'x', shield: 0.6 }, k2: { model: 'k2/c_senball', axis: 'z', shield: 1 } };
+const DROIDS = { k1: { model: 'l_astro02', tex: 'n_astro03', shoulder: 'n_astro02' }, k2: { model: 'k2/c_senball' } };
+const DROID_D = 0.13; // m across: one size for every droid in both games (user), so nothing scales them further
 let droidKit = null;
 export function droidModel(game) { return DROIDS[game === 'k2' ? 'k2' : 'k1'].model; }
 export function setDroids(game, data) {
@@ -212,7 +213,7 @@ export function setDroids(game, data) {
   const make = (tex) => {
     const prop = makeProp(data);
     if (tex) prop.userData.kmodel.retexture(tex);
-    const box = new THREE.Box3().setFromObject(prop), s = 0.125 / Math.max(1e-3, box.max[D.axis] - box.min[D.axis]);
+    const box = new THREE.Box3().setFromObject(prop), s = DROID_D / Math.max(1e-3, box.max.x - box.min.x);
     const turn = new THREE.Group();
     prop.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-s);
     prop.scale.setScalar(s);
@@ -221,10 +222,10 @@ export function setDroids(game, data) {
     prop.userData = {}; // clone() copies it
     return turn;
   };
-  droidKit = { D, red: make(D.tex) };
+  droidKit = { red: make(D.tex) };
   droidKit.shoulder = D.shoulder ? make(D.shoulder) : droidKit.red;
 }
-export function makeDrone(shoulder = false) { // 12 cm across; shoulder: the one that floats beside him (Niman, Shii-Cho)
+export function makeDrone(shoulder = false) { // shoulder: the one that floats beside him (Niman, Shii-Cho)
   const o = new THREE.Group();
   if (droidKit) { o.add((shoulder ? droidKit.shoulder : droidKit.red).clone(true)); return o; }
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd8dde4, metalness: 1, roughness: 0.12 }));
@@ -232,13 +233,6 @@ export function makeDrone(shoulder = false) { // 12 cm across; shoulder: the one
   const eye = fxSprite('fx_flare01', shoulder ? 0x3d8bff : 0xff3020, 0.14);
   eye.position.z = 0.055;
   o.add(body, band, eye);
-  return o;
-}
-// the droids of Niman's lock-on ring and Makashi's shield; smaller in KOTOR 1 (user: too big)
-export function makeShieldDroid() {
-  const o = new THREE.Group(), d = makeDrone();
-  d.scale.setScalar(droidKit ? droidKit.D.shield : 0.6);
-  o.add(d);
   return o;
 }
 // (user: 2 swords, spinning, each latching onto an enemy; the 6 chain-stabbing ones hit too hard)

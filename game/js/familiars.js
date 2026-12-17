@@ -94,14 +94,13 @@ export function phantomCuts(g, p, t, move) {
 }
 
 // ---------------------------------------------------------------- assault drone (soldier Y)
-// the attack drone of Dante's soldier kit (specials.js makeDrone), a little larger: floats at
+// the attack drone of Dante's soldier kit (specials.js makeDrone): floats at
 // the shoulder, dives at the target just before each cut lands, punches through, swings back
-const DROID_LEAD = 0.16, DROID_HOLD = 0.12, DROID_SIZE = 1.8;
+const DROID_LEAD = 0.16, DROID_HOLD = 0.12;
 export class AssistDroid {
   constructor(g, p) {
     this.g = g; this.p = p; this.dead = false;
     this.group = makeDrone(true);
-    this.group.scale.setScalar(DROID_SIZE);
     this.pos = this.group.position;
     this.home(this.pos);
     this.yaw = p.yaw;

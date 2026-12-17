@@ -9,7 +9,7 @@ import { StickFigure, NERO_BONES } from './stick.js';
 import { ACTIONS, TUNING, gunStagger, TOMBOY_ACTIONS } from './moves.js';
 import { SABER_COLORS } from './kotor.js';
 import { phantomCuts, lightningVolley, chainLightning, griffonStrike, ForceStorm, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
-import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone, makeShieldDroid } from './specials.js';
+import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone } from './specials.js';
 
 // Blue Rose arm = the weapon arm (32-35 clavicle..hand, fingers 36-51, mount/helper joints
 // 52-55), for shooting on the move
@@ -130,7 +130,7 @@ const RING_N = 4;
 function makeGuardRing(saber, color) {
   const g = new THREE.Group();
   for (let i = 0; i < RING_N; i++) {
-    const a = (i / RING_N) * Math.PI * 2, pivot = new THREE.Group(), b = saber ? makeForceBlade(color) : makeShieldDroid();
+    const a = (i / RING_N) * Math.PI * 2, pivot = new THREE.Group(), b = saber ? makeForceBlade(color) : makeDrone();
     if (saber) b.rotation.z = Math.PI / 2 - 0.3; // blade (+X) up, leaning into the turn
     pivot.add(b);
     pivot.position.set(Math.cos(a), 0, Math.sin(a));
@@ -139,7 +139,7 @@ function makeGuardRing(saber, color) {
   }
   g.position.y = saber ? 1.15 : 1.3;
   g.visible = false;
-  g.userData = { pulse: 0, color, size: saber ? 0.85 : 1.7 };
+  g.userData = { pulse: 0, color, size: saber ? 0.85 : 1 };
   return g;
 }
 
@@ -584,11 +584,10 @@ export class Player {
     if (!want) { if (d) d.visible = false; return; }
     if (!d) {
       d = this.guardDroid = makeDrone(true);
-      d.scale.setScalar(2.1);
-      const disc = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.17, 28), new THREE.MeshBasicMaterial({ color: 0x6ab8ff, transparent: true, opacity: 0,
+      const disc = new THREE.Mesh(new THREE.RingGeometry(0.04, 0.34, 28), new THREE.MeshBasicMaterial({ color: 0x6ab8ff, transparent: true, opacity: 0,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.006, 6, 32), disc.material);
-      disc.position.z = rim.position.z = 0.1;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.012, 6, 32), disc.material);
+      disc.position.z = rim.position.z = 0.15;
       d.add(disc, rim);
       d.userData.disc = disc.material;
       d.visible = false;
@@ -2124,7 +2123,7 @@ export class Player {
     if (this.action === 'overture' || this.action === 'overtureAir') {
       // soldier: the strike comes from a drone out in front of the raised hand
       if (!g.powers && !this.zapDrone) {
-        const d = makeDrone(); d.scale.setScalar(2.2);
+        const d = makeDrone();
         this.zapDrone = d; g.scene.add(d);
         g.fx.flash(this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3()), 0x9fd8ff, 0.4);
       }
