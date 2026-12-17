@@ -2,6 +2,7 @@
 // Both answer groundAt() (floor height or null = not walkable) and constrain() (keep a moving
 // position on walkable ground, sliding along walls).
 import * as THREE from 'three';
+import { TUNING } from './moves.js';
 import { KModel, K2G, textureHasAlpha } from './kotor.js';
 
 // texture flags from their TXI (tools/kotor_txi.py, built by setup): alpha = mask, additive
@@ -21,7 +22,22 @@ import { NavGrid } from './nav.js';
 // command centre 37)
 const LM_GAIN = { m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m45ad: 2, m44aa: 2.1,
   m05aa: 3, m05ab: 2.3, m04aa: 1.5, m35aa: 1.5, m39aa: 1.6, m03af: 2, m20aa: 1.6, m40aa: 1.3, m40ab: 1.5, m40ad: 1.4,
-  'k2/231tel': 2, 'k2/233tel': 2, 'k2/102per': 1.5 };
+  'k2/231tel': 2, 'k2/233tel': 2, 'k2/102per': 1.5,
+  // (user: the caves were too dark) caves and tombs, measured on screen against the sewers above
+  m14ae: 3, 'k2/604dan': 3.5, m34aa: 2.8, 'k2/710kor': 2.6, 'k2/711kor': 1.9, m37aa: 2, m38aa: 2.3, m38ab: 2.9, m15aa: 2.2,
+  'k2/305nar': 3, 'k2/411dxn': 3.5, 'k2/903mal': 1.8, 'k2/901mal': 1.5, m44ab: 2.6, 'k2/851nih': 3.5, 'k2/852nih': 3, m28ab: 3, m28ac: 2, m40ac: 3 };
+// Even light added to the baked lighting, for areas with corners baked fully black, where no gain helps
+// (share of the texture's own brightness)
+const LM_FILL = { m14ae: 0.1, 'k2/604dan': 0.14, 'k2/411dxn': 0.05, 'k2/851nih': 0.07, 'k2/852nih': 0.06, m28ab: 0.06 };
+
+function fillLight(mat, fill) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.lmFill = { value: fill };
+    sh.fragmentShader = 'uniform float lmFill;\n' + sh.fragmentShader.replace('reflectedLight.indirectDiffuse *= diffuseColor.rgb;',
+      'reflectedLight.indirectDiffuse += vec3( lmFill );\nreflectedLight.indirectDiffuse *= diffuseColor.rgb;');
+  };
+  mat.customProgramCacheKey = () => 'lmFill';
+}
 
 const STEP = 0.7; // highest step a character walks up, meters
 const DROP = 1;   // deepest step down, meters; KOTOR has no falls: a floor edge over a lower floor is a wall
@@ -45,6 +61,11 @@ export class ArenaWorld {
   }
   groundAt(x, z) { return Math.hypot(x, z) <= this.radius - 0.5 ? 0 : null; }
   wallDist() { return Infinity; } // open arena: no walls
+  airCap() { return TUNING.airCap ?? 7; }
+  underCeiling(p, vel, floor) {
+    const cap = floor + this.airCap();
+    if (p.y > cap) { p.y = cap; if (vel.y > 0) vel.y = 0; }
+  }
   clearLine() { return true; }
   steer(from, to) { return to; }  // open arena: straight at it
   constrain(p) {
@@ -86,7 +107,7 @@ export class KotorWorld {
     this.group.position.set(-sx, -sy, -sz);
     this.nav = new NavGrid(this); // pathfinding grid (nav.js)
 
-    const lmGain = LM_GAIN[map.module] ?? 1;
+    const lmGain = LM_GAIN[map.module] ?? 1, lmFill = LM_FILL[map.module];
     for (const r of map.rooms) {
       const data = rooms[r.name];
       if (!data) continue;
@@ -116,7 +137,7 @@ export class KotorWorld {
           o.renderOrder = 2;
           return;
         }
-        if (o.material.lightMap) o.material.lightMapIntensity *= lmGain;
+        if (o.material.lightMap) { o.material.lightMapIntensity *= lmGain; if (lmFill) fillLight(o.material, lmFill); }
         // see-through texels (KOTOR: a texture's alpha is transparency unless its TXI gives it an
         // environment / bump map, tools/kotor_txi.py): alpha cut-out. Lightmapped meshes too: the
         // Endar Spire's scorch-mark decals showed as black squares (user). Unlit ones without the
@@ -182,6 +203,43 @@ export class KotorWorld {
   }
 
   groundAt(x, z, y = 1e6) { return this._groundRaw(x, z, y); }
+
+  // how high above the floor at (x, floor, z) a character's feet may go: up to the room's ceiling, at
+  // most TUNING.airCap (user: launches and air combos went through the roof). Kept per 1 m cell; the
+  // middle one of three rays, so that a pipe or a gap doesn't count as the ceiling
+  airCap(x, z, floor) {
+    const max = TUNING.airCap ?? 7;
+    if (!this.colliders.length) return max;
+    const cx = Math.floor(x), cz = Math.floor(z), key = cx + ',' + cz + ',' + Math.round(floor);
+    this._caps ||= new Map();
+    let cap = this._caps.get(key);
+    if (cap === undefined) {
+      const h = [[0.5, 0.15], [0.15, 0.8], [0.85, 0.8]].map(([a, b]) => this._ceiling(cx + a, floor, cz + b)).sort((a, b) => a - b)[1];
+      cap = Math.min(max, Math.max(0.9, h - 2)); // 2 m: the character's height
+      this._caps.set(key, cap);
+    }
+    return cap;
+  }
+
+  // height of the first solid surface over the floor; Infinity under the open sky. Anything lower
+  // than 2.3 m is furniture (people walk under the real ceilings), glow and leaves aren't solid
+  _ceiling(x, floor, z) {
+    _wr.set(_wo.set(x, floor + 0.5, z), _wd.set(0, 1, 0));
+    _wr.near = 1.8; _wr.far = 12;
+    const hit = _wr.intersectObjects(this.colliders, false).find((h) => !(h.object.material.alphaTest > 0) && h.object.material.blending !== THREE.AdditiveBlending);
+    _wr.near = 0;
+    return hit ? hit.distance + 0.5 : Infinity;
+  }
+
+  // keep someone in the air under the ceiling. y0: height before this step. At the ceiling the
+  // upward speed runs out by itself, so a launch lasts as long as it would in a high room; moving in
+  // under a lower ceiling (a doorway) brings them down quickly instead of in one jump
+  underCeiling(p, vel, floor, y0, dt) {
+    const cap = floor + this.airCap(p.x, p.z, floor);
+    if (p.y <= cap) return;
+    p.y = Math.max(cap, Math.min(p.y, y0 - 20 * dt));
+    if (cap - floor >= (TUNING.airCap ?? 7) && vel.y > 0) vel.y = 0;
+  }
 
   // distance along a unit dir from `from` to the first room surface (wall, floor, ceiling), up
   // to far; Infinity if nothing. Used so blaster bolts stop at walls instead of passing through.

@@ -124,6 +124,7 @@ export class AnimLib {
   }
 }
 
+const _pv = new Float32Array(4);
 const _ra = new Float32Array(3), _rb = new Float32Array(3);
 
 export class Animator {
@@ -159,6 +160,14 @@ export class Animator {
   playOverlay(clip, mask, fade = 0.08, hold = false, hipPos = false) {
     if (!clip) return false;
     this.ov = { clip, mask, time: 0, w: this.ov ? this.ov.w : 0, fade, ending: false, hold, hipPos };
+    return true;
+  }
+  // the same, but easing over from the running overlay's pose instead of jumping to the new clip
+  // (the saber guard and its parries, player.js updateGuard)
+  crossOverlay(clip, mask, fade, hold) {
+    const was = this.ov;
+    if (!this.playOverlay(clip, mask, fade, hold)) return false;
+    if (was && was.w > 0.3) { this.ov.prev = { clip: was.clip, time: was.time }; this.ov.x = 0; }
     return true;
   }
   releaseOverlay() { if (this.ov) { this.ov.hold = false; this.ov.ending = true; } }
@@ -201,6 +210,7 @@ export class Animator {
         ov.time = Math.min(lim, ov.time + dt * FPS * (ov.speed || 1));
         if (ov.time >= lim) ov.ending = true;
       }
+      if (ov.prev && (ov.x += dt / ov.fade) >= 1) ov.prev = null;
       ov.w = ov.ending ? ov.w - dt / ov.fade : Math.min(1, ov.w + dt / ov.fade);
       if (ov.ending && ov.w <= 0) this.ov = null;
     }
@@ -260,6 +270,10 @@ export class Animator {
       for (const i of ov.mask) {
         if (!op.rot[i]) continue;
         sampleQuat(op.rot[i], ov.time, T, 0);
+        if (ov.prev && ov.prev.clip._p.rot[i]) {
+          sampleQuat(ov.prev.clip._p.rot[i], ov.prev.time, _pv, 0);
+          nlerpInto(T, 0, _pv[0], _pv[1], _pv[2], _pv[3], T[0], T[1], T[2], T[3], ov.x);
+        }
         const o = i * 4;
         nlerpInto(R, o, R[o], R[o + 1], R[o + 2], R[o + 3], T[0], T[1], T[2], T[3], w);
       }

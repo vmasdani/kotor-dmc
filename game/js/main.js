@@ -19,7 +19,7 @@ import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, gameOf } from '
 import { K2_KINDS, K2_MAPS } from './campaign_k2.js';
 import { K2B_KINDS, K2B_MAPS } from './campaign_k2b.js';
 import { K2C_KINDS, K2C_MAPS } from './campaign_k2c.js';
-import { STYLES, DpadView, StyleTutor, storyLoadout, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY } from './loadout.js';
+import { STYLES, styleOfForm, DpadView, StyleTutor, storyLoadout, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
 import { loadLife, lifeModels, fetchSome } from './life.js';
 
 // spawn points come from kotor_map.ps1 (centre of the largest walkable room)
@@ -857,7 +857,7 @@ class Game {
     this.nimanNero = this.stage?.game === 'k2';
     // story loadout: the chapter decides outfit, weapon and styles. The last style used stays if the
     // chapter has it, else the chapter's first one
-    this.story = this.campaignId && isStoryLoadout() ? storyLoadout(this.campaignId, this.campaignPart) : null;
+    this.story = this.campaignId && isStoryLoadout() ? storyLoadout(this.campaignId, this.campaignPart, this._resumeStep()) : null;
     // a part played as a teammate: only their styles, in either loadout mode
     const pl = this.stage?.play;
     if (pl) this.story = { styles: new Set(pl.styles), fresh: [], outfit: pl.outfit, tex: null, bare: false, gear: null };
@@ -1095,7 +1095,7 @@ class Game {
       if (this.campaignId) location.search = `?campaign=${this.campaignId}&part=${this.campaignPart}&resume=1`; else location.reload();
     };
     const ta = $('bTutor');
-    ta.checked = localStorage.getItem(TUTOR_ALWAYS_KEY) === '1';
+    ta.checked = isTutorAlways();
     ta.onchange = () => localStorage.setItem(TUTOR_ALWAYS_KEY, ta.checked ? '1' : '0');
     pick('saberSel', Object.keys(SABER_COLORS).map((c) => [c, c]), this.saberColor, SABER_KEY);
     pick('feRightSel', Object.keys(SABER_COLORS).map((c) => [c, c]), feColor(FE_RIGHT_KEY, 'purple'), FE_RIGHT_KEY);
@@ -1194,6 +1194,26 @@ class Game {
 
   // can this style be used now? (its animations are there, and the story has unlocked it)
   hasStyle(id) { return !!this.movesets[STYLES[id].moveset] && (!this.story?.styles || this.story.styles.has(id)); }
+  // the step a resumed part goes on at (campaign.js: the save of this very part), else 0
+  _resumeStep() {
+    const s = new URLSearchParams(location.search).get('resume') ? loadSave(gameOf(this.campaignId)) : null;
+    return s && s.campaign === this.campaignId && s.part === this.campaignPart ? s.step || 0 : 0;
+  }
+  // story loadout: steps fought with a few styles only (loadout.js `limit`), bare-handed with `fists`.
+  // null: over, everything back, the style used before too
+  limitStyles(l) {
+    const S = this.story, f = this.player.fig;
+    if (!S || (S.lim || null) === l) return;
+    const was = S.lim ? S.unlimited : { styles: S.styles, bare: S.bare, fists: S.fists, back: styleOfForm(this.player.form) };
+    S.lim = l;
+    S.unlimited = l ? was : null;
+    S.styles = l ? new Set(l.only) : was.styles;
+    S.bare = f.bare = l?.fists ? true : was.bare;
+    S.fists = l?.fists ? true : was.fists;
+    const go = l ? l.only[0] : was.back;
+    if (go && this.hasStyle(go)) this.player.selectStyle(go);
+    this.dpad?.update(this.player.form);
+  }
   // story loadout: the step that hands over the gear (campaign.js `gear`)
   wearGear() {
     const s = this.story, K = this.kotor;
@@ -1979,7 +1999,7 @@ const FORM_CARDS = [
   { key: 'D-pad ▲ ▲ / 3 3 (double tap)', title: 'V · Unseen Force', form: 'Form VI · Niman', color: '#9a7cff',
     lore: 'The moderate form, the diplomat\'s form. Niman balances every earlier form and leaves the mind free for the Force itself: its masters fought as much with telekinesis and lightning as with the blade, the saber only one tool among many.',
     soul: 'A poet who points with his cane and lets the Force do the cutting: unseen blades, lightning from an open hand, and he never stops walking while they land.',
-    stats: ['Attacks cast on the move', 'Hold Y / X: charged', 'Force field always up on lock-on (all sides)', 'Cane finisher kills enemies at 35% health or less'],
+    stats: ['Attacks cast on the move', 'Hold Y / X: charged', 'Guard always up on lock-on (all sides): unseen blades, a soldier\'s energy shield', 'Cane finisher kills enemies at 35% health or less'],
     abilities: [['Phantom Cuts', 'Y Y Y: unseen saber cuts land on the target: cut, double cut, spinning cuts around it. paced like Shadow (a press during a move waits for it). Lock-on + forward + Y = Piercer (a spear of Force drives through the target); lock-on, back then forward + Y = Hedgehog (spikes burst all around it); lock-on + back + Y = rising cut; in the air, Y = air cut'],
       ['Phantom Blades', 'hold Y, release: a storm of unseen blades around the target, heavy last cut'],
       ['Force Lightning', 'X: three bolts from the hand; lock-on + forward + X = Griffon Strike, a lightning line through the target and everyone behind it; hold X = Chain Lightning, a heavy bolt that arcs on to 4 more enemies'],
@@ -2175,7 +2195,7 @@ function startMenu() {
     show();
   };
   cycler('Campaign', LOADOUT_OPTS, LOADOUT_KEY, 'story');
-  cycler('Always show tutorials', { 0: 'Off', 1: 'On' }, TUTOR_ALWAYS_KEY, '0');
+  cycler('Always show tutorials', { 0: 'Off', 1: 'On' }, TUTOR_ALWAYS_KEY, '1');
   cycler('Soldier outfit (Endar Spire, Taris)', OUTFITS, SOLDIER_OUTFIT_KEY, 'pmbbm', 'soldier');
   cycler('Jedi outfit (Dantooine on)', OUTFITS, JEDI_OUTFIT_KEY, 'pmbim', 'jedi');
   cycler('Soldier weapon', Object.fromEntries(Object.entries(WEAPONS).map(([k, w]) => [k, w.name])), SOLDIER_WEAPON_KEY, 'vibro', 'soldier');

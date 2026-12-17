@@ -22,6 +22,20 @@ const BOTH_ARMS = [...Array.from({ length: 24 }, (_, i) => 5 + i), ...GUN_ARM];
 // upper-body moves. Hip height comes via the overlay's hipPos; anim.js counter-rotates the
 // spine so the move's upper body (the aim) is unchanged.
 const LOWER_BODY = [0, 58, 59, 60, 61, 62, 67, 68, 69, 70];
+// A Jedi's guard (user: no force field on lock-on, a saber block): DMC5's own guard clips on
+// everything above the hips, so the legs keep strafing. `hold`: the pose while lock-on is held.
+// Yamato has none (the hand stays on the sheath) and draws for each bolt instead. `hit`: the parry
+// for a bolt from the front; the sides and the back have their own.
+const UPPER_BODY = Array.from({ length: 57 }, (_, i) => i + 1);
+const YG = (clip, endAt) => ({ bank: 'vergil_damage', clip, endAt }), RG = (clip, endAt) => ({ bank: 'dante_royalguard', clip, endAt });
+const PARRY_SIDE = { left: RG(7, 20), right: RG(6, 20), behind: RG(8, 18) }; // RoyalGuard Block_R / _L / _B (banks are mirrored)
+const BLADE_GUARD = { hold: YG(34), hit: [YG(35, 13), YG(39, 18)] };         // YMT_Guard_A loop / end, B end
+const GUARDS = {
+  nero: BLADE_GUARD, dante: BLADE_GUARD,
+  yamato: { hold: null, hit: BLADE_GUARD.hit },
+  forceedge: BLADE_GUARD,
+  balrog: { hold: RG(1), hit: [RG(5, 14)] }, balrogKick: { hold: RG(1), hit: [RG(5, 14)] },
+};
 // Two styles, swapped live on the D-pad (left / right, keys 1 / 2): each moveset fights in a
 // lightsaber form.
 //   left  Nero  = Form III Soresu (balanced): steady damage, -25% damage taken, the lock-on guard
@@ -46,7 +60,7 @@ export const FORMS = {
   ataru: { name: 'Dante · Form IV: Ataru (max offense)', color: '#ff6a4a', dealt: 1.25, air: 1.25, taken: 1.15, speed: 1.15, jump: 1.1 },
   makashi: { name: 'Vergil · Yamato · Form II: Makashi (precision)', color: '#7fa8ff', dealt: 1.15, air: 1, taken: 1, speed: 1.1, jump: 1 },
   // Niman (Vergil, double-tap up) = DMC5's V animations: unseen Force attacks cast on the move,
-  // ordinary toughness (user: not frail like V), the lock-on force field always up and all-round
+  // ordinary toughness (user: not frail like V), the lock-on guard always up and all-round
   niman: { name: 'V · Form VI: Niman (Force)', color: '#9a7cff', dealt: 1, air: 1, taken: 1, speed: 1, jump: 1, guardAll: true, alwaysGuard: true },
   juyo: { name: 'Vergil · Force Edge · Form VII: Juyo (max power)', color: '#c040ff', dealt: 1.4, air: 1.1, taken: 1.25, speed: 1, jump: 1 },
 };
@@ -73,6 +87,7 @@ export const CHARGE_STEP = 1.6;   // was 0.7 (user: much slower to charge, like 
 const CHARGE_MUL = [0, 1, 1.6, 2.4];
 const chargeLevel = (held) => Math.min(3, Math.floor(held / CHARGE_STEP));
 
+// Soldiers only: a Jedi guards with the blade (updateGuard).
 // Wrist energy shield, KOTOR force-field style: a rounded square of light with scrolling TV
 // scanlines and a bright rim (shader: rounded-box distance in the plane), additive.
 function makeShield() {
@@ -102,7 +117,7 @@ function makeShield() {
   return g;
 }
 
-// Niman's force field (user): a band of the same scanline light circling the chest while
+// Niman's force field, soldier kit only (user): a band of the same scanline light circling the chest while
 // lock-on is held (Niman guards from every side), turning slowly; bright rims top and bottom
 function makeRingShield() {
   const mat = new THREE.ShaderMaterial({
@@ -448,6 +463,7 @@ export class Player {
     this.updateTrailDash();
     this.updateOverlayShot();
     this.updateAimStance();
+    const guard = this.updateGuard();
 
     if (this.action && this.def.kind === 'melee') this.lastMelee = g.time;
     // Nero / Dante out of combat: blade sheathed on the back (stick.js sheathOnBack); drawn for
@@ -456,16 +472,17 @@ export class Player {
     const cutting = !!(this.action && this.def && this.def.kind === 'melee');
     this.fig.swordOnBack = g.moveset === 'forceedge' ? !cutting // soldier pair: sheathed again right after each attack
       // saber mode (user): a lightsaber isn't sheathed on the back, it stays in the hand
-      : (g.moveset === 'nero' || g.moveset === 'dante') && g.weapon !== 'saber' && !this.lockHeld && !cutting && !this.inCombat();
+      : (g.moveset === 'nero' || g.moveset === 'dante') && g.weapon !== 'saber' && !this.lockHeld && !cutting && !guard && !this.inCombat();
     // out of a fight and not cutting: Nero / Dante switch the saber off (or sheathe the sword on
     // the back) as they drop to the plain walk / run, not COMBAT_HOLD later (stick.js)
-    this.fig.combatOff = !cutting && !this.lockHeld && !this.inCombat();
+    this.fig.combatOff = !cutting && !guard && !this.lockHeld && !this.inCombat();
     // Yamato outside a cut: held in the iaido (scabbard) hand, like the A1-2 hilt strikes
-    this.fig.yamatoRest = g.moveset === 'yamato' && !cutting;
+    this.fig.yamatoRest = g.moveset === 'yamato' && !cutting && !guard;
     // weapons follow DMC's animated mount joints in clips that animate them (Red Queen bank:
     // combos, battle idle, strafes, follow-throughs; Blue Rose bank: shooting). Common-bank
     // locomotion leaves them meaningless, so the KOTOR hand grip is used there.
-    this.fig.swordActive = SWORD_BANKS.has(this.curBank);
+    this.fig.swordActive = !!guard || SWORD_BANKS.has(this.curBank);
+    this.fig.guardStill = guard === 'hold'; // no swing trail off a blade that is only held up
     // in a melee move's hit window (a little either side): gauntlet / kick trails (stick.js)
     const hw = this.action && this.def && this.def.kind === 'melee' && this.def.hits, hp = this.anim.progress;
     this.fig.strikeActive = !!hw && (this.def.dive || hw.some(([a, b]) => hp >= a - 0.05 && hp <= b + 0.05));
@@ -473,9 +490,9 @@ export class Player {
     this.fig.offhandSword = !!(this.def && this.def.offhand) && this.fig.swordActive; // Yamato A1-2 backhand
     this.fig.noOffTrail = !!(this.def && this.def.noOffTrail); // Force Edge Combo A: the Yamato hand doesn't swing (user)
     // weapon-drawn walk / run (not a cut): Yamato stays sheathed (saber off) while walking
-    this.fig.locoDrawn = !this.action && /Battle$/.test(this.loco || '');
+    this.fig.locoDrawn = !this.action && !guard && /Battle$/.test(this.loco || '');
     // walking / running: blade carried level (stick.js levelBlade)
-    this.fig.carry = !this.action && this.onGround && /^(walk|run)/.test(this.loco || '');
+    this.fig.carry = !this.action && !guard && this.onGround && /^(walk|run)/.test(this.loco || '');
 
     this.anim.update(dt);
     this.applyRootMotion();
@@ -526,7 +543,8 @@ export class Player {
     this.shielding = !!this.lockHeld && !this.dead && (this.formDef.alwaysGuard || (!this.action && !this.ovShot));
     this.shieldW += ((this.shielding ? 1 : 0) - this.shieldW) * Math.min(1, dt * 14);
     // Niman (user): the field circles round the chest instead of a panel in front
-    const ring = this.game.moveset === 'niman';
+    // (a Jedi has neither: updateGuard)
+    const jedi = this.game.powers, ring = this.game.moveset === 'niman' && !jedi;
     const r = this.ringShield;
     r.visible = ring && this.shieldW > 0.02;
     if (r.visible) {
@@ -537,7 +555,7 @@ export class Player {
       r.userData.spin.rotation.y += dt * 0.8;
     }
     const s = this.shield;
-    s.visible = !ring && this.shieldW > 0.02;
+    s.visible = !ring && !jedi && this.shieldW > 0.02;
     if (!s.visible) return;
     // held just in front of the hand, facing forward (group-local +Z)
     const grp = this.fig.group;
@@ -553,7 +571,8 @@ export class Player {
 
   // called by a bolt about to hit: true if the shield takes it
   // guardAll forms (Nero's Djem So): the guard stops bolts from every side. Shien: mid-swing deflection too.
-  blocks(dir) {
+  // at: where the bolt is (a Jedi's parry sparks there)
+  blocks(dir, at) {
     // Yamato sword shield up: bolts are cut down from every side
     if (this.swordShield && this.swordShield.up) { this.swordShield.pulse(); return true; }
     const f = this.facing();
@@ -567,12 +586,57 @@ export class Player {
       const saber = !!this.fig.k?.sword?.userData.blades?.length;
       this.game.fx.flash(hp, saber ? (SABER_COLORS[this.game.saberColor] || SABER_COLORS.blue) : 0xfff0c0, 0.14);
       this.game.fx.sparks?.(hp, saber ? 0x9fd0ff : 0xffd080, 5, 2.5, 0.1);
+      if (this.game.powers) this.parry(dir, at);
       return saber ? true : 'absorb'; // soldier: stopped on the blade, not sent back
     }
     else if (this.form === 'shien' && front && this.action && this.def.kind === 'melee') ok = true;
     if (!ok) return false;
     if (guard) { this.shield.userData.pulse = 1; this.ringShield.userData.pulse = 1; }
+    if (this.game.powers) this.parry(dir, at);
     return true;
+  }
+
+  // a Jedi turning a bolt: the blade (Teräs Käsi: the gauntlets) swats it on the side it came from.
+  // Niman has no hand free and may be mid-cast: an unseen blade does it, like its Phantom Cuts
+  parry(dir, at) {
+    const g = this.game, f = this.facing();
+    const p = at ? at.clone() : this.pos.clone().setY(this.pos.y + 1.2);
+    const col = g.moveset === 'niman' ? 0xb79cff : this.fig.k?.sword?.userData.blades?.length ? (SABER_COLORS[g.saberColor] || SABER_COLORS.blue) : 0xfff0c0;
+    g.fx.flash(p, col, 0.22);
+    g.fx.sparks?.(p, col, 6, 3, 0.1);
+    if (g.moveset === 'niman') {
+      const s = (this._parryN = (this._parryN || 0) + 1) % 2 ? 1 : -1; // crossing the bolt's path, left and right in turn
+      const a = p.clone(), b = p.clone();
+      a.x += dir.z * 0.8 * s; a.z -= dir.x * 0.8 * s; a.y += 0.6;
+      b.x -= dir.z * 0.8 * s; b.z += dir.x * 0.8 * s; b.y -= 0.5;
+      g.fx.spectralBlade(a, b, 0xb79cff);
+      return;
+    }
+    const G = GUARDS[g.moveset];
+    if (!G || this.action || this.ovShot) return; // mid-move: the move goes on
+    const a = wrapAngle(Math.atan2(-dir.x, -dir.z) - Math.atan2(f.x, f.z));
+    const c = Math.abs(a) < 0.95 ? G.hit[(this._parryN = (this._parryN || 0) + 1) % G.hit.length]
+      : Math.abs(a) > 2.3 ? PARRY_SIDE.behind : a > 0 ? PARRY_SIDE.left : PARRY_SIDE.right;
+    const clip = g.lib.get(c.bank, c.clip);
+    if (!clip || !this.anim.crossOverlay(clip, UPPER_BODY, 0.06, false)) return;
+    this.anim.ov.guard = 'hit';
+    this.anim.ov.endAt = c.endAt;
+  }
+  // a Jedi's guard while lock-on is held (the soldier keeps the energy shield and the drawn
+  // blaster). Returns 'hold' / 'hit' while the blade is up, else null
+  updateGuard() {
+    const g = this.game, a = this.anim, ov = a.ov;
+    if (!g.powers) return null;
+    const free = !this.action && !this.ovShot && !this.dead && !(this.fig.bare && !g.story?.fists);
+    const c = GUARDS[g.moveset]?.hold;
+    if (ov?.guard === 'hit' && !ov.ending) { if (!free) a.releaseOverlay(); }
+    else if (free && c && this.lockHeld && this.onGround && !this.aimStance && !(this.thrown && !this.thrown.dead)) {
+      if (ov?.guard !== 'hold' || ov.ending) {
+        const clip = g.lib.get(c.bank, c.clip);
+        if (clip && a.crossOverlay(clip, UPPER_BODY, 0.12, true)) a.ov.guard = 'hold';
+      }
+    } else if (ov?.guard === 'hold' && !ov.ending) a.releaseOverlay();
+    return a.ov?.guard && !this.action ? a.ov.guard : null;
   }
 
   consumeBuffer() {
@@ -836,7 +900,9 @@ export class Player {
   // lock-on style. The gun arm holds the lock-on aim pose as a looping overlay over idle/strafes;
   // gunActive moves the blaster into the weapon hand and the blade to the other hand.
   updateAimStance() {
-    const want = !!this.locked && !this.action && !this.ovShot && this.onGround && !this.fig.noGun;
+    // a Jedi holds the blade up instead (updateGuard) and raises the blaster only to charge a shot
+    const want = !!this.locked && !this.action && !this.ovShot && this.onGround && !this.fig.noGun
+      && (!this.game.powers || (this.gunHeld > 0.15 && this.anim.ov?.guard !== 'hit'));
     const a = this.anim;
     if (want) {
       if (!a.ov || !a.ov.aim) {
@@ -1020,7 +1086,7 @@ export class Player {
         if (_v.lengthSq() < 1e-4) _v.set(0, 0, 1);
         _v.normalize();
         const at = this._trickSpot(t, _v, 1.2);
-        this.pos.set(at.x, t.pos.y + 2.4, at.z);
+        this.pos.set(at.x, Math.min(t.pos.y + 2.4, at.y + g.world.airCap(at.x, at.z, at.y)), at.z);
         this.prev.copy(this.pos);
         this.faceToward(t.pos);
         g.fx.flash(this.pos, 0xff4040, 0.4);
@@ -1251,6 +1317,11 @@ export class Player {
       // press starts something (above); then the clip plays out (hand on the hilt, back to rest)
       const sh = def.sheath;
       if (sh && !this.anim.finished && pr < 0.995 && this.moveDir.length() <= 0.2) { // the rest of the clip
+        // sheathAt: the tail starts further into the clip (Combo B's finisher: its last swing is cut)
+        if (def.sheathAt && pr < def.sheathAt) {
+          const c = this.anim.clip;
+          this.anim.play(c, { blend: 0.25, speed: this.anim.speed, start: def.sheathAt * c.last });
+        }
         this.fig.sheathK = Math.min(1, Math.max(0, (pr - sh[0]) / (sh[1] - sh[0])));
         return;
       }
@@ -2050,10 +2121,9 @@ export class Player {
       if (this.grabbed) grav *= 0.25;
       if (this.game.time < (this._hangUntil || 0)) grav *= 0.15; // air Snatch: hangs while the enemy is reeled in
       this.vel.y -= grav * dt;
+      const y0 = this.pos.y;
       this.pos.addScaledVector(this.vel, dt);
-      // air ceiling (TUNING.airCap)
-      const cap = this.groundY + (TUNING.airCap ?? 7);
-      if (this.pos.y > cap) { this.pos.y = cap; if (this.vel.y > 0) this.vel.y = 0; }
+      this.game.world.underCeiling(this.pos, this.vel, this.groundY, y0, dt);
       if (this.pos.y <= this.groundY) { this.pos.y = this.groundY; this.land(); }
     } else if (this.pos.y > this.groundY + 0.35) {
       this.onGround = false; // walked off a ledge

@@ -389,7 +389,7 @@ export class StickFigure {
         b.scale.x += (th - b.scale.x) * 0.3; b.scale.y += (th - b.scale.y) * 0.3;
         // noOffTrail (Force Edge's Combo A, user): only Force Edge swings, so no trail off the Yamato hand
         const offQuiet = this.noOffTrail && this.dualSabers && p === k.sword3;
-        stepTrail(b, scene, p.visible && b.visible && this.swordActive && s > 0.6 && !offQuiet, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
+        stepTrail(b, scene, p.visible && b.visible && this.swordActive && s > 0.6 && !offQuiet && this.sheathK == null && !this.guardStill, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
       }
     }
     this._updateQuillons(on);
@@ -407,7 +407,7 @@ export class StickFigure {
       if (!p) continue;
       const inUse = p === k.sword || (this.dualSabers && p === k.sword3);
       const offQuiet = this.noOffTrail && this.dualSabers && p === k.sword3;
-      for (const a of p.userData.trailAnchors || []) stepTrail(a, scene, inUse && p.visible && this.swordActive && !offQuiet, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
+      for (const a of p.userData.trailAnchors || []) stepTrail(a, scene, inUse && p.visible && this.swordActive && !offQuiet && this.sheathK == null && !this.guardStill, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
     }
   }
 

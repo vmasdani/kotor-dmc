@@ -447,6 +447,7 @@ export class Fighter {
       this.pos.addScaledVector(this.vel, dt);
       this.game.world.constrain(this.pos, this.prev);
       const floor = gy ?? this.pos.y;
+      if (gy !== null) this.game.world.underCeiling(this.pos, this.vel, gy, this.prev.y, dt);
       if (this.pos.y <= floor && this.vel.y <= 0) {
         this.pos.y = floor;
         this.air = false;

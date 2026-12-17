@@ -169,9 +169,9 @@ export class Trooper {
       if (k >= 1) { this.pull = null; this.air = this.pos.y > this.groundY + 0.05; this.vel.set(0, this.air ? 1.5 : 0, 0); }
     } else if (this.air || this.pos.y > this.groundY + 0.35) {
       this.vel.y -= TUNING.gravity * (this.dead ? 1 : 0.8) * dt;
+      const y0 = this.pos.y;
       this.pos.addScaledVector(this.vel, dt);
-      // air ceiling (TUNING.airCap), as for the player
-      if (this.pos.y > this.groundY + (TUNING.airCap ?? 7)) { this.pos.y = this.groundY + (TUNING.airCap ?? 7); if (this.vel.y > 0) this.vel.y = 0; }
+      g.world.underCeiling(this.pos, this.vel, this.groundY, y0, dt); // as for the player
       this.tumble = Math.min(this.tumble + dt * (this.vel.y > 0 ? 4 : 2), this.dead ? 1.5 : 1.2);
       if (this.pos.y <= this.groundY && this.vel.y <= 0) {
         this.pos.y = this.groundY;
@@ -375,7 +375,7 @@ export class Bolt {
     } else if (!player.dead) {
       player.fig.bonePos(2, _c);
       const d = this.mesh.position.distanceTo(_c);
-      const bl = d < 0.9 ? player.blocks(this.dir) : false;
+      const bl = d < 0.9 ? player.blocks(this.dir, this.mesh.position) : false;
       if (bl === 'absorb') {
         // Shii-Cho soldier (user: auto guard): stopped on the blade, not sent back
         g.fx.impact?.(this.mesh.position.clone(), BOLT_RED);

@@ -14,6 +14,8 @@
 //   trigger [x, y, r]            clear: fight when the player walks in (default: at once). Its `spawn`
 //                                 enemies stand at their spots before that, at ease (dormant: no AI, not
 //                                 targets) and turn on the player there (user: there before the objective)
+//                                 (a later fight's enemies wait for their own step if an earlier route passes
+//                                 them, _passes; coming near a waiting enemy starts the fight too, _closeBy)
 //   spawn [[kind, x, y], ...]     clear: ENEMY_KINDS ids at KOTOR spots (the module's own spawns)
 //   say / then                    dialogue before the step starts / after it ends: [speaker, text] lines, or
 //                                 KOTOR conversation nodes { d: dlg, who: speaker, e: [entry numbers] } whose
@@ -2658,7 +2660,7 @@ export class Campaign {
     $('stageInfo').textContent = `${this.def.name} · part ${this.partIdx + 1}/${this.def.parts.length}${this.def.powers ? '' : ' · no Force powers'}`;
     // the first lines need their conversations loaded. A chapter's new styles are taught as it starts,
     // or with the gear when it starts without any (_done)
-    this.dlgReady.then(() => g.tutor.run(g.story && !g.story.gear ? g.story.fresh : [], () => this.next()));
+    this.dlgReady.then(() => g.tutor.run(g.story && !g.story.gear ? g.story.fresh : [], () => this.next(), !!g.story?.freshNow && !this.resume?.at));
   }
 
   _field([kx, ky, bearing], blast = false) {
@@ -2718,7 +2720,21 @@ export class Campaign {
     this._placeDormant();
     this._save();
     this._showObj();
-    if (!this.step.trigger) this._begin();
+    this._styleMoment(() => { if (!this.step.trigger) this._begin(); });
+  }
+
+  // story loadout (loadout.js): the styles unlocked as this step begins, the ones it must be fought
+  // with. A new style gets its tutorial and is put in hand: the fight ahead was picked for it
+  _styleMoment(done) {
+    const g = this.game, S = g.story;
+    if (!S) { done(); return; }
+    const ids = (S.moments?.[this.stepIdx] || []).filter((id) => !S.styles.has(id));
+    for (const id of ids) S.styles.add(id);
+    g.limitStyles(S.limits?.find((l) => this.stepIdx >= l.from && this.stepIdx <= l.to) || null);
+    const open = ids.filter((id) => g.hasStyle(id));
+    if (!open.length) { done(); return; }
+    g.tutor.run(open, () => { g.player.selectStyle(open[open.length - 1]); done(); },
+      !(this.resume?.at && (this.resume.step || 0) === this.stepIdx)); // not at every restart of this fight
   }
 
   // the objective shows once in the corner, then fades (user); the list stays in the Tab menu
@@ -2771,15 +2787,82 @@ export class Campaign {
       const kinds = s.spawn.filter(([kind]) => !FIGHTERS[kind]?.boss);
       const spots = kinds.map(([, kx, ky]) => this.spot(kx, ky));
       if (spots.some((p) => taken.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 1.2))) continue;
+      if (i > this.stepIdx && this._passes(i, spots)) continue; // on the way there: not before its turn
       this.dormant[i] = kinds.map(([kind], j) => {
         const p = spots[j], yaw = Math.random() * Math.PI * 2;
         const e = g.spawnKindAt(kind, p.x, p.y, p.z, yaw);
         e.dormant = true;
         e._kind = kind;
+        e.waitStep = i; // minimap: only the current objective's enemies
         return e;
       });
       taken.push(...spots);
     }
+  }
+
+  // where a step sends the player; null = it plays out on the spot
+  _target(s) {
+    const t = s.type === 'clear' ? s.trigger : s.trigger || s.at;
+    return t ? this.spot(t[0], t[1]) : null;
+  }
+
+  // the walk from a to b, a point about every 1.5 m. Doors that are shut now (they open later) are
+  // ignored when there is no way round them
+  _walk(a, b) {
+    const nav = this.game.world.nav, out = [{ x: a.x, z: a.z }];
+    const pts = [...(nav?.route(a.x, a.z, b.x, b.z) || []), [b.x, b.z]];
+    let x = a.x, z = a.z;
+    for (const [px, pz] of pts) {
+      const n = Math.max(1, Math.ceil(Math.hypot(px - x, pz - z) / 1.5));
+      for (let k = 1; k <= n; k++) out.push({ x: x + (px - x) * k / n, z: z + (pz - z) * k / n });
+      x = px; z = pz;
+    }
+    return out;
+  }
+
+  // the first of `spots` met along `pts`: within r metres, with open floor in between
+  _meet(pts, spots, r) {
+    const nav = this.game.world.nav;
+    for (const p of pts) for (const q of spots) if (Math.hypot(p.x - q.x, p.z - q.z) < r && nav?.line(p.x, p.z, q.x, q.z)) return q;
+    return null;
+  }
+
+  // would the player come past `spots` (step i's enemies) while still on an earlier step, walking to it
+  // or fighting in it? Then they'd stand there before their time (the thugs of "Nar Shaddaa: Favors",
+  // who come for the ship at the end, stood round the player at the start)
+  _passes(i, spots) {
+    const P = this.part;
+    let at = this.game.player.pos;
+    this._legs ||= {};
+    for (let j = this.stepIdx; j < i; j++) {
+      const s = P.steps[j], to = this._target(s);
+      if (to) {
+        // the first leg starts where the player is now, the later ones never change
+        const leg = j === this.stepIdx ? (this._leg0?.j === j ? this._leg0 : (this._leg0 = { j, pts: this._walk(at, to) })).pts : (this._legs[j] ||= this._walk(at, to));
+        if (this._meet(leg, spots, 13)) return true;
+        at = to;
+      }
+      if (s.spawn && this._meet(s.spawn.map(([, kx, ky]) => this.spot(kx, ky)), spots, 9)) return true;
+    }
+    return false;
+  }
+
+  // the current fight, not started yet: the marker goes to its trigger, or to its first enemy when the
+  // way leads past one before that (the marker used to sit behind them)
+  _fightGoal(t) {
+    const a = this.active, to = this.spot(t[0], t[1]), wait = this.dormant?.[this.stepIdx];
+    if (!wait?.length) return to;
+    if (!a.goal) {
+      const pts = this._walk(this.game.player.pos, to).filter((p) => Math.hypot(p.x - to.x, p.z - to.z) > t[2]);
+      a.goal = this._meet(pts, wait.map((e) => e.pos), 8)?.clone() || to;
+    }
+    return a.goal;
+  }
+
+  // close to one of the current fight's waiting enemies, nothing in between: it starts, trigger or not
+  _closeBy() {
+    const p = this.game.player.pos;
+    return !!this.dormant?.[this.stepIdx]?.some((e) => Math.abs(e.pos.y - p.y) < 3 && this._meet([p], [e.pos], 8));
   }
 
   _begin() {
@@ -2936,8 +3019,8 @@ export class Campaign {
       if (s.type === 'clear' || s.type === 'boss') {
         if (!a.started) {
           const t = s.trigger || [s.at[0], s.at[1], 6];
-          goal = this.spot(t[0], t[1]);
-          if (near(t, t[2])) this._begin();
+          goal = this._fightGoal(t);
+          if (near(t, t[2]) || this._closeBy()) this._begin();
         } else if (a.enemies.length && a.enemies.every((e) => e.dead || e.removed)) this._done();
         const left = a.enemies.filter((e) => !e.dead && !e.removed).length;
         // no clock on the objective (user): the clear time only shows on the rank screen

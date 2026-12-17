@@ -102,7 +102,6 @@ export const DMC5_BINDINGS = {
   exHighRoller: { bank: 'dmc5_rq_skill', clip: 9 },             // RQ_Skill_HR-EX
   exHRStart:  { bank: 'dmc5_rq_skill', clip: 8 },               // HR-EX_Start (the first strike)
   exHRSpin:   { bank: 'dmc5_rq_skill', clip: 13 },              // HR-EX_Air_Roll_Start
-  exHRSpinLoop: { bank: 'dmc5_rq_skill', clip: 14 },            // HR-EX_Air_Roll_Fly_loop
   exHRSpinFin: { bank: 'dmc5_rq_skill', clip: 15 },             // HR-EX_Air_Finish_Fly
   split:      { bank: 'dmc5_rq_skill', clip: 0 },               // RQ_Skill_Split_Air_Fly
   splitLand:  { bank: 'dmc5_rq_skill', clip: 2 },               // RQ_Skill_Split_Landing
@@ -182,23 +181,27 @@ export const DMC5_ACTIONS = {
   combo3: { hits: [[0.1, 0.17]], cancel: 0.25, pauseAt: 0.38, end: 0.66 },   // 12-16 of 101
   combo4: { hits: [[0.14, 0.19]], cancel: 0.35, end: 0.5 },    // 20-22 of 131
   streakSlash: { hits: [[0.04, 0.1]], cancel: 1, end: 0.4 },   // 6-10 of 120; uncancellable
-  // Force Charge (user): Lv 1 = the EX clip (the roll finish), Lv 2-3 = the multi-spin: the EX
-  // rush, the roll spinning on toward the target (lunge) cutting each turn, then the roll finish
+  // Force Charge (user): every level is the same DMC5 EX Streak, the rush, the spin, the roll finish. Lv 1
+  // reaches as far as the plain Streak (11 m); Lv 2 and 3 spin on further (15 and 22 m) with a barrage of cuts
   streak: { ex: { hits: [[0.02, 0.08]], cancel: 0.3, end: 0.45 },
     exByLv: {
-      1: { anim: 'exStreak', name: 'EX Streak', dmg: 14, hits: [[0.02, 0.08]], cancel: 0.3, end: 0.45, then: null, rootScale: 1.5 },
-      2: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin' },
-      3: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin' },
+      1: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin' },
+      2: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin2' },
+      3: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin3' },
     } },
-  exStreakSpin: { anim: 'exStreakRoll', kind: 'melee', name: 'EX Streak', dmg: 6, push: 0.5, hits: [[0.1, 0.9]], range: 3, arc: -1,
-    lunge: 12, lungeStop: 1.8, cancel: 1, end: 1, then: 'exStreakSpin', maxLoops: 3, loopEnd: 'exStreakFin', noExceed: true, trail: true },
+  exStreakSpin: { anim: 'exStreakRoll', kind: 'melee', name: 'EX Streak', dmg: 3, push: 0.5, hits: [[0.1, 0.9]], range: 3, arc: -1,
+    lunge: 18, lungeStop: 1.8, cancel: 1, end: 1, then: 'exStreakSpin', maxLoops: 2, loopEnd: 'exStreakFin', noExceed: true, trail: true },
+  exStreakSpin2: { anim: 'exStreakRoll', kind: 'melee', name: 'EX Streak', dmg: 4, push: 0.5, hits: [[0.05, 0.45], [0.52, 0.95]], range: 3, arc: -1,
+    lunge: 18, lungeStop: 1.8, cancel: 1, end: 1, then: 'exStreakSpin2', maxLoops: 3, loopEnd: 'exStreakFin', noExceed: true, trail: true },
+  exStreakSpin3: { anim: 'exStreakRoll', kind: 'melee', name: 'EX Streak', dmg: 4, push: 0.5, hits: [[0.05, 0.45], [0.52, 0.95]], range: 3, arc: -1,
+    lunge: 18, lungeStop: 1.8, cancel: 1, end: 1, then: 'exStreakSpin3', maxLoops: 5, loopEnd: 'exStreakFin', noExceed: true, trail: true },
   exStreakFin: { anim: 'exStreak', kind: 'melee', name: 'EX Streak', dmg: 20, push: 10, hits: [[0.02, 0.08]], range: 3.4, arc: 0,
     rootScale: 0.3, stopAt: 1.6, cancel: 0.3, end: 0.45, noExceed: true, heavyFx: true },
   highRoller: { hits: [[0.09, 0.14]], followAt: 0.15, cancel: 0.25, end: 0.45,  // 18-20 of 166
     ex: { hits: [[0.06, 0.12]], followAt: 0.2, cancel: 0.4, end: 0.6 },        // 10-12 of 120
     // Force Charge (user): DMC5's ground EX High Roller, two strikes, Nero stays on the ground:
     // HR-EX_Start (strike 1, a small pop) then HR-EX (strike 2, the launch). Melee held through
-    // strike 2: Lv 1 = the plain jump after the enemy, Lv 2-3 = the multi-spin rise
+    // strike 2: Lv 1 = the plain jump after the enemy, Lv 2-3 = the EX rise
     exByLv: {
       1: { anim: 'exHRStart', name: 'EX High Roller', dmg: 10, launch: 4, hits: [[0.15, 0.8]], follow: null, cancel: 1, end: 1, then: 'exHRStrike' },
       2: { anim: 'exHRStart', name: 'EX High Roller', dmg: 10, launch: 4, hits: [[0.15, 0.8]], follow: null, cancel: 1, end: 1, then: 'exHRStrike2' },
@@ -208,14 +211,12 @@ export const DMC5_ACTIONS = {
     follow: 'highRollerUp', followAt: 0.2, cancel: 0.4, end: 0.6, noExceed: true, magnet: 4, heavyFx: true },
   exHRStrike2: { anim: 'exHighRoller', kind: 'melee', name: 'EX High Roller', dmg: 18, hits: [[0.02, 0.17]], range: 3, arc: 0.2, push: 0.5, launch: 10.5,
     follow: 'exHRSpin', followAt: 0.2, cancel: 0.4, end: 0.6, noExceed: true, magnet: 4, heavyFx: true },
-  // EX High Roller Lv 2-3, melee held (user: DMC5's multi-spin): instead of the plain jump, Nero rises after the
-  // enemy in DMC5's EX air roll, the exhaust spinning him (roll start, the roll loop twice: 3 spins (user), each
-  // a cut that keeps the enemy up), then the finishing cut
-  exHRSpin: { anim: 'exHRSpin', kind: 'melee', air: true, name: 'EX High Roller', dmg: 4, push: 0.2, juggle: 9, launchSelf: 10.5,
-    hits: [[0.1, 0.9]], range: 3, arc: -1, cancel: 1, end: 1, then: 'exHRSpinLoop', noExceed: true },
-  exHRSpinLoop: { anim: 'exHRSpinLoop', kind: 'melee', air: true, name: 'EX High Roller', dmg: 4, push: 0.2, juggle: 6,
-    hits: [[0.1, 0.9]], range: 3, arc: -1, vReach: 3, cancel: 1, end: 1, then: 'exHRSpinLoop', maxLoops: 2, loopEnd: 'exHRSpinFin', noExceed: true },
-  exHRSpinFin: { anim: 'exHRSpinFin', kind: 'melee', air: true, name: 'EX High Roller', dmg: 12, push: 2, juggle: 4, hover: 2,
+  // EX High Roller Lv 2-3, melee held: Nero rises after the enemy in DMC5's own EX rise, the air roll into
+  // its finishing cut. One hit, one more than the plain High Roller's jump (user: three spins and a cut
+  // were too much)
+  exHRSpin: { anim: 'exHRSpin', kind: 'melee', air: true, name: 'EX High Roller', dmg: 0, launchSelf: 8.5,
+    hits: [], cancel: 1, end: 1, then: 'exHRSpinFin', noExceed: true },
+  exHRSpinFin: { anim: 'exHRSpinFin', kind: 'melee', air: true, name: 'EX High Roller', dmg: 16, push: 0.5, juggle: 8, hover: 2,
     hits: [[0.08, 0.25]], range: 3.2, arc: -1, vReach: 3, cancel: 0.45, end: 0.7, noExceed: true, heavyFx: true },
   // juggle 5.5 (base 3.5): Aerial Rave 1-2 pop the enemy higher, so it is still up at Nero's height
   // after the pause before Roulette Spin (user: the spin missed falling enemies)
@@ -323,7 +324,8 @@ export const DANTE_ACTIONS = {
   highRollerUp: { name: 'High Time' },
   air1: { hits: [[0.2, 0.34]], cancel: 0.45, end: 0.75 },
   air2: { pauseNext: undefined, hits: [[0.15, 0.3]], cancel: 0.45, end: 0.75 },
-  air3: { hits: [[0.2, 0.34]], cancel: 0.45, end: 0.75 },
+  // four swings (Rebe_Skill_AR_1-4), the fourth (smAir4 below) is the finisher
+  air3: { dmg: 9, push: 1, juggle: 3.5, hover: 3.2, hits: [[0.2, 0.34]], cancel: 0.45, end: 0.75, next: 'smAir4' },
   split: { name: 'Helm Breaker' },
   splitLand: { name: 'Helm Breaker' },
   payline: { name: 'Helm Breaker', land: 'splitLand' },
@@ -751,15 +753,18 @@ export const YAMATO_ACTIONS = {
   vComboCFin: { anim: 'vComboCFin', kind: 'melee', name: 'Combo C Finisher', dmg: 9, push: 9, range: 3.2, arc: -0.3, hits: [[0.07, 0.13], [0.17, 0.23], [0.49, 0.56]], lastMul: 3,
     cancel: 0.62, end: 0.7, sheath: [0.6, 0.7], next: null, magnet: 4, heavyFx: true },
   // (user) no extra slash after the finisher: the clip's later swing (0.45) is cut, the move ends after the first two
-  vComboB2: { anim: 'vComboB2', kind: 'melee', name: 'Combo B Finisher', dmg: 30, push: 8, hits: [[0, 0.06], [0.12, 0.18]], lastMul: 1.5, range: 3.3, arc: 0.1, cancel: 0.24, end: 0.28, next: null, magnet: 4, heavyFx: true },
+  vComboB2: { anim: 'vComboB2', kind: 'melee', name: 'Combo B Finisher', dmg: 30, push: 8, hits: [[0, 0.06], [0.12, 0.18]], lastMul: 1.5, range: 3.3, arc: 0.1, cancel: 0.24, end: 0.28,
+    sheathAt: 0.56, sheath: [0.62, 0.74], next: null, magnet: 4, heavyFx: true }, // after it, straight to the clip's own sheathing
   // Void Slash (lock, back-forward Y): one huge cut (blade-tip peak 0.21 of 210 f; after 0.5 he
   // only sheathes) that splits the space in front: wide reach, voidSlashFx at the cut
   backFwd: { anim: 'voidSlash', kind: 'melee', name: 'Void Slash', skill: undefined, exByLv: undefined, dmg: 34, hits: [[0.19, 0.27]], range: 5.5, arc: -0.2, push: 5,
     cancel: 0.5, end: 0.55, sheath: [0.42, 0.53], next: null, magnet: 6, heavyFx: true, fxAt: 0.2, fx: 'voidSlash' },
   // Y Y (pause) Y (user): the last Y is ONE big slash with the flare (yamatoFinishFx). Motion
   // profile of YMT_ComboA_3: the big swing peaks at 0.125-0.15, a second smaller one at 0.3-0.35;
-  // the action ends before that second one, so only the big cut shows
-  vComboA3: { anim: 'vComboA3', kind: 'melee', name: 'Yamato Finisher', dmg: 40, push: 9, hits: [[0.11, 0.19]], range: 3.0, arc: 0.1, cancel: 0.24, end: 0.28, sheath: [0.29, 0.37], next: null, magnet: 4,
+  // the action ends before that second one, so only the big cut shows. That second one brings the
+  // blade back to the scabbard, the hands meet there at 0.62: the blade slides in from 0.5 (user: at
+  // 0.29 it was gone before the hand came back; as Upper Slash)
+  vComboA3: { anim: 'vComboA3', kind: 'melee', name: 'Yamato Finisher', dmg: 40, push: 9, hits: [[0.11, 0.19]], range: 3.0, arc: 0.1, cancel: 0.24, end: 0.28, sheath: [0.5, 0.63], next: null, magnet: 4,
     fxAt: 0.13, fx: 'yamatoFinish' }, // 180 f
   // Rapid Slash dashes THROUGH the target (through: no body blocking, a fixed dash past it, hits
   // all around along the way) and leaves a spectral streak
@@ -931,7 +936,7 @@ export const TUNING = {
   lockRange: 25,
   snatchRange: 16,
   // air ceiling (user: launchers stacked up too high): no one rises past this many metres above the floor
-  airCap: 7,
+  airCap: 7, // highest anyone's feet go over the floor; lower under a ceiling (world.js airCap)
   busterRange: 2.6,
   bufferTime: 0.5,      // input buffer window (s); DMC5 clips are long, 0.35 dropped early presses
   exceedMaxWindow: 0.12,// rev within this time after a hit = MAX-Act (full gauge)

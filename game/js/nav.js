@@ -181,6 +181,17 @@ export class NavGrid {
     return out;
   }
 
+  // a way for the player (minimap, campaign): through doors that are shut now if there is none round them
+  route(sx, sz, tx, tz) {
+    const p = this.search(sx, sz, tx, tz);
+    if (p) return p;
+    const doors = this.mask;
+    this.mask = this._noDoors ||= new Uint8Array(doors.length);
+    const q = this.search(sx, sz, tx, tz);
+    this.mask = doors;
+    return q;
+  }
+
   steer(from, to, st, frame) {
     if (Math.hypot(to.x - from.x, to.z - from.z) < 2.5) return to; // close: just go
     // straight line walkable (checked a few times a second): head straight for it

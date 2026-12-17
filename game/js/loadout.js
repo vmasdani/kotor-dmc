@@ -4,7 +4,8 @@
 // the outfits follow the story.
 
 export const LOADOUT_KEY = 'kotordmc.loadout.v1';            // 'story' (default) | 'all'
-export const TUTOR_ALWAYS_KEY = 'kotordmc.tutorAlways.v1';   // '1' = show a tutorial again even if it was seen
+export const TUTOR_ALWAYS_KEY = 'kotordmc.tutorAlways.v1';   // show a tutorial again even if it was seen; '0' = once only
+export const isTutorAlways = () => localStorage.getItem(TUTOR_ALWAYS_KEY) !== '0'; // on by default (user)
 const TUTOR_SEEN_KEY = 'kotordmc.tutorSeen.v1';
 export const LOADOUT_OPTS = { story: 'Story: styles and outfits by chapter', all: 'Unlock all' };
 export const isStoryLoadout = () => localStorage.getItem(LOADOUT_KEY) !== 'all';
@@ -20,34 +21,39 @@ export const STYLES = {
   juyo: { dir: 'down', name: 'Juyo', who: 'Vergil · Force Edge', form: 'juyo', moveset: 'forceedge', color: '#ff3a6a' },
   teraskasi: { dir: 'down', dbl: true, name: 'Teräs Käsi', who: 'Dante · Balrog', form: 'tkPunch', moveset: 'balrog', color: '#ff9a5a' },
 };
-const styleOfForm = (f) => (f === 'tkKick' ? 'teraskasi' : Object.keys(STYLES).find((k) => STYLES[k].form === f));
+export const styleOfForm = (f) => (f === 'tkKick' ? 'teraskasi' : Object.keys(STYLES).find((k) => STYLES[k].form === f));
 export const styleAt = (dir, dbl) => Object.keys(STYLES).find((k) => STYLES[k].dir === dir && !!STYLES[k].dbl === dbl);
 
-// Campaign order. `add`: styles new in this chapter (they stay for the later ones). `reset`: the
+// Campaign order. `add`: styles new as the chapter starts (they stay for the later ones). `at`: styles
+// that come in the middle of it, at the fight they suit: { id: [part, step, why] }, unlocked as that
+// step of campaign.js begins, `why` shown on the tutorial screen. `limit`: steps fought with these
+// styles only: { part, from, to, only, fists } (fists: no weapons either). `reset`: the
 // list starts over (Dantooine: training begins again with a lightsaber). `parts`: a part that starts
 // in something else; `bare` = unarmed until the step marked `gear: true` in campaign.js, which puts
 // on the chapter's own outfit. `tex`: another skin of the same body.
 const ROBE = { outfit: 'pmbim' };
 const DARK = { outfit: 'pmbim', tex: 'pmbi02' }, KNIGHT = { outfit: 'pmbim', tex: 'pmbi03' };
 const CHAPTERS = [
-  ['endar', { add: ['soresu'], outfit: 'pmbbm', parts: { 0: { outfit: 'pmbam', bare: true } } }],
-  ['tarisUpper', { add: ['ataru'], outfit: 'pmbbm' }],
-  ['tarisLower', { add: ['teraskasi'], outfit: 'pmbcm' }],
-  ['tarisSewers', { add: ['djemso'], outfit: 'pmbcm' }],
-  ['vulkarBase', { add: ['niman'], outfit: 'pmbdm' }],
+  ['endar', { add: ['soresu'], at: { niman: [1, 2, 'Rifles all over the last hall. Hit them from where you stand, and keep walking.'] }, outfit: 'pmbbm', parts: { 0: { outfit: 'pmbam', bare: true } } }],
+  ['tarisUpper', { at: { ataru: [1, 1, 'One officer and his droids. Get in fast, before they spread out.'] }, outfit: 'pmbbm' }],
+  ['tarisLower', { at: { teraskasi: [0, 1, 'A gang fight in the street. Settle it with your hands.'] }, outfit: 'pmbcm' }],
+  ['tarisSewers', { at: { djemso: [0, 2, 'Gamorreans with axes. Meet strength with more of it.'] }, outfit: 'pmbcm' }],
+  ['vulkarBase', { outfit: 'pmbdm' }],
   ['swoop', { outfit: 'pmbbm' }],
-  ['tarisSith', { add: ['makashi'], outfit: 'pmbem' }],
+  ['tarisSith', { at: { makashi: [1, 1, 'Your first Dark Jedi, alone. A duel wants precision.'] }, outfit: 'pmbem' }],
   ['davik', { outfit: 'pmbbm' }],
-  ['dantEnclave', { reset: true, add: ['shiicho', 'soresu', 'teraskasi'], ...ROBE, parts: { 0: { outfit: 'pmbbm', bare: true } } }],
-  ['dantooine', { add: ['ataru'], ...ROBE }],
+  ['dantEnclave', { reset: true, add: ['shiicho', 'teraskasi'], ...ROBE, parts: { 0: { outfit: 'pmbbm', bare: true } },
+    at: { soresu: [2, 1, 'Raiders with blasters. Hold lock-on and the saber sends their bolts back.'] },
+    limit: [{ part: 0, from: 1, to: 1, only: ['shiicho'] }] }], // the sparring match: the first form and nothing else
+  ['dantooine', { at: { ataru: [1, 0, 'Sherruk and his whole band. Strike first and never stop.'] }, ...ROBE }],
   ['dantFeud', ROBE], ['dantCave', ROBE], ['dantRuins', ROBE],
-  ['manAhto', { add: ['makashi'], ...ROBE }],
+  ['manAhto', { at: { makashi: [1, 1, 'A Dark Jedi holds the hangar. Saber against saber.'] }, ...ROBE }],
   ['manaan', ROBE], ['hrakert', ROBE], ['manRift', ROBE],
-  ['tatAnchorhead', { add: ['djemso'], ...ROBE }],
-  ['tatDunes', ROBE], ['tatooine', ROBE],
-  ['kasWalkway', { add: ['niman'], ...ROBE }],
-  ['kashyyyk', ROBE], ['kasChuundar', ROBE],
-  ['korDreshdae', { add: ['juyo'], ...DARK }],
+  ['tatAnchorhead', ROBE],
+  ['tatDunes', { at: { djemso: [0, 2, 'Gamorreans again, and this time you have a lightsaber.'] }, ...ROBE }], ['tatooine', ROBE],
+  ['kasWalkway', ROBE],
+  ['kashyyyk', { at: { niman: [0, 6, 'A camp full of rifles, with Jolee beside you. Let the Force do the cutting.'] }, ...ROBE }], ['kasChuundar', ROBE],
+  ['korDreshdae', { at: { juyo: [0, 5, 'Sith students looking for blood. Show them what fury looks like.'] }, ...DARK }],
   ['korShyrack', DARK], ['korTombs', DARK], ['korriban', DARK],
   ['leviathan', { ...ROBE, parts: { 0: { outfit: 'pmbam', bare: true } } }],
   ['lehonBeaches', KNIGHT], ['lehonOne', KNIGHT], ['lehonTemple', KNIGHT],
@@ -64,31 +70,40 @@ const PADAWAN = robe('01'), NORRIS = robe('09'), BARAN_DO = robe('07'), BARAN_DO
 const CELL = { bare: true, fists: true, only: ['teraskasi'] };
 const CHAPTERS2 = [
   ['peragus', { add: ['soresu'], outfit: 'k2/pfbam' }],
-  ['perTunnels', { add: ['ataru'], ...MINER, parts: { 0: { outfit: 'k2/pfbam' } } }],
-  ['perDorms', { add: ['djemso'], ...MINER }],
-  ['harbinger', { add: ['makashi'], ...MINER }],
-  ['perEscape', { add: ['niman'], ...MINER }],
-  ['citadel', { add: ['teraskasi'], ...CIVIL, parts: { 0: { fresh: [] }, 1: CELL, 2: CELL } }],
+  ['perTunnels', { at: { ataru: [0, 3, 'An open cave full of droids. Keep moving and keep hitting.'] }, ...MINER, parts: { 0: { outfit: 'k2/pfbam' } } }],
+  ['perDorms', { at: { djemso: [1, 2, 'Excavation droids: thick plating, slow arms. Break them.'] }, ...MINER }],
+  ['harbinger', { at: { makashi: [0, 1, 'Assassins with blades, out of nowhere. Answer with exact cuts.'] }, ...MINER }],
+  ['perEscape', { at: { niman: [2, 0, 'Squad after squad of rifles at the ramp. Hold it from a distance.'] }, ...MINER }],
+  ['citadel', { at: { teraskasi: [1, 0, 'No weapons in a cell. You still have your hands.'] }, ...CIVIL, parts: { 1: { ...CELL, fresh: ['teraskasi'] }, 2: CELL } }],
   ['citExchange', CIVIL], ['citCzerka', CIVIL],
-  ['telosSurface', { add: ['shiicho'], ...PADAWAN }],
-  ['telosBase', { add: ['juyo'], ...NORRIS }],
-  ['telosAcademy', GRAY], ['narRefugees', BARAN_DO], ['narSide', BARAN_DO], ['narJekk', BARAN_DO], ['narYacht', MATUKAI],
+  ['telosSurface', { at: { shiicho: [0, 5, 'A whole camp at once. Wide swings, and they lose their rifles.'] }, ...PADAWAN }],
+  ['telosBase', { at: { juyo: [0, 6, 'A tank droid. Hold nothing back.'] }, ...NORRIS }],
+  // the handmaidens' rule for the first two bouts (KOTOR 2's own): hands and feet only
+  ['telosAcademy', { ...GRAY, limit: [{ part: 1, from: 2, to: 3, only: ['teraskasi'], fists: true }] }],
+  ['narRefugees', BARAN_DO], ['narSide', BARAN_DO], ['narJekk', BARAN_DO], ['narYacht', MATUKAI],
   ['dxunJungle', MATUKAI_ADEPT], ['dxunCamp', MATUKAI_ADEPT], ['ondIziz', OSSUS],
   ['danKhoonda', KNIGHT2], ['danEnclave', KNIGHT2], ['danBattle', BARAN_DO_SAGE],
   ['korValley', DARK2], ['korTomb', DARK2], ['dxunTomb', ARCA], ['ondSiege', ARCA],
   ['danCouncil', GRAY], ['telSiege', PADAWAN], ['nihRavager', PADAWAN], ['malSurface', MASTER], ['malTrayus', MASTER],
 ];
 
-// { styles: Set | null (null = all), fresh: [ids new in this chapter], outfit, tex, bare, fists, gear }
-export function storyLoadout(id, part) {
+// { styles: Set | null (null = all), fresh: [ids new as it starts], outfit, tex, bare, fists, gear,
+//   moments: { step: [ids unlocked as it begins] }, why: { id: text }, limits: [the part's `limit`s] }
+// step: where a resumed part goes on (the moments before it have been)
+export function storyLoadout(id, part, step = 0) {
   let have = [];
   for (const [cid, c] of CHAPTERS2.some(([k]) => k === id) ? CHAPTERS2 : CHAPTERS) {
     if (c.reset) have = [];
-    have = [...new Set([...have, ...(c.add || [])])];
+    const late = Object.entries(c.at || {});
+    const been = late.filter(([, [p, s]]) => cid !== id || p < part || (p === part && s < step));
+    have = [...new Set([...have, ...(c.add || []), ...been.map(([k]) => k)])];
     if (cid !== id) continue;
+    const moments = {}, why = {};
+    for (const [k, [p, s, text]] of late) { why[k] = text; if (p === part && s >= step) (moments[s] ||= []).push(k); }
     const own = { outfit: c.outfit, tex: c.tex || null }, p = c.parts?.[part];
-    return { styles: new Set(p?.only || have), fresh: p?.fresh || c.add || [], ...own, ...(p?.outfit ? { outfit: p.outfit, tex: null } : {}),
-      bare: !!p?.bare, fists: !!p?.fists, gear: p?.outfit ? own : null };
+    return { styles: new Set(p?.only || have), fresh: p?.fresh || c.add || [], freshNow: part === 0 || !!p?.fresh, ...own, ...(p?.outfit ? { outfit: p.outfit, tex: null } : {}),
+      bare: !!p?.bare, fists: !!p?.fists, gear: p?.outfit ? own : null,
+      moments, why, limits: (c.limit || []).filter((l) => l.part === part) };
   }
   return null;
 }
@@ -216,8 +231,8 @@ const TUTORIALS = {
   },
 };
 const DIRS = { left: ['◀', '1'], right: ['▶', '2'], up: ['▲', '3'], down: ['▼', '4'] };
-// these two are different moves with and without the Force: each kit has its own tutorial
-const seenId = (id, jedi) => (jedi && (id === 'niman' || id === 'makashi') ? id + '.jedi' : id);
+// styles with different moves with and without the Force: each kit has its own tutorial
+const seenId = (id, jedi) => (jedi && TUTORIALS[id].jedi ? id + '.jedi' : id);
 const loadSeen = () => { try { return JSON.parse(localStorage.getItem(TUTOR_SEEN_KEY) || '[]'); } catch { return []; } };
 
 export class StyleTutor {
@@ -231,9 +246,10 @@ export class StyleTutor {
     document.body.appendChild(this.el);
   }
   // show the tutorials of these styles one after another (the seen ones are skipped unless the
-  // "Always show tutorials" setting is on), then call done
-  run(ids, done = () => {}) {
-    const always = localStorage.getItem(TUTOR_ALWAYS_KEY) === '1', seen = loadSeen();
+  // "Always show tutorials" setting is on), then call done. again false: the same unlock as a moment
+  // ago (a later part of the chapter, a restart from its checkpoint), so only what was never seen
+  run(ids, done = () => {}, again = true) {
+    const always = again && isTutorAlways(), seen = loadSeen();
     this.queue = ids.filter((id) => this.g.hasStyle(id) && (always || !seen.includes(seenId(id, this.g.powers))));
     this.done = done;
     this._next();
@@ -264,7 +280,7 @@ export class StyleTutor {
     const rows = [...T.rows, ...((g.powers ? T.jedi : T.soldier) || [])];
     this.el.style.setProperty('--c', S.color);
     this.el.innerHTML = `<div class="box"><small>NEW STYLE</small><h2>${S.name}</h2><h3>${S.who}</h3>
-      <p>${pad ? 'D-pad ' : ''}<kbd>${key}</kbd>${S.dbl ? ` <kbd>${key}</kbd> quickly` : ''} to switch to it</p><p>${T.trait}</p>
+      <p>${pad ? 'D-pad ' : ''}<kbd>${key}</kbd>${S.dbl ? ` <kbd>${key}</kbd> quickly` : ''} to switch to it</p>${g.story?.why?.[this.id] ? `<p><i>${g.story.why[this.id]}</i></p>` : ''}<p>${T.trait}</p>
       <table>${rows.map(([i, n, d]) => `<tr><td>${inp(i)}</td><td><b>${n}</b>${d}</td></tr>`).join('')}</table>
       <small>${pad ? 'A' : 'Space / click'}: continue</small></div>`;
   }
