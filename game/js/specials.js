@@ -198,40 +198,47 @@ export class SwordShield {
 }
 
 // --- Spiral Swords / attack drones ---------------------------------------------------------------
-// a tiny attack drone, T-sphere style (user: smaller): a polished chrome ball (6 cm), a thin
-// glowing band round its middle, a small red sensor glow. Also soldier V's assault drone (familiars.js)
-export function makeDrone(blue = false) { // blue (user): the droid at the shoulder (Niman, Shii-Cho); the ones that circle or shield stay red
+// The small droids of every style are the games' own (user), with no glow added: KOTOR 1's floating astro droids
+// (they hover by the Ebon Hawk on Dantooine), the red-eyed one for the attack and shield droids and the
+// orange-eyed one for the shoulder; KOTOR 2's sensor ball, the training remote, for all of them. Without
+// their files (built before this feature): a polished chrome ball with a glowing band
+const DROIDS = { k1: { model: 'l_astro02', tex: 'n_astro03', shoulder: 'n_astro02', axis: 'x', shield: 0.6 }, k2: { model: 'k2/c_senball', axis: 'z', shield: 1 } };
+let droidKit = null;
+export function droidModel(game) { return DROIDS[game === 'k2' ? 'k2' : 'k1'].model; }
+export function setDroids(game, data) {
+  droidKit = null;
+  if (!data) return;
+  const D = DROIDS[game === 'k2' ? 'k2' : 'k1'];
+  const make = (tex) => {
+    const prop = makeProp(data);
+    if (tex) prop.userData.kmodel.retexture(tex);
+    const box = new THREE.Box3().setFromObject(prop), s = 0.125 / Math.max(1e-3, box.max[D.axis] - box.min[D.axis]);
+    const turn = new THREE.Group();
+    prop.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-s);
+    prop.scale.setScalar(s);
+    turn.add(prop);
+    // (KModel already stands it upright, looking along +z)
+    prop.userData = {}; // clone() copies it
+    return turn;
+  };
+  droidKit = { D, red: make(D.tex) };
+  droidKit.shoulder = D.shoulder ? make(D.shoulder) : droidKit.red;
+}
+export function makeDrone(shoulder = false) { // 12 cm across; shoulder: the one that floats beside him (Niman, Shii-Cho)
   const o = new THREE.Group();
+  if (droidKit) { o.add((shoulder ? droidKit.shoulder : droidKit.red).clone(true)); return o; }
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd8dde4, metalness: 1, roughness: 0.12 }));
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.061, 0.006, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: blue ? 0x4aa8ff : 0xff5a3a }));
-  const eye = fxSprite('fx_flare01', blue ? 0x3d8bff : 0xff3020, 0.14);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.061, 0.006, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: shoulder ? 0x4aa8ff : 0xff5a3a }));
+  const eye = fxSprite('fx_flare01', shoulder ? 0x3d8bff : 0xff3020, 0.14);
   eye.position.z = 0.055;
   o.add(body, band, eye);
   return o;
 }
-// KOTOR 2 (user): the game's own sensor ball, the training remote, is the droid at the shoulder, of the lock-on ring and of
-// Makashi's shield; KOTOR 1 has no such model and keeps the chrome one. Same size, same lights
-let remoteBall = null;
-export function setRemote(data) { remoteBall = data ? makeProp(data) : null; }
-export function makeShieldDroid(blue = false) { // blue: the droid at the shoulder, as in makeDrone
-  if (!remoteBall) {
-    if (blue) return makeDrone(true);
-    const w = new THREE.Group(), d = makeDrone(); // KOTOR 1's shield droids (user: too big): 0.6 of the size
-    d.scale.setScalar(0.6);
-    w.add(d);
-    return w;
-  }
-  const o = new THREE.Group(), turn = new THREE.Group(), ball = remoteBall.clone(true);
-  const box = new THREE.Box3().setFromObject(remoteBall), c = box.getCenter(new THREE.Vector3()), s = 0.125 / Math.max(1e-3, box.max.z - box.min.z);
-  ball.position.copy(c).multiplyScalar(-s);
-  ball.scale.setScalar(s);
-  turn.add(ball);
-  turn.rotation.set(-Math.PI / 2, 0, Math.PI); // KOTOR: z up, front +y; here y up, front +z
-  // lit all round (user: red, blue at the shoulder): a thin glowing band, and the lens light in front
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.059, 0.005, 6, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: blue ? 0x4aa8ff : 0xff4a30 }));
-  const eye = fxSprite('fx_flare01', blue ? 0x3d8bff : 0xff3020, 0.2);
-  eye.position.z = 0.075;
-  o.add(turn, band, eye);
+// the droids of Niman's lock-on ring and Makashi's shield; smaller in KOTOR 1 (user: too big)
+export function makeShieldDroid() {
+  const o = new THREE.Group(), d = makeDrone();
+  d.scale.setScalar(droidKit ? droidKit.D.shield : 0.6);
+  o.add(d);
   return o;
 }
 // (user: 2 swords, spinning, each latching onto an enemy; the 6 chain-stabbing ones hit too hard)

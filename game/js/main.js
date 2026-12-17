@@ -11,7 +11,7 @@ import { SHIICHO_ACTIONS, STAFF_BINDINGS, STAFF_ACTIONS, DEFAULT_BINDINGS, ACTIO
 import { ClipBrowser } from './browser.js';
 import { NERO_BONES, setNeroHandedness } from './stick.js';
 import { Robe } from './robe.js';
-import { setRemote } from './specials.js';
+import { droidModel, setDroids } from './specials.js';
 import { fetchModels, fetchRetry, SABER_COLORS, KModel, makeProp, addSaberBlade } from './kotor.js';
 import { GameAudio, trackLabel } from './audio.js';
 import { ArenaWorld, KotorWorld } from './world.js';
@@ -1017,7 +1017,7 @@ class Game {
       } else if (MAPS[this.requestedMap()]?.boss) fighter('malak');
       this.kotor = await fetchModels([...new Set(names)]);
       Object.assign(this.kotor, await fetchSome([this.gun.pistol, this.gun.rifle].filter((n) => !this.kotor[n])));
-      setRemote(this.stage?.game === 'k2' ? (await fetchSome(['k2/c_senball']))['k2/c_senball'] : null); // the shield droids (specials.js)
+      { const gm = this.stage?.game, dm = droidModel(gm); setDroids(gm, (await fetchSome([dm]))[dm]); } // the small droids (specials.js)
       // the story's outfits (files built before this feature may lack one: the plain outfit stays)
       const S = this.story;
       if (S && !st.forceOutfit) {
