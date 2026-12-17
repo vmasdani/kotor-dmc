@@ -43,7 +43,7 @@ Python, the conversion tools and everything else are inside the download.
 3. Double-click **`KotorDMC.exe`**. It finds your games (or press **Browse...**) and shows how
    many of the required game files it found in each folder.
 4. Press **Build game files**. This takes a while, needs an internet connection and about
-   1.5 GB of free space.
+   5 GB of free space.
 5. When the build finishes, the game opens in your browser. Next time, just press **Play**.
    Keep the launcher window open while you play.
 

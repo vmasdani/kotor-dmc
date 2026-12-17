@@ -134,7 +134,7 @@ class LauncherForm : Form
         txtDmc5.TextChanged += delegate { Recheck(); };
         python = FindPython();
         Recheck();
-        Log(AssetsReady() ? "Game files found. Press Play." : "Check both folders, then press \"Build game files\" (takes a while, about 1.5 GB).");
+        Log(AssetsReady() ? "Game files found. Press Play." : "Check both folders, then press \"Build game files\" (takes a while, about 5 GB).");
         FormClosing += OnClosing;
     }
 
