@@ -141,6 +141,7 @@ export class GameAudio {
   // Lines load per set on first use. Never more than one bark at a time across everyone (0.7 s
   // gap), and each speaker waits a few seconds between lines; deaths always play.
   bark(set, cat, chance = 1, speaker = null, vol = 0.8) {
+    if (set === 'n_sithsoldr' && cat !== 'dead') return; // Sith troopers: only their death cry (user: the grunts never stopped)
     if (!this.ctx || !set || Math.random() > chance) return;
     const now = performance.now() / 1000;
     const urgent = cat === 'dead';

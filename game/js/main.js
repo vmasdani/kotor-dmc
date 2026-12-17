@@ -2362,7 +2362,7 @@ function startMenu() {
     // single entry; a planet with several (Taris, Manaan) opens a sub-list of its parts.
     const campBtn = (id, c, label, parent) => {
       const best = JSON.parse(localStorage.getItem(BEST_KEY + id) || 'null');
-      const kit = c.powers ? (c.weapon === 'vibro' ? 'vibroblade' : 'lightsaber') + ' · Force powers' : 'vibroblade + blaster · no powers';
+      const kit = c.powers ? (c.weapon === 'vibro' ? 'vibroblade' : 'lightsaber') + ' · Force powers' : (c.sword === 'w_shortswrd_001' ? 'short sword' : 'vibroblade') + ' + blaster · no powers';
       const b = btn(`${label}${best ? ` <span class="best">${best.rank}</span>` : ''}`, c.planned ? () => {} : () => { location.search = '?campaign=' + id; },
         parent, (c.planned ? 'coming later · ' : '') + c.blurb + ' · ' + kit);
       if (c.planned) b.classList.add('planned');

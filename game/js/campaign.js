@@ -286,7 +286,7 @@ const VK_MAIN = {
 export const CAMPAIGNS = {
   endar: {
     name: 'Endar Spire Escape', blurb: 'Wake up, gear up and fight off the ship before it breaks apart',
-    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_sithbs.mp3', par: 540,
+    outfit: 'pmbbm', weapon: 'vibro', sword: 'w_shortswrd_001' /* KOTOR's own starting gear (user) */, powers: false, music: 'mus_bat_sithbs.mp3', par: 540,
     parts: [
       {
         // end_m01aa as KOTOR plays it: Republic soldiers fighting boarders all over the ship, a
