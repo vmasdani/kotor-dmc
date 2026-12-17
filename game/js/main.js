@@ -3,7 +3,7 @@ import { AnimLib } from './anim.js';
 import { Input } from './input.js';
 import { padDiagram } from './paddiagram.js';
 import { fxMat, fxSprite, fxTex, makeBoltVisual } from './kfx.js';
-import { Player, CHARGE_STEP, STYLE_FORM, FORMS } from './player.js';
+import { Player, CHARGE_STEP, STYLE_FORM } from './player.js';
 import { Trooper, Bolt } from './enemy.js';
 import { SHIICHO_ACTIONS, STAFF_BINDINGS, STAFF_ACTIONS, DEFAULT_BINDINGS, ACTIONS, STYLE_RANKS, TUNING, DMC5_BINDINGS, DMC5_ACTIONS, LANDINGS, DANTE_BINDINGS, DANTE_ACTIONS,
   VERGIL_BINDINGS, YAMATO_BINDINGS, FORCEEDGE_BINDINGS, VERGIL_ACTIONS, YAMATO_ACTIONS, FORCEEDGE_ACTIONS, V_BINDINGS, NIMAN_ACTIONS,
@@ -247,7 +247,7 @@ const MOVESET_KEY = 'kotordmc.moveset.v1';
 const DUMMY_KEY = 'kotordmc.dummies.v1';
 const MOVENAMES_KEY = 'kotordmc.moveNames.v1'; // show move names (Rebellion, Combo B...): off by default
 const STYLE_LABEL = { nero: 'Nero', dante: 'Dante', staff: 'Dante · Shii-Cho', yamato: 'Vergil · Yamato', forceedge: 'Vergil · Force Edge', niman: 'V',
-  balrog: 'Dante · Teräs Käsi (punch)', balrogKick: 'Dante · Teräs Käsi (kick)' };
+  balrog: 'Dante · Echani (punch)', balrogKick: 'Dante · Echani (kick)' };
 // bodies with their own head: the Sith armour's helmet; canon Revan's hood and mask are part of his
 // torso mesh (KOTOR's N_DarthRevanH head is an empty stub: nothing renders)
 const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm', 'k2/spacesuit01', 'k2/p_mandalorebb']);
@@ -255,16 +255,7 @@ const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm', 'k2/spacesuit01', 'k2
 const PLAYER_HEAD = 'pmhc04';
 // KOTOR 2 is optional: were its files built? (GET: serve.ps1 and the launcher abort HEAD requests)
 const hasK2 = () => fetchRetry('assets/kotor/mod/k2/101per.json').then((r) => r.ok).catch(() => false);
-// KOTOR 2 (user): the unarmed style goes by that game's own art, Echani. Names only; every part loads
-// the page anew, so nothing has to be put back
-function echaniNames(movesets) {
-  const swap = (o, k) => { o[k] = o[k].replace('Teräs Käsi', 'Echani'); };
-  swap(STYLES.teraskasi, 'name');
-  for (const k of ['tkPunch', 'tkKick']) swap(FORMS[k], 'name');
-  for (const k of ['balrog', 'balrogKick']) swap(STYLE_LABEL, k);
-  for (const d of Object.values(movesets.balrog?.A || {})) if (d.name) swap(d, 'name');
-}
-const FISTS_OFF = ['gun', 'devil', 'rev']; // weapons taken away, Teräs Käsi only (loadout.js `fists`)
+const FISTS_OFF = ['gun', 'devil', 'rev']; // weapons taken away, Echani only (loadout.js `fists`)
 const UNARMED_OFF = ['melee', 'gun', 'devil', 'rev', 'buster', 'formLeft', 'formRight', 'formUp', 'formDown'];
 const OUTFIT_KEY = 'kotordmc.outfit.v1', WEAPON_KEY = 'kotordmc.weapon.v1', SABER_KEY = 'kotordmc.saberColor.v1';
 // Vergil Force Edge (Juyo) sabers, one colour per hand: right purple, left blue by default
@@ -548,7 +539,7 @@ class FX {
     add(new THREE.RingGeometry(0.42, 0.5, 40), 0.8, red ? 0xff5a3a : 0x8fc8ff, 2.6, true);
     this.flash(p, red ? 0xff7a5a : 0xa8d8ff, 0.45 * size);
   }
-  // rising whirlwind (Teräs Käsi Rising Dragon / Real Impact's flying uppercut, user): a cone of
+  // rising whirlwind (Echani Rising Dragon / Real Impact's flying uppercut, user): a cone of
   // three spiral ribbons, wide at the feet and narrowing upward (user: pointing up, not a funnel),
   // spinning around the fighter and following them up
   // (get(): their position each frame), embers thrown off as it climbs
@@ -908,12 +899,12 @@ class Game {
           const A = { ...ACTIONS };
           for (const [k, o] of Object.entries(DANTE_ACTIONS)) A[k] = A[k] ? { ...A[k], ...o } : o;
           this.movesets.dante = { B: swapLR({ ...structuredClone(DEFAULT_BINDINGS), ...structuredClone(DANTE_BINDINGS) }), A };
-          // Teräs Käsi (double-tap down) = Balrog, two modes = two movesets on Dante's body: Nero's
+          // Echani (double-tap down) = Balrog, two modes = two movesets on Dante's body: Nero's
           // base table (not Rebellion's sword moves), Ebony & Ivory, then the Balrog moves
           const mkTk = (BB, BA) => {
             const acts = { ...ACTIONS, shoot: { ...ACTIONS.shoot, ...DANTE_ACTIONS.shoot }, shootAir: { ...ACTIONS.shootAir, ...DANTE_ACTIONS.shootAir },
               chargeShot: { ...ACTIONS.chargeShot, ...DANTE_ACTIONS.chargeShot }, chargeShotAir: { ...ACTIONS.chargeShotAir, ...DANTE_ACTIONS.chargeShotAir } };
-            // tk: every Teräs Käsi move counts as one (flare multiplier, the dive landing slam), the ones
+            // tk: every Echani move counts as one (flare multiplier, the dive landing slam), the ones
             // that only rename an inherited move too
             for (const [k, o] of Object.entries(BA)) acts[k] = acts[k] ? { ...acts[k], ...o, tk: true } : { ...o, tk: true };
             const B = { ...structuredClone(DEFAULT_BINDINGS), ...structuredClone(DANTE_BINDINGS), ...structuredClone(BB) };
@@ -983,7 +974,6 @@ class Game {
     this.powers = this.stage ? this.stage.powers && this._resumeStep() >= (this.stage.forceAt || 0) : localStorage.getItem(POWERS_KEY) !== '0';
     // KOTOR 2's Meetra (user): no Nero voice lines; Niman with the Force, but on Nero's animations
     this.nimanNero = this.stage?.game === 'k2';
-    if (this.nimanNero) echaniNames(this.movesets);
     // story loadout: the chapter decides outfit, weapon and styles. The last style used stays if the
     // chapter has it, else the chapter's first one
     this.story = this.campaignId && isStoryLoadout() ? storyLoadout(this.campaignId, this.campaignPart, this._resumeStep()) : null;
@@ -1273,6 +1263,18 @@ class Game {
   // Blue Rose charge ring: fills per level (blue, purple, red), pulses when full
   // Two of them (user), always in view: the charge shot's and the bomb's. held: seconds, null = this style has none
   // cool / coolOf: seconds until the bomb can be charged again, of how many
+  // Echani's flare-up (player.js updateTkFlare): k 0..1 how full the ring is, null = another style; left: seconds of
+  // the flare still to go, 0 = not yet; hits: towards it (Punch), null = Kick, where Y is held
+  flareHud(k, left, hits) {
+    const el = this._flareEl || (this._flareEl = $('flare'));
+    el.style.display = k === null || this.campaign?.modal ? 'none' : '';
+    if (k === null) return;
+    const c = el.children[0];
+    c.className = 'chg flare' + (left ? ' on' + (left <= 5 ? ' full' : '') : '') + (this.powers ? ' force' : '');
+    c.children[0].style.setProperty('--p', k.toFixed(3));
+    const mid = left ? String(left) : hits !== null ? String(hits) : btnTag('Y', this.input.padName ? 'Y' : 'J');
+    if (c._mid !== mid) { c._mid = mid; c.children[1].innerHTML = mid; }
+  }
   chargeHud(shot, shotStep, bomb, bombStep, cool = 0, coolOf = 1) {
     const el = this._chargeEl || (this._chargeEl = $('charge'));
     const on = (shot !== null || bomb !== null) && !this.story?.bare;
@@ -1548,6 +1550,7 @@ class Game {
     if (buster) this.audio.sfx('slam', 0.9);
     // def.hitSfx: the move's own hit sound(s), played as-is (no lightsaber swap)
     else if (def.hitSfx) this.audio.sfxRaw(def.hitSfx[(Math.random() * def.hitSfx.length) | 0], 0.7);
+    else if (def.tk) this.audio.sfxRaw(/drd|hk|droid|turret|warbot/i.test(e.cfg?.body || '') ? 'fistMetal' : Math.random() < 0.5 ? 'fistHit' : 'fistHit2', 1, def.heavyFx ? 0.75 : 1); // bare fists and feet
     else if (def.kind === 'gun') this.audio.sfx('hitBlast', 0.5);
     else this.audio.sfx(exceed || def.heavyFx ? 'hitHeavy' : Math.random() < 0.5 ? 'hitBlade' : 'hitBladeArmor', def.hitVol ?? 0.85); // hitVol: quieter repeat hits (Spiral Swords)
     // noStop: hits that land on their own while the player keeps playing (summoned swords, drones):
@@ -1692,6 +1695,7 @@ class Game {
     const input = this.input;
     input.update();
     // unarmed (story loadout): walk and jump only, until the gear is found
+    if (this.player?.fists && !this.campaign?.modal && !this.browser?.open) input.cur.gun = false; // Echani: no blaster either (user)
     if (this.story?.bare && !this.campaign?.modal) for (const n of this.story.fists ? FISTS_OFF : UNARMED_OFF) input.cur[n] = false;
 
     // Tab / Back: Options (pause menu, gamepad-friendly); its Debug entry opens the clip browser.
@@ -2209,7 +2213,7 @@ const FORM_CARDS = [
       ['Rush Vault', 'lock-on + forward + Y: charge in and vault through the enemy'],
       ['Revolver', 'in the air, Y Y: spin with the staff, then slam into the ground; mash Y to stay up longer'],
       ['Disarm', 'a trooper cut by any Shii-Cho swing drops his aim and can\'t shoot for 3 s'],
-      ['Auto-block', 'bolts are stopped from every side without lock-on: a saber sends them back, a soldier\'s blade stops them'],
+      ['Auto-block', 'bolts are stopped from every side without lock-on: a saber sends them back; without one a small droid floats beside you and stops them'],
       ['Trickster', 'B (tap): dash in any direction; hold B = Spiral Swords (soldier: attack drones); air B = Sky Star (air dash, once per jump); lock-on + forward + B = Air Trick; lock-on, back then forward + B = Ground Trick (in the air: Air Trick). Shii-Cho is the Trickster form: no summoned swords'],
       ['Ebony & Ivory', 'as Ataru']] },
   { key: 'D-pad ▲ / 3', title: 'Vergil · Yamato', form: 'Form II · Makashi', color: '#8fd0ff',
@@ -2239,17 +2243,15 @@ const FORM_CARDS = [
       ['Force Push', 'B, from Dantooine on: a cone that blasts enemies off their feet'], ['Summoned Swords', 'tap X; hold X = Sword Shield (soldier: drone shots and a spinning drone ring)'], ['Trick', 'lock-on + B: to the ground in front of the target; in the air, B = Trick Down (teleport to the ground)'], ['Combo B', 'Y Y, pause, Y, then keep pressing Y: rapid forward thrusts, then a rising spin that lifts enemies, and its finisher'],
       ['Drive', 'lock-on, back then forward + Y: two swings, two waves; keep Y held = Over Drive: hold to charge, let go for a vertical cut with one big wave'],
       ['Helm Breaker', 'in the air, lock-on + back + Y'], ['Force Charge', 'LT / E']] },
-  { key: 'D-pad ▼ ▼ / 4 4 (double tap)', title: 'Dante · Balrog', form: 'Teräs Käsi · Echani in KOTOR 2', color: '#ff9a5a',
-    lore: 'The steel hand. Teräs Käsi is the unarmed art of the old Republic\'s fringe: fists, feet and Force-hardened bone against blade and blaster, taught to those who would fight with nothing in their hands.',
-    soul: 'Dante with the sword left at home: gauntlets on, one fight in two styles, switching between boxing and capoeira mid-combo, and he burns hotter the longer he keeps hitting.',
+  { key: 'D-pad ▼ ▼ / 4 4 (double tap)', title: 'Dante · Balrog', form: 'Echani', color: '#ff9a5a',
+    lore: 'The unarmed art of the Echani, who hold that you only know someone once you have fought them. Fists, feet and balance against blade and blaster, for those who would fight with nothing in their hands.',
+    soul: 'Dante with the sword left at home: bare hands, one fight in two styles, switching between boxing and capoeira mid-combo, and he burns hotter the longer he keeps hitting.',
     stats: ['Damage +10%', 'Two modes: Punch and Kick', 'Flare-up: x2 damage for 30 s'],
-    abilities: [['Gauntlets', 'soldier: Republic commando wrist vibroblades; Jedi: twin lightsaber gauntlets, two short blades side by side out past each fist'],
-      ['Punch', 'Y Y Y Y jabs (Y Y, pause, Y = body blows); lock-on + forward + Y = hook, Y again = second strike; back then forward + Y = Corkscrew Blow; air Y = punch combo'],
+    abilities: [['Punch', 'Y Y Y Y jabs (Y Y, pause, Y = body blows); lock-on + forward + Y = hook, Y again = second strike; back then forward + Y = Corkscrew Blow; air Y = punch combo'],
       ['Kick', 'Y Y Y = Combo A; Y Y, pause, Y Y Y Y Y = Combo B (seven kicks); lock-on + forward + Y = Updraft; back then forward + Y = Whirlwind Kick; air Y = Friction (homing dive kick); hold Y = Heat Up'],
       ['Swordmaster (B)', 'Punch: B = Middle Break (one punch, then unseen blows keep landing on the target while you keep attacking), air B = Cruiser Dive, lock-on + forward + B = Minimum Dragon (B again: Rising Dragon, again: Divine Dragon), lock-on + back + B = Real Impact (flared only). Kick: B = Break Spiral (B again: more spins), air B = Firestorm, lock-on + back + B = Flint Wheel, lock-on + forward + B = Pyromania (flared only)'],
       ['Switch', 'lock-on + back + Y: change mode with the Switch move, on the ground or in the air'],
-      ['Flare-up', 'Punch: every 10 hits (the style label counts them). Kick: Heat Up (hold Y), flared by the end of the dance (cancellable from there). 30 s: the gauntlets burn (red as a soldier, blue as a Jedi) and every hit does x2 damage'],
-      ['Ebony & Ivory', 'X, rapid']] },
+      ['Flare-up', 'Punch: every 10 hits (the ring at the bottom left fills up). Kick: Heat Up (hold Y), flared by the end of the dance (cancellable from there). 30 s: the fists burn (red as a soldier, blue as a Jedi) and every hit does x2 damage; the ring runs down']] },
 ];
 
 // Loadout page preview: Revan turning slowly in the chosen soldier (vibroblade) or Jedi (robe +

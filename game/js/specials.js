@@ -199,11 +199,11 @@ export class SwordShield {
 // --- Spiral Swords / attack drones ---------------------------------------------------------------
 // a tiny attack drone, T-sphere style (user: smaller): a polished chrome ball (6 cm), a thin
 // glowing band round its middle, a small red sensor glow. Also soldier V's assault drone (familiars.js)
-export function makeDrone() {
+export function makeDrone(blue = false) { // blue (user): the droid at the shoulder (Niman, Shii-Cho); the ones that circle or shield stay red
   const o = new THREE.Group();
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd8dde4, metalness: 1, roughness: 0.12 }));
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.061, 0.006, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5a3a }));
-  const eye = fxSprite('fx_flare01', 0xff3020, 0.14);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.061, 0.006, 6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: blue ? 0x4aa8ff : 0xff5a3a }));
+  const eye = fxSprite('fx_flare01', blue ? 0x3d8bff : 0xff3020, 0.14);
   eye.position.z = 0.055;
   o.add(body, band, eye);
   return o;

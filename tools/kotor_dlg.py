@@ -166,8 +166,9 @@ def build(game, ext, campaign_js, assets, pre=''):
         head = data[:4]
         if head[:3] == b'ID3' or head[0] == 0xFF:
             name, body = vo + '.mp3', data
-        elif head == b'RIFF' and data.find(b'data', 12, 200) > 0 and data[data.find(b'data', 12, 200) + 8] == 0xFF:
-            # KOTOR's fake WAV header: a PCM 'fmt ' chunk, then MP3 frames in the 'data' chunk
+        elif head == b'RIFF' and data.find(b'data', 12, 200) > 0 and re.match(rb'\xff|ID3', data[data.find(b'data', 12, 200) + 8:][:3]):
+            # KOTOR's fake WAV header: a PCM 'fmt ' chunk, then MP3 frames in the 'data' chunk, or an ID3 tag first
+            # (Trask's first line on the Endar Spire: left as a .wav it played as a burst of static, user)
             name, body = vo + '.mp3', data[data.find(b'data', 12, 200) + 8:]
         else:
             name, body = vo + '.wav', data

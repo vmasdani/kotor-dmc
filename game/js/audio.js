@@ -10,6 +10,7 @@ const SFX = {
   blast: 'cb_sh_blast1', blastPower: 'cb_sh_pwrblast1',
   hitBlast: 'cb_ht_blastarm1', hitBlastFlesh: 'cb_ht_blastleth1',
   parryBlast: 'cb_pa_blast1', parryBlade: 'cb_pa_blade1', clash: 'cb_ls_clash1', slam: 'cb_bu_metalmed',
+  swingFist: 'cb_sw_unarmed1', fistHit: 'cb_ht_unarmleth1', fistHit2: 'cb_ht_unarmarm1', fistMetal: 'cb_ht_unarmmetal', // Echani
   mineBeep: 'pl_minebeep', grenade: 'cb_gr_fragment', // Nero's planted charge (main.js PlantedCharge)
   // lightsaber set
   sabSwing: 'cb_ls_swingshrt1', sabSwing2: 'cb_ls_swingshrt2', sabSwingBig: 'cb_ls_swinglong1', sabSwingBig2: 'cb_ls_swinglong2',

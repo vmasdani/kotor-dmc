@@ -15,7 +15,7 @@ import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIE
 // 52-55), for shooting on the move
 // Yamato gun button (user): a tap (released before SHIELD_HOLD s) = Summoned Swords, held =
 // the spinning sword shield (specials.js SwordShield) until released
-const PLANT_COOL = [5, 7, 9]; // seconds before the next one can be charged, by the level planted (user: it was too strong)
+const PLANT_COOL = [5, 7, 30]; // seconds before the next one can be charged, by the level planted (user: it was too strong)
 const PLANT_HOLD = 1.2; // Nero, hold B: the claw that plants a charge; levels at 1.2 / 2.4 / 3.6 s
 const SHIELD_HOLD = 0.28;
 const GUN_ARM = Array.from({ length: 24 }, (_, i) => 32 + i);
@@ -57,12 +57,12 @@ export const FORMS = {
   djemso: { name: 'Nero · Form V: Djem So (brute)', color: '#ffb347', dealt: 2.4, air: 1.8, taken: 0.95, speed: 1, jump: 1,
     tomboy: true }, // Tomboy clips at their own speed (user: the slow-to-fast ramp was too slow; rampSwing kept for forms with ramp)
   // autoBlock (user, Shii-Cho's bonus): blaster bolts are stopped from every side with or without
-  // lock-on (a saber deflects them back, a soldier's blade just stops them)
+  // (a saber deflects them back; without one a floating droid just stops them: updateGuardDroid)
   shiicho: { name: 'Dante · Form I: Shii-Cho (crowds)', color: '#ffd166', dealt: 0.9, air: 1.1, taken: 1, speed: 1.1, jump: 1.1,
     shiicho: true, wide: true, autoBlock: true },
-  // Teräs Käsi (Dante, double-tap down) = DMC5's Balrog: the unarmed art, Punch and Kick modes
-  tkPunch: { name: 'Dante · Teräs Käsi (punch)', color: '#ff9a5a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'punch' },
-  tkKick: { name: 'Dante · Teräs Käsi (kick)', color: '#ffc05a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'kick' },
+  // Echani (Dante, double-tap down) = DMC5's Balrog: the unarmed art, Punch and Kick modes
+  tkPunch: { name: 'Dante · Echani (punch)', color: '#ff9a5a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'punch' },
+  tkKick: { name: 'Dante · Echani (kick)', color: '#ffc05a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'kick' },
   ataru: { name: 'Dante · Form IV: Ataru (max offense)', color: '#ff6a4a', dealt: 1.25, air: 1.25, taken: 1.15, speed: 1.15, jump: 1.1 },
   makashi: { name: 'Vergil · Yamato · Form II: Makashi (precision)', color: '#7fa8ff', dealt: 1.15, air: 1, taken: 1, speed: 1.1, jump: 1 },
   // Niman (Vergil, double-tap up) = DMC5's V animations: unseen Force attacks cast on the move,
@@ -75,7 +75,7 @@ export const FORMS = {
 // Vergil's gun button = Summoned Swords (Force blades), his Force button = Trick (teleport dash)
 const STYLE_BUTTONS = [['formLeft', 'left'], ['formRight', 'right'], ['formUp', 'up'], ['formDown', 'down']];
 export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', staff: 'shiicho', yamato: 'makashi', forceedge: 'juyo', niman: 'niman', balrog: 'tkPunch', balrogKick: 'tkKick' };
-const TK_FLARE_HITS = 10, TK_FLARE_HOLD = 0.6, TK_FLARE_DUR = 30, TK_FLARE_MUL = 2; // (user) flared hits: x2 damage // Teräs Käsi flare-up (DMC5 Balrog's Flush)
+const TK_FLARE_HITS = 10, TK_FLARE_HOLD = 0.6, TK_FLARE_DUR = 30, TK_FLARE_MUL = 2; // (user) flared hits: x2 damage // Echani flare-up (DMC5 Balrog's Flush)
 const NIGHTMARE_CD = 25; // s between Force Storms (Niman, hold B)
 const V_CHARGE = 0.6;    // s held for a charged Niman cast
 // hitSfx (user): a blade hit, the vibroblade one even with a lightsaber equipped, not a blaster hit
@@ -344,7 +344,7 @@ export class Player {
 
     // style switch (D-pad, keys 1-4), live: each direction has two styles, tap and double tap (within
     // 0.4 s): left Nero (Soresu / Djem So), right Dante (Ataru / Shii-Cho), up Vergil Yamato (Makashi)
-    // / V (Niman), down Vergil Force Edge (Juyo) / Dante's Teräs Käsi. A style the story has not
+    // / V (Niman), down Vergil Force Edge (Juyo) / Dante's Echani. A style the story has not
     // unlocked yet only flashes on the D-pad view; a direction whose double-tap style is the only one
     // open gives it on a single tap
     for (const [btn, dir] of STYLE_BUTTONS) {
@@ -515,7 +515,7 @@ export class Player {
     this._spinLeft = guard ? Math.max(0, (this._spinLeft || 0) - dt * Math.PI * 2 / 0.28) : 0; // a turn in 0.28 s
     this.fig.guardSpin = this._spinLeft;
     this.fig.guardStill = guard === 'hold' && !this._spinLeft; // no swing trail off a blade that is only held up
-    // in a melee move's hit window (a little either side): gauntlet / kick trails (stick.js)
+    // in a melee move's hit window (a little either side): fist / kick trails (stick.js)
     const hw = this.action && this.def && this.def.kind === 'melee' && this.def.hits, hp = this.anim.progress;
     this.fig.strikeActive = !!hw && (this.def.dive || hw.some(([a, b]) => hp >= a - 0.05 && hp <= b + 0.05));
     this.fig.gunActive = GUN_BANKS.has(this.curBank) || !!this.ovShot || this.aimStance || this.gunLoose || g.time < (this.vAimT || 0);
@@ -537,6 +537,7 @@ export class Player {
     this.fig.group.rotation.y = this.yaw;
     this.fig.update(this.anim);
     this.updateShield(dt);
+    this.updateGuardDroid(dt);
     // move readout (diagnosing combos): current move + progress, last buffered press
     const dbg = this.action ? `${this.action} ${Math.round(this.anim.progress * 100)}%` + (this.buffer ? ` · queued ${this.buffer.n}` : '') : '';
     if (dbg !== this._dbg) { this._dbg = dbg; const el = this._dbgEl || (this._dbgEl = document.getElementById('dbgMove')); if (el) el.textContent = dbg; }
@@ -544,7 +545,7 @@ export class Player {
 
   selectStyle(id) {
     const g = this.game, S = STYLES[id];
-    if (S.moveset === 'balrog' && g.moveset === 'balrogKick') return; // Teräs Käsi already, Kick mode
+    if (S.moveset === 'balrog' && g.moveset === 'balrogKick') return; // Echani already, Kick mode
     if (g.moveset !== S.moveset) g.setMoveset(S.moveset);
     if (S.moveset !== 'nero') return; // one form each
     if (this.form === S.form) return;
@@ -553,7 +554,6 @@ export class Player {
   }
   setForm(f, announce = false) {
     this.form = FORMS[f] ? f : 'soresu';
-    this._tkLbl = null; // Teräs Käsi flare counter re-added to the label (updateTkFlare)
     const F = FORMS[this.form], el = document.getElementById('form');
     if (el) { el.textContent = this.form === 'niman' && !this.game.powers ? 'V · Form VI: Niman (Droid)' : F.name; el.style.color = F.color; }
     this.game.dpad?.update(this.form);
@@ -565,15 +565,61 @@ export class Player {
   // damage multiplier for the current form (air hits get Ataru's bonus)
   dmgMul(def) {
     const F = this.formDef;
-    const flare = def && def.tk && (this.tkFlareT || 0) > this.game.time ? TK_FLARE_MUL : 1; // Teräs Käsi flared up
+    const flare = def && def.tk && (this.tkFlareT || 0) > this.game.time ? TK_FLARE_MUL : 1; // Echani flared up
     return F.dealt * (def && def.air ? F.air : 1) * flare;
   }
-  // Dante's body with Ebony & Ivory: Rebellion and Teräs Käsi
-  get rapidGuns() { const m = this.game.moveset; return (m === 'dante' || m === 'staff' || m === 'balrog' || m === 'balrogKick') && !this.fig.noGun; }
+  // Dante's body with Ebony & Ivory: Rebellion and Echani
+  get rapidGuns() { const m = this.game.moveset; return (m === 'dante' || m === 'staff') && !this.fig.noGun; }
+  get fists() { const m = this.game.moveset; return m === 'balrog' || m === 'balrogKick'; } // Echani: bare hands
 
   // the blade guard and its parries need a lightsaber (user): Revan has one from Dantooine on, Meetra from
   // the one she builds aboard the Ebon Hawk. Before that both hold the energy shield and the drawn blaster
-  get saberGuard() { const g = this.game; return !!g.powers && g.weapon === 'saber' && !g.story?.fists; }
+  get saberGuard() { const g = this.game; return !!g.powers && g.weapon === 'saber' && !g.story?.fists && !this.fists; }
+
+  // Shii-Cho without a lightsaber (user): a small droid floats at the shoulder and darts to every bolt, a disc of light
+  // in front of it. Only seen: what stops the bolt is autoBlock (blocks)
+  updateGuardDroid(dt) {
+    const g = this.game, want = !!this.formDef.autoBlock && !this.fig.k?.sword?.userData.blades?.length && !this.fig.bare && !this.dead;
+    let d = this.guardDroid;
+    if (!want) { if (d) d.visible = false; return; }
+    if (!d) {
+      d = this.guardDroid = makeDrone(true);
+      d.scale.setScalar(2.1);
+      const disc = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.17, 28), new THREE.MeshBasicMaterial({ color: 0x6ab8ff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.006, 6, 32), disc.material);
+      disc.position.z = rim.position.z = 0.1;
+      d.add(disc, rim);
+      d.userData.disc = disc.material;
+      d.visible = false;
+      g.scene.add(d);
+    }
+    const U = d.userData, f = this.facing(), t = g.time;
+    // at rest: behind the right shoulder, bobbing, looking where he looks
+    _w.set(this.pos.x - f.x * 0.25 - f.z * 0.6, this.pos.y + 1.75 + Math.sin(t * 2.6) * 0.05, this.pos.z - f.z * 0.25 + f.x * 0.6);
+    if (!d.visible || d.position.distanceTo(_w) > 8) { d.position.copy(_w); d.rotation.set(0, this.yaw, 0); d.visible = true; }
+    U.block = Math.max(0, (U.block || 0) - dt);
+    if (U.block > 0.12) d.position.lerp(U.at.copy(this.pos).add(U.off), 1 - Math.exp(-40 * dt));
+    else {
+      d.position.lerp(_w, 1 - Math.exp(-9 * dt));
+      d.rotation.set(0, d.rotation.y + wrapAngle(this.yaw - d.rotation.y) * (1 - Math.exp(-9 * dt)), 0);
+    }
+    U.disc.opacity = Math.min(1, U.block / 0.3) * 0.75;
+  }
+  droidBlocks(dir, at) {
+    const d = this.guardDroid;
+    if (!d?.visible) return;
+    const U = d.userData;
+    U.at ||= new THREE.Vector3();
+    // between him and the bolt, the disc towards where it came from
+    const p = (U.off ||= new THREE.Vector3()).copy(at || this.pos).sub(this.pos);
+    if (!at) p.set(-dir.x * 0.7, 1.2, -dir.z * 0.7);
+    d.position.lerp(_w.copy(this.pos).add(p), 0.75); // there at once
+    d.rotation.set(0, Math.atan2(-dir.x, -dir.z), 0);
+    U.block = 0.4;
+    this.game.fx.sparks?.(_w, 0x9fd0ff, 6, 3, 0.1);
+    this.game.fx.flash(_w.clone(), 0x6ab8ff, 0.18);
+  }
 
   updateShield(dt) {
     // alwaysGuard (Niman, user): the force field stays up the whole time lock-on is held, even mid-move
@@ -626,13 +672,14 @@ export class Player {
     let ok = false;
     if (guard && (front || this.formDef.guardAll || (this.saberGuard && GUARDS[this.game.moveset]?.all))) ok = true;
     // Shii-Cho (user): bolts are blocked from every side, lock-on or not, unless he is reeling
-    else if (this.formDef.autoBlock && !this.dead && this.action !== 'hurt' && this.action !== 'knockdown' && !this.fig.swordThrown) {
+    else if (this.formDef.autoBlock && !this.dead && this.action !== 'hurt' && this.action !== 'knockdown' && !(this.fig.swordThrown && this.fig.k?.sword?.userData.blades?.length)) {
       const hp = this.fig.handPos?.('sword') || this.pos.clone().setY(this.pos.y + 1.2);
       const saber = !!this.fig.k?.sword?.userData.blades?.length;
-      this.game.fx.flash(hp, saber ? (SABER_COLORS[this.game.saberColor] || SABER_COLORS.blue) : 0xfff0c0, 0.14);
-      this.game.fx.sparks?.(hp, saber ? 0x9fd0ff : 0xffd080, 5, 2.5, 0.1);
+      if (!saber) { this.droidBlocks(dir, at); return 'absorb'; } // the guard droid: stopped, not sent back
+      this.game.fx.flash(hp, SABER_COLORS[this.game.saberColor] || SABER_COLORS.blue, 0.14);
+      this.game.fx.sparks?.(hp, 0x9fd0ff, 5, 2.5, 0.1);
       if (this.saberGuard) this.parry(dir, at);
-      return saber ? true : 'absorb'; // soldier: stopped on the blade, not sent back
+      return true;
     }
     else if (this.form === 'shien' && front && this.action && this.def.kind === 'melee') ok = true;
     if (!ok) return false;
@@ -641,7 +688,7 @@ export class Player {
     return true;
   }
 
-  // a Jedi turning a bolt: the blade (Teräs Käsi: the gauntlets) swats it on the side it came from.
+  // a Jedi turning a bolt: the blade swats it on the side it came from.
   // Niman has no hand free and may be mid-cast: an unseen blade does it, like its Phantom Cuts
   parry(dir, at) {
     const g = this.game, f = this.facing();
@@ -770,7 +817,7 @@ export class Player {
           this._pauseNext = null;
           if (this.startAction(g.time < pn.from ? pn.next : pn.name)) return true;
         }
-        // Teräs Käsi (DMC5 Balrog's commands): lock-on + back + Y = switch mode (both modes). Kick:
+        // Echani (DMC5 Balrog's commands): lock-on + back + Y = switch mode (both modes). Kick:
         // air Y = Friction (homing dive), lock-on + forward + Y = Updraft, back-forward + Y =
         // Whirlwind Kick
         if (g.moveset === 'balrog' || g.moveset === 'balrogKick') {
@@ -821,7 +868,7 @@ export class Player {
         // Snatch is lock-on + B and nobody else has a pull). Lock-on + B per style: Soresu = Snatch
         // (grappling hook as a soldier, Force pull as a Jedi); Shii-Cho (Trickster) lock-on + forward
         // = Air Trick, lock-on back, forward = Ground Trick; Yamato / Force Edge (Vergil's tricks)
-        // lock-on + B = Air Trick; Ataru / Teräs Käsi neutral lock-on + B = the plain B move; Djem So
+        // lock-on + B = Air Trick; Ataru / Echani neutral lock-on + B = the plain B move; Djem So
         // and the rest = the plain B. Without lock-on: Dante Trickster, Vergil Trick (dashes, no
         // Force needed), Nero Force Lightning, Force Edge Force Push.
         const trickStyle = g.moveset === 'staff' || g.moveset === 'yamato';
@@ -830,7 +877,7 @@ export class Player {
         // turns back-forward into forward for every button but melee
         // V (Niman), lock-on + B: Final Attack, the cane finisher (lock, back-forward + Y is Hedgehog)
         if (b.lock && g.moveset === 'niman' && !air) return this.startAction('backFwd');
-        // Teräs Käsi = DMC5 Balrog's B commands (moves.js). Punch: B = Middle Break, air B =
+        // Echani = DMC5 Balrog's B commands (moves.js). Punch: B = Middle Break, air B =
         // Cruiser Dive, lock-on + forward + B = Minimum Dragon (B again: Rising / Divine Dragon),
         // lock-on + back + B = Real Impact. Kick: B = Break Spiral, air B = Firestorm, lock-on +
         // back + B = Flint Wheel, lock-on + forward + B = Pyromania (Kick 13). Heat Up is hold Y
@@ -1224,8 +1271,8 @@ export class Player {
         this.vel.x = f.x * sp; this.vel.z = f.z * sp;
       }
     }
-    // def.whirl (Teräs Käsi Rising Dragon, Real Impact's uppercut): the rising whirlwind, in the
-    // flare colour while the gauntlets burn, else pale blue (Jedi) / ember orange (soldier)
+    // def.whirl (Echani Rising Dragon, Real Impact's uppercut): the rising whirlwind, in the
+    // flare colour while the fists burn, else pale blue (Jedi) / ember orange (soldier)
     if (def.whirl) {
       const fl = (this.tkFlareT || 0) > g.time;
       g.fx.whirlwind?.(() => this.pos, fl ? (g.powers ? 0x3d8bff : 0xff3020) : g.powers ? 0x9fd0ff : 0xffa050);
@@ -1302,7 +1349,8 @@ export class Player {
             this.swingT = g.time; // EX-Act timing reference: each slash as it starts (hit or miss)
             // swing whoosh as each slash starts; heavy moves get the large-blade sound + a shout
             const big = (def.dmg || 0) >= 14;
-            g.audio.sfx(big ? 'swingBig' : 'swing', 0.8);
+            if (this.fists) g.audio.sfxRaw('swingFist', 0.8, big ? 0.8 : 1);
+            else g.audio.sfx(big ? 'swingBig' : 'swing', 0.8);
             g.audio.say(big ? 'big' : 'attack', big ? 0.8 : 0.4);
           }
           this.meleeHits(def);
@@ -1339,7 +1387,7 @@ export class Player {
     if (def.kind === 'devil') this.devilUpdate(def, pr);
     if (!this.action) return; // devilUpdate may have ended it
 
-    // def.flareAt: the Teräs Käsi flare ignites at that point of the move (Heat Up)
+    // def.flareAt: the Echani flare ignites at that point of the move (Heat Up)
     if (def.flareAt != null && pr >= def.flareAt && !this._flareDone) { this._flareDone = true; this.flareUp(); }
     // High Roller: still holding melee late in the swing = jump up after the enemy. Held = the
     // press that started the move, never let go (user: Y, Y again also launched)
@@ -1386,7 +1434,7 @@ export class Player {
         this.fig.sheathK = Math.min(1, Math.max(0, (pr - sh[0]) / (sh[1] - sh[0])));
         return;
       }
-      if (def.flareAtEnd) this.flareUp(); // Heat Up: the gauntlets ignite as the dance finishes
+      if (def.flareAtEnd) this.flareUp(); // Heat Up: the fists ignite as the dance finishes
       // pauseAfter: the combo's pause branch stays open a moment after the clip (player waits)
       if (def.pauseAfter && def.pauseNext) this._pauseNext = { name: def.pauseNext, next: def.next, from: g.time + (def.pauseGap ?? 0), until: g.time + (def.pauseWin ?? 0.8), air: !!def.air };
       // multi-clip moves (e.g. Streak: dash start -> lunge slash); thenHeld: the button is still
@@ -1632,16 +1680,16 @@ export class Player {
     if (air) this.vel.y = Math.max(this.vel.y, 1.2); // DMC: the shots keep him up a little
     return true;
   }
-  // Teräs Käsi flare-up (DMC5 Balrog's Flush): Punch every TK_FLARE_HITS hits, Kick by holding Y
-  // TK_FLARE_HOLD s (plays the Flush burst). Flared: the gauntlets burn (soldier red, Jedi blue)
-  // and every Teräs Käsi hit does TK_FLARE_MUL damage, TK_FLARE_DUR s
+  // Echani flare-up (DMC5 Balrog's Flush): Punch every TK_FLARE_HITS hits, Kick by holding Y
+  // TK_FLARE_HOLD s (plays the Flush burst). Flared: the fists burn (soldier red, Jedi blue)
+  // and every Echani hit does TK_FLARE_MUL damage, TK_FLARE_DUR s
   tkHit() {
     // (user) no counting while flared: the 10th hit used to flare again and restart the timer
     if (this.game.moveset !== 'balrog' || this.action === 'tkFlare' || (this.tkFlareT || 0) > this.game.time) return;
     this.tkHits = (this.tkHits || 0) + 1;
     if (this.tkHits >= TK_FLARE_HITS) { this.tkHits = 0; this.flareUp(); }
   }
-  // a Teräs Käsi power blow landing (def.grand: Real Impact, Divine Dragon): the world stops on the
+  // a Echani power blow landing (def.grand: Real Impact, Divine Dragon): the world stops on the
   // blow, a burst of the flare colour at the enemy, a shockwave over the floor, the screen shakes
   grandHit(e, gr) {
     // stop / scale: one value, or one per hit window
@@ -1685,7 +1733,7 @@ export class Player {
       }
     }
   }
-  // Teräs Käsi: lock-on + back + Y tapped = Punch <-> Kick with the Switch move
+  // Echani: lock-on + back + Y tapped = Punch <-> Kick with the Switch move
   // (user) works in midair too: Switch_Punch_Fly / Switch_Kick_Fly (tkSwitchAir, hovers)
   tkSwitchMode() {
     const g = this.game, kick = g.moveset === 'balrogKick';
@@ -1706,17 +1754,11 @@ export class Player {
   updateTkFlare(dt, input) {
     const g = this.game, tk = g.moveset === 'balrog' || g.moveset === 'balrogKick';
     const on = tk && (this.tkFlareT || 0) > g.time;
-    // HUD: the form label counts up to the flare (Punch) / shows the time left
-    if (tk) {
-      const lbl = on ? ' · FLARED x' + TK_FLARE_MUL + ' · ' + Math.ceil(this.tkFlareT - g.time) + 's' : g.moveset === 'balrog' ? ' · flare ' + (this.tkHits || 0) + '/' + TK_FLARE_HITS : ' · hold Y: Heat Up';
-      if (lbl !== this._tkLbl) {
-        this._tkLbl = lbl;
-        const el = document.getElementById('form');
-        if (el) el.textContent = this.formDef.name + lbl;
-      }
-    } else this._tkLbl = null;
-    this.fig.setGauntletGlow?.(on ? Math.min(1, ((this.tkFlareT - g.time) / 1.5)) * (0.75 + 0.25 * Math.sin(g.time * 12)) : 0, g.powers ? 0x3d8bff : 0xff3020);
-    // Kick: hold Y = Performance (DMC5's held kick routine), which flares the gauntlets (user).
+    // (user: a ring at the bottom left): Punch: filling up hit by hit; Kick: while Y is held; flared: running down
+    g.flareHud(!tk ? null : on ? (this.tkFlareT - g.time) / TK_FLARE_DUR : g.moveset === 'balrog' ? (this.tkHits || 0) / TK_FLARE_HITS : Math.min(1, (this.tkHold || 0) / TK_FLARE_HOLD),
+      on ? Math.ceil(this.tkFlareT - g.time) : 0, g.moveset === 'balrog' ? this.tkHits || 0 : null);
+    this.fig.setFistGlow?.(on ? Math.min(1, ((this.tkFlareT - g.time) / 1.5)) * (0.75 + 0.25 * Math.sin(g.time * 12)) : 0, g.powers ? 0x3d8bff : 0xff3020);
+    // Kick: hold Y = Performance (DMC5's held kick routine), which flares the fists (user).
     // Not with lock-on held: lock-on + back + Y held is the Somersault
     if (g.moveset === 'balrogKick' && input.down('melee') && !this.lockHeld && this.onGround && !this.dead) {
       const before = this.tkHold || 0;
@@ -2295,7 +2337,7 @@ export class Player {
         g.hitstop = Math.max(g.hitstop || 0, 0.06);
         g.shake(0.3);
       } else if (def.tk) {
-        // Teräs Käsi dives (Cruiser Dive, Friction, Full House; user): the fist / heel slams the floor
+        // Echani dives (Cruiser Dive, Friction, Full House; user): the fist / heel slams the floor
         const fl = (this.tkFlareT || 0) > g.time;
         g.fx.groundQuake(this.pos, fl ? (g.powers ? 0x3d8bff : 0xff3020) : 0xffa050, 4.5, 0.55);
         g.audio.sfx('blastPower', 0.3, 0.8);
@@ -2306,7 +2348,7 @@ export class Player {
       if (def.land) this.startAction(def.land); // DMC5 landing recovery clip
     } else if (def && (def.air || def.kind === 'gun' || def.landEnds)) {
       // landEnds: a ground move flown through the air (Tomboy Streak) stops as it touches down
-      if (def.tk && def.kind === 'melee') g.shake(0.3); // Teräs Käsi air moves land heavy (user)
+      if (def.tk && def.kind === 'melee') g.shake(0.3); // Echani air moves land heavy (user)
       this.endAction();
       if (def.landTo) this.startAction(def.landTo); // Trick Down's landing
     }

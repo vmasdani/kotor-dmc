@@ -171,8 +171,8 @@ export class StickFigure {
     // soldier Djem So (Tomboy, user): KOTOR's long sword in place of the vibroblade
     let swordLong = null;
     if (m.longSword) { swordLong = makeProp(m.longSword); addTrailAnchor(swordLong); swordLong.visible = false; this.group.add(swordLong); }
-    // Teräs Käsi (Balrog) gauntlets, one per hand (_placeGauntlets)
-    const gaunt = [makeGauntlet(m.saber), makeGauntlet(m.saber)];
+    // Echani (Balrog): the flare-up's glow and the swing trail of each bare fist (_placeFists)
+    const gaunt = [makeFist(), makeFist()];
     for (const gt of gaunt) { gt.visible = false; this.group.add(gt); }
     // one colour per hand (main.js Options: right purple, left blue by default). The main blade sits
     // in the sword hook: the left hand, or the right one when the moveset is mirrored
@@ -213,7 +213,7 @@ export class StickFigure {
     k.back = { lo: model.node('torso_g'), up: model.node('torsoupr_g') || model.node('torso_g'),
       top: model.node('headhook') || model.node('neck_g'), l: model.node('lbicep_g'), r: model.node('rbicep_g') };
   }
-  // Teräs Käsi kick trails (user): shin, foot, toe tip of each leg
+  // Echani kick trails (user): shin, foot, toe tip of each leg
   _legRefs(model) {
     return [['lshin_g', 'lfoot_g', 'lfoott_g'], ['rshin_g', 'rfoot_g', 'rfoott_g']].map((ns) => ns.map((n) => model.node(n)))
       .filter((l) => l.every(Boolean)).map((l) => ({ shin: l[0], foot: l[1], toe: l[2], trail: null }));
@@ -242,12 +242,12 @@ export class StickFigure {
   // blade with iaido blade-on-draw and no blaster, Vergil Force Edge = the long red saber
   setWeaponSet(style, powers = true) {
     this._style = style; this._powers = powers;
-    const tk = style === 'balrog' || style === 'balrogKick'; // Teräs Käsi: gauntlets, no blade
-    this.gauntlets = tk;
-    this.dualGuns = style === 'dante' || style === 'staff' || tk;
+    const tk = style === 'balrog' || style === 'balrogKick'; // Echani: bare hands, no weapon of any kind (user)
+    this.fists = tk;
+    this.dualGuns = style === 'dante' || style === 'staff';
     // (user) Yamato with Force powers: no blaster, the gun button summons swords; Yamato without
     // powers and Force Edge: the blaster rifle (three-round burst)
-    this.noGun = (style === 'yamato' || style === 'niman') && powers; // V with powers: the gun button casts lightning; soldier V shoots the blaster
+    this.noGun = ((style === 'yamato' || style === 'niman') && powers) || tk; // V with powers: the gun button casts lightning; soldier V shoots the blaster
     // V (Niman): the Yamato hilt as his cane, blade never lit
     this.cane = style === 'niman';
     // soldier V (user): no sword at all, only the blaster
@@ -357,7 +357,7 @@ export class StickFigure {
     if (this.swordThrown || this.noSword || this.bare) { k.sword.visible = false; this._swHid = true; }
     else if (this._swHid) { this._swHid = false; if (!k.gun2) k.sword.visible = true; }
     if (k.swordLong && k.swordLong !== k.sword) k.swordLong.visible = false;
-    this._placeGauntlets();
+    this._placeFists();
     this._updateBlades();
   }
 
@@ -397,7 +397,7 @@ export class StickFigure {
     }
     this._updateQuillons(on);
     this._updateStaff(on, inCombat);
-    this._stepGauntlets(scene);
+    this._stepFists(scene);
     // weapon-hand aura flares to full during a Force move, back to the charge level after
     if (this.forceMove !== this._fmPrev) { this._fmPrev = this.forceMove; this._handGlow('swordHook', this.redCharge ? 0xff4a2a : 0x6fb0ff, this.forceMove ? 1 : (this._exLv || 0) / 3); }
     this._stepRevPulse(1 / 60);
@@ -465,9 +465,9 @@ export class StickFigure {
     for (const n of p.userData.segs) n.obj.position.copy(n.restP).multiplyScalar(1 - e);
     for (const a of p.userData.trailAnchors || []) a.userData.len = 0.4 + 0.85 * e; // swing trail out to the tip
   }
-  // Teräs Käsi gauntlets on both forearms, the blade out past the fist along the forearm
-  _placeGauntlets() {
-    const k = this.k, on = !!this.gauntlets && !!k.gaunt && !this.bare;
+  // Echani: on both fists, +Z along the forearm
+  _placeFists() {
+    const k = this.k, on = !!this.fists && !!k.gaunt;
     for (const gt of k.gaunt || []) gt.visible = on;
     if (!on) return;
     this.group.getWorldQuaternion(_gaQ).invert();
@@ -480,12 +480,11 @@ export class StickFigure {
       gt.quaternion.setFromUnitVectors(_gaZ, _gaD).premultiply(_gaQ);
     });
   }
-  _stepGauntlets(scene) {
-    for (const gt of this.k.gaunt || []) {
-      for (const b of gt.userData.blades) stepTrail(b, scene, gt.visible && (this.swordActive || this.strikeActive), null); // twin blades: a trail each
-    }
+  _stepFists(scene) {
+    const hot = this._glowK > 0.05 ? { color: (this._fistCol ||= new THREE.Color()).setHex(this._glowCol), gain: 0.85 } : null;
+    for (const gt of this.k.gaunt || []) stepTrail(gt.userData.anchor, scene, gt.visible && this._style === 'balrog' && (this.swordActive || this.strikeActive), hot);
     // Kick mode (user): a swing trail off each leg, from mid-shin out past the toes, while a kick
-    // is in its hit window. Pale gold, the flare colour while the gauntlets burn
+    // is in its hit window. Pale gold, the flare colour while flared up
     const kick = this._style === 'balrogKick';
     if (!scene) return;
     for (const l of this.k.legs || []) {
@@ -499,12 +498,11 @@ export class StickFigure {
     }
   }
   // flare-up (player.updateTkFlare): k 0..1, soldier red / Jedi blue
-  setGauntletGlow(k, color) {
-    this._glowK = k; this._glowCol = color; // kick trails take the flare colour
+  setFistGlow(k, color) {
+    this._glowK = k; this._glowCol = color; // the trails take the flare colour
     for (const gt of this.k?.gaunt || []) {
       const u = gt.userData;
       u.light.color.setHex(color); u.light.intensity = 5 * k;
-      for (const m of u.glowMats) { m.emissive.setHex(color); m.emissiveIntensity = 2.5 * k; }
       u.halo.material.color.setHex(color); u.halo.material.opacity = 0.7 * k; u.halo.visible = k > 0.02;
     }
   }
@@ -647,52 +645,19 @@ export class StickFigure {
 const _e = new THREE.Euler(), _om = new THREE.Matrix4();
 const _g2 = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0 };
 const _gaA = new THREE.Vector3(), _gaB = new THREE.Vector3(), _gaD = new THREE.Vector3(), _gaZ = new THREE.Vector3(0, 0, 1), _gaQ = new THREE.Quaternion();
-// Teräs Käsi gauntlet (+Z = along the forearm, out past the fist). Soldier: a Republic commando
-// bracer with a wrist vibroblade over the back of the hand. Jedi (user's reference: the twin-blade
-// lightsaber gauntlet): an armoured bracer with an emitter block over the fist and two blades side
-// by side (short, 0.24 m), out along the forearm line. A halo + light for the flare-up
-function makeGauntlet(saber) {
+// Echani: what goes with each bare fist (+Z = along the forearm, out past it). Nothing to see at rest: the line
+// its swing trail follows, and a halo + light for the flare-up
+function makeFist() {
   const g = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: saber ? 0x3a3d44 : 0x8a9099, metalness: 0.85, roughness: 0.35, emissive: 0x000000 });
-  const trim = new THREE.MeshStandardMaterial({ color: saber ? 0xb8bcc4 : 0x50555e, metalness: 0.9, roughness: 0.3, emissive: 0x000000 });
-  const bracer = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.2, 14).rotateX(Math.PI / 2).translate(0, 0, -0.13), metal);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 18).translate(0, 0, -0.04), trim);
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.06).translate(0, 0.035, 0.05), trim); // knuckle guard over the fist
-  g.add(bracer, ring, guard);
-  let blade;
-  const blades = [];
-  if (saber) {
-    // armour: a longer cuff over the forearm and a plate along its top
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.05, 0.12, 14).rotateX(Math.PI / 2).translate(0, 0, -0.2), metal),
-      new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.016, 0.24).translate(0, 0.055, -0.11), trim));
-    // emitter block across the back of the fist, two emitters side by side
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.034, 0.08).translate(0, 0.04, 0.06), metal));
-    for (const x of [-0.028, 0.028]) {
-      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.07, 10).rotateX(Math.PI / 2).translate(x, 0.045, 0.11), trim));
-      const a = new THREE.Object3D(); a.position.set(x, 0.045, 0.145); g.add(a);
-      const b = makeBlade(a, SABER_COLORS[saber] ?? saber, 0.24); // two short blades (user: shorter than the old single one)
-      if (blades.length) b.traverse((o) => { if (o.isPointLight) o.intensity = 0; }); // one blade light per gauntlet
-      blades.push(b);
-    }
-    blade = blades[0];
-  } else {
-    const steel = new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 1, roughness: 0.15, emissive: 0x000000 });
-    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.035, 0.3).translate(0, 0.05, 0.2), steel);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.06, 4).rotateX(Math.PI / 2).scale(0.45, 1, 1).translate(0, 0.05, 0.38), steel);
-    g.add(bl, tip);
-    trim.userData.glow = steel; // the blade glows on the flare-up
-    blade = new THREE.Object3D(); blade.position.set(0, 0.05, 0.05);
-    blade.userData = { len: 0.36, base: 0.05, color: new THREE.Color(0xe8eeff) };
-    g.add(blade);
-  }
+  const anchor = new THREE.Object3D();
+  anchor.userData = { len: 0.14, base: -0.1, color: new THREE.Color(0xffe2a8) };
   const light = new THREE.PointLight(0xff3020, 0, 2.5);
   light.position.z = 0.05;
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff3020, transparent: true, opacity: 0,
     blending: THREE.AdditiveBlending, depthWrite: false }));
   halo.scale.setScalar(0.6); halo.position.z = 0.05; halo.visible = false;
-  g.add(light, halo);
-  if (!blades.length) blades.push(blade);
-  g.userData = { blade, blades, light, halo, glowMats: [metal, trim, ...(trim.userData.glow ? [trim.userData.glow] : [])] };
+  g.add(anchor, light, halo);
+  g.userData = { anchor, light, halo };
   return g;
 }
 const _g3 = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0 };

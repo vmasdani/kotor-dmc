@@ -19,9 +19,9 @@ export const STYLES = {
   makashi: { dir: 'up', name: 'Makashi', who: 'Vergil · Yamato', form: 'makashi', icon: 'ifrm_saber02', moveset: 'yamato', color: '#8fd0ff' },
   niman: { dir: 'up', dbl: true, name: 'Niman', who: 'V', form: 'niman', icon: 'ifrm_saber06', moveset: 'niman', color: '#9a7cff' },
   juyo: { dir: 'down', name: 'Juyo', who: 'Vergil · Force Edge', form: 'juyo', icon: 'ifrm_saber07', moveset: 'forceedge', color: '#ff3a6a' },
-  teraskasi: { dir: 'down', dbl: true, name: 'Teräs Käsi', who: 'Dante · Balrog', form: 'tkPunch', icon: 'if_echstrike01', moveset: 'balrog', color: '#ff9a5a' },
+  teraskasi: { dir: 'down', dbl: true, name: 'Echani', who: 'Dante · Balrog', form: 'tkPunch', icon: 'if_echstrike01', moveset: 'balrog', color: '#ff9a5a' },
 };
-// KOTOR 2's own pictures of the seven forms (Shien for Djem So: both are Form V) and, for Teräs Käsi,
+// KOTOR 2's own pictures of the seven forms (Shien for Djem So: both are Form V) and, for Echani,
 // its Echani Strike fist. Without KOTOR 2 the files are missing and the picture takes itself out
 export const styleIcon = (id) => `<img class="sic" alt="" src="assets/kotor/k2/ui/${STYLES[id].icon}.png" onerror="this.remove()">`;
 export const styleOfForm = (f) => (f === 'tkKick' ? 'teraskasi' : Object.keys(STYLES).find((k) => STYLES[k].form === f));
@@ -37,11 +37,11 @@ export const styleAt = (dir, dbl) => Object.keys(STYLES).find((k) => STYLES[k].d
 const ROBE = { outfit: 'pmbim' };
 const DARK = { outfit: 'pmbim', tex: 'pmbi02' }, KNIGHT = { outfit: 'pmbim', tex: 'pmbi03' };
 const CHAPTERS = [
-  ['endar', { add: ['soresu'], at: { niman: [1, 2, 'Rifles all over the last hall. Hit them from where you stand, and keep walking.'] }, outfit: 'pmbbm', parts: { 0: { outfit: 'pmbam', bare: true } } }],
+  ['endar', { add: ['soresu'], at: { shiicho: [1, 2, 'Rifles all over the last hall. Let the guard droid stop the bolts, and sweep through them.'] }, outfit: 'pmbbm', parts: { 0: { outfit: 'pmbam', bare: true } } }],
   ['tarisUpper', { at: { ataru: [1, 1, 'One officer and his droids. Get in fast, before they spread out.'] }, outfit: 'pmbbm' }],
   ['tarisLower', { at: { teraskasi: [0, 1, 'A gang fight in the street. Settle it with your hands.'] }, outfit: 'pmbcm' }],
   ['tarisSewers', { at: { djemso: [0, 2, 'Gamorreans with axes. Meet strength with more of it.'] }, outfit: 'pmbcm' }],
-  ['vulkarBase', { outfit: 'pmbdm' }],
+  ['vulkarBase', { at: { niman: [1, 2, 'A barracks full of guns. Hit them from where you stand, and keep walking.'] }, outfit: 'pmbdm' }],
   ['swoop', { outfit: 'pmbbm' }],
   ['tarisSith', { at: { makashi: [1, 1, 'Your first Dark Jedi, alone. A duel wants precision.'] }, outfit: 'pmbem' }],
   ['davik', { outfit: 'pmbbm' }],
@@ -183,7 +183,7 @@ const TUTORIALS = {
       ['L + forward + Y', 'Streak', 'Dash in with a cut'],
       ['L + back + Y', 'High Roller', 'Launch the enemy; hold the button to go up with it'],
       ['hold X, release', 'Charge Shot', 'A big bolt that bursts. Three charge levels; from the second a charge sticks to the target, blinks red, then blows up'],
-      ['hold B, release', 'Plant a charge', 'Let go close to an enemy: plants the same charge by hand and kicks off. Three charge levels. Then it needs 5 to 9 seconds to recharge'],
+      ['hold B, release', 'Plant a charge', 'Let go close to an enemy: plants the same charge by hand and kicks off. Three charge levels. Then it recharges: 5, 7 or 30 seconds by level'],
     ],
     soldier: [['T', 'Overcharge', 'Rev the blade: the next move hits harder'], ['B', 'Shock drone', 'A drone throws an electric strike'],
       ['L + B', 'Snatch', 'A grappling hook pulls the enemy to you']],
@@ -224,8 +224,9 @@ const TUTORIALS = {
       ['in the air: Y Y', 'Revolver', 'Spin with the staff, then slam down; keep pressing to stay up longer'],
       ['X, rapid', 'Ebony & Ivory', 'One shot for every press'],
       ['B', 'Trickster', 'Dash in the direction you push'],
-      ['hold B', 'Spiral Swords', 'Force swords circle you for 10 seconds'],
     ],
+    soldier: [['always', 'Guard droid', 'A small droid floats beside you and stops every blaster bolt, from any side'], ['hold B', 'Attack drones', 'Drones circle you and shoot for 10 seconds']],
+    jedi: [['always', 'Saber guard', 'The blade sends blaster bolts back, from any side'], ['hold B', 'Spiral Swords', 'Force swords circle you for 10 seconds']],
   },
   makashi: {
     trait: "The duellist's form. Damage +15% and speed +10%, with exact cuts.",
@@ -261,15 +262,13 @@ const TUTORIALS = {
     ],
   },
   teraskasi: {
-    trait: 'Unarmed, with two modes: Punch and Kick. Flare up for double damage.',
+    trait: 'Bare hands, no weapons, with two modes: Punch and Kick. Flare up for double damage.',
     rows: [
       ['Y Y Y Y', 'Combo', 'Jabs in Punch mode; pause for other combos'],
       ['L + back + Y', 'Switch mode', 'Punch or Kick, on the ground or in the air'],
       ['L + forward + Y', 'Hook / Updraft', 'Punch / Kick'],
       ['B', 'Middle Break / Break Spiral', 'Punch / Kick'],
-      ['10 hits, or hold Y in Kick mode', 'Flare-up', 'Double damage for 30 seconds'],
-      ['X, rapid', 'Ebony & Ivory', 'One shot for every press'],
-      ['hold X, release', 'Charged Volley', 'Both blasters: 2, 4 or 8 bolts'],
+      ['10 hits, or hold Y in Kick mode', 'Flare-up', 'Double damage for 30 seconds. The ring at the bottom left fills up to it, then runs down'],
     ],
   },
 };

@@ -24,7 +24,7 @@ Republic enemies, in KOTOR's own areas, in your browser.
 5. **Form V: Djem So**, Nero (Tomboy): brute force
 6. **Form VI: Niman**, V: unseen Force attacks
 7. **Form VII: Juyo**, Vergil (Force Edge): two sabers, maximum power
-8. **Teräs Käsi** (Echani in KOTOR 2), Dante (Balrog): unarmed
+8. **Echani**, Dante (Balrog): unarmed
 
 In the campaign, styles and outfits unlock chapter by chapter, each new style with a short tutorial.
 To have everything from the start: **Loadout > Campaign: Unlock all**.

@@ -78,7 +78,7 @@ export class Input {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
     canvas.addEventListener('mousedown', (e) => {
-      if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); return; }
+      if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.()?.catch?.(() => {}); return; }
       this.keys.add('Mouse' + e.button);
     });
     addEventListener('mouseup', (e) => this.keys.delete('Mouse' + e.button));

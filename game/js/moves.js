@@ -499,9 +499,8 @@ Object.assign(DANTE_ACTIONS, {
 });
 DANTE_BINDINGS.smAir4 = { bank: 'dante_rebellion_skill', clip: 19 }; // Rebe_Skill_AR_4_Fly
 
-// ---------- Teräs Käsi (Dante, double-tap down) = DMC5's Balrog ----------
-// The unarmed art: gauntlets (soldier: Republic commando wrist vibroblades; Jedi: twin lightsaber
-// gauntlets, two short parallel blades out past each fist). Two modes like Balrog's Blow / Kick,
+// ---------- Echani (Dante, double-tap down) = DMC5's Balrog ----------
+// The unarmed art: bare hands, no blaster either (user). Two modes like Balrog's Blow / Kick,
 // each its own moveset ('balrog' / 'balrogKick'). Inputs follow DMC5's Balrog command list (user:
 // "browse dmc5 for balrog moves"; wiki.biligame.com/dmc5/Balrog):
 //   both: lock-on + back + Y = switch mode (the Switch move of the mode switched into)
@@ -514,7 +513,7 @@ DANTE_BINDINGS.smAir4 = { bank: 'dante_rebellion_skill', clip: 19 }; // Rebe_Ski
 //     (Performance: flares when it finishes). B = Break Spiral (capoeira spin, B again = more
 //     spins); air B = Firestorm; lock-on + back + B = Flint Wheel (backflip kick); lock-on +
 //     forward + B = Pyromania (Kick 13).
-// Flare-up (DMC5 Ignition): Punch every 10 hits, Kick by Heat Up (player.js tkFlare): the gauntlets
+// Flare-up (DMC5 Ignition): Punch every 10 hits, Kick by Heat Up (player.js tkFlare): the fists
 // burn (soldier red, Jedi blue) and hit harder for a while.
 // Hit windows: the motion-energy peaks of each clip (bank dante_balrog_punch / _kick / _common).
 const BP = (clip) => ({ bank: 'dante_balrog_punch', clip }), BK = (clip) => ({ bank: 'dante_balrog_kick', clip }), BC = (clip) => ({ bank: 'dante_balrog_common', clip });
@@ -563,10 +562,10 @@ const TK_SHARED = {
 };
 export const BALROG_ACTIONS = {
   ...TK_SHARED,
-  combo1: { ...TK, anim: 'combo1', name: 'Teräs Käsi', dmg: 6, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo2', pauseNext: undefined },
-  combo2: { ...TK, anim: 'combo2', name: 'Teräs Käsi', dmg: 6, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, pauseAt: 0.3, end: 0.42, next: 'combo3', pauseNext: 'tkBody1' },
-  combo3: { ...TK, anim: 'combo3', name: 'Teräs Käsi', dmg: 7, push: 1.5, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo4', pauseNext: undefined },
-  combo4: { ...TK, anim: 'combo4', name: 'Teräs Käsi Finisher', dmg: 12, push: 7, hits: [[0.02, 0.12]], cancel: 0.3, end: 0.5, next: null, pauseNext: undefined },
+  combo1: { ...TK, anim: 'combo1', name: 'Echani', dmg: 6, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo2', pauseNext: undefined },
+  combo2: { ...TK, anim: 'combo2', name: 'Echani', dmg: 6, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, pauseAt: 0.3, end: 0.42, next: 'combo3', pauseNext: 'tkBody1' },
+  combo3: { ...TK, anim: 'combo3', name: 'Echani', dmg: 7, push: 1.5, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo4', pauseNext: undefined },
+  combo4: { ...TK, anim: 'combo4', name: 'Echani Finisher', dmg: 12, push: 7, hits: [[0.02, 0.12]], cancel: 0.3, end: 0.5, next: null, pauseNext: undefined },
   tkBody1: { ...TK, anim: 'tkBody1', name: 'Body Blow', dmg: 8, push: 1, hits: [[0.01, 0.08], [0.28, 0.35]], cancel: 0.42, end: 0.52, next: 'tkBody2' },
   tkBody2: { ...TK, anim: 'tkBody2', name: 'Body Blow', dmg: 9, push: 6, hits: [[0.1, 0.24], [0.27, 0.34]], cancel: 0.42, end: 0.55, next: null, heavyFx: true },
   streak: { name: 'Lothian Hook', ex: undefined, rootScale: 0.6 },              // (user: too long) ~2.5 m with the hit (clips: 2.6 + 2.3 m)

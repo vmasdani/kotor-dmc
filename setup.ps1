@@ -393,7 +393,7 @@ print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_s
   # music + combat sound effects
   Prog 93 'KOTOR: music and sounds'
   $sfx = Join-Path $K 'sfx'
-  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $sfx, '^cb_(sw_blade1|sw_bldlrg1|ht_bladeleth1|ht_bladearm1|ht_blademetal|sh_blast1|sh_pwrblast1|ht_blastarm1|ht_blastleth1|pa_blast1|pa_blade1|ls_clash1|bu_metalmed|gr_fragment)\.wav$', '^pl_minebeep\.wav$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $sfx, '^cb_(sw_blade1|sw_bldlrg1|ht_bladeleth1|ht_bladearm1|ht_blademetal|sh_blast1|sh_pwrblast1|ht_blastarm1|ht_blastleth1|pa_blast1|pa_blade1|ls_clash1|bu_metalmed|gr_fragment|sw_unarmed1|ht_unarmleth1|ht_unarmarm1|ht_unarmmetal)\.wav$', '^pl_minebeep\.wav$') | Select-Object -Last 1
   PS1 'kotor_extract.ps1' @('extract', $KotorDir, $sfx, '^cb_ls_(swinglong1|swinglong2|swingshrt1|swingshrt2|hithard1|hitsoft1|humgood|powerup|clash2)\.wav$') | Select-Object -Last 1
   PY 'kotor_audio.py' @($KotorDir, $sfx, (Join-Path $A 'audio')) | Select-Object -Last 2
   # party / enemy combat voice lines

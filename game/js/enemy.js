@@ -386,7 +386,7 @@ export class Bolt {
       const d = this.mesh.position.distanceTo(_c);
       const bl = d < 0.9 ? player.blocks(this.dir, this.mesh.position) : false;
       if (bl === 'absorb') {
-        // Shii-Cho soldier (user: auto guard): stopped on the blade, not sent back
+        // Shii-Cho without a lightsaber: stopped by the guard droid, not sent back
         g.fx.impact?.(this.mesh.position.clone(), BOLT_RED);
         g.audio.sfx('parryBlast', 0.6, 1.3);
         this.kill();

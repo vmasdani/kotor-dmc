@@ -49,10 +49,10 @@ const LM_GAIN = { m12aa: 1.5, 'k2/003ebo': 1.5, '003ebo': 1.5, m24aa: 2.1, m25aa
 // (share of the texture's own brightness)
 const LM_FILL = { m12aa: 0.35, 'k2/003ebo': 0.35, '003ebo': 0.35, m14ae: 0.1, 'k2/604dan': 0.14, 'k2/411dxn': 0.05, 'k2/851nih': 0.07, 'k2/852nih': 0.06, m28ab: 0.06 };
 // Dark parts of the baked lighting raised, bright ones left alone: for areas that are black in one corner and
-// well lit in the next (user: Jekk'Jekk Tarr, the Taris sewers, the Shadowlands and Malachor V were too dark). How many times
+// well lit in the next (user: Jekk'Jekk Tarr, the Taris sewers, the enclave sublevel, the Shadowlands and Malachor V were too dark). How many times
 // brighter the darkest parts get, on top of the gain
-const LM_LIFT = { m05aa: 1.6, m05ab: 1.6, 'k2/304nar': 2.5, 'k2/305nar': 0.8, m24aa: 1.6, m25aa: 2.5, 'k2/901mal': 2, 'k2/902mal': 2.8, 'k2/903mal': 0.6, 'k2/904mal': 0.8, 'k2/906mal': 1 };
-Object.assign(LM_FILL, { m05aa: 0.05, m05ab: 0.05, 'k2/304nar': 0.05, m24aa: 0.04, m25aa: 0.07, 'k2/901mal': 0.07, 'k2/902mal': 0.06, 'k2/906mal': 0.04 });
+const LM_LIFT = { 'k2/610dan': 2.6, 'k2/605dan': 0.6, m15aa: 0.5, m05aa: 1.6, m05ab: 1.6, 'k2/304nar': 2.5, 'k2/305nar': 0.8, m24aa: 1.6, m25aa: 2.5, 'k2/901mal': 2, 'k2/902mal': 2.8, 'k2/903mal': 0.6, 'k2/904mal': 0.8, 'k2/906mal': 1 };
+Object.assign(LM_FILL, { 'k2/610dan': 0.06, m05aa: 0.05, m05ab: 0.05, 'k2/304nar': 0.05, m24aa: 0.04, m25aa: 0.07, 'k2/901mal': 0.07, 'k2/902mal': 0.06, 'k2/906mal': 0.04 });
 
 function fillLight(mat, fill, lift) {
   mat.onBeforeCompile = (sh) => {

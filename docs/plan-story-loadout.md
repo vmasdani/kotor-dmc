@@ -17,15 +17,15 @@ in the middle of a chapter, right before the fight they suit (next section).
 
 | Chapter | New style | Outfit |
 |---|---|---|
-| Endar Spire | Soresu, Niman (droid) | Underwear (`pmbam`) until the footlocker step, then clothes (`pmbbm`) |
+| Endar Spire | Soresu, Shii-Cho (guard droid) | Underwear (`pmbam`) until the footlocker step, then clothes (`pmbbm`) |
 | Taris: Upper City | Ataru | Clothes; Sith armour where it is already forced |
-| Taris: Lower City & Undercity | Teräs Käsi | Light armor (`pmbcm`) |
+| Taris: Lower City & Undercity | Echani | Light armor (`pmbcm`) |
 | Taris: Sewers | Djem So (long sword) | Light armor |
-| Taris: Black Vulkar Base | - | Combat suit (`pmbdm`) |
+| Taris: Black Vulkar Base | Niman (droid) | Combat suit (`pmbdm`) |
 | Taris: Swoop Platform | - | Clothes |
 | Taris: Sith Base | Makashi (quarterstaff) | Medium armor (`pmbem`) |
 | Taris: Davik's Estate | - | Clothes |
-| Dantooine: Jedi Enclave | **Jedi change**: Shii-Cho, Teräs Käsi, then Soresu | Clothes before the Council, Jedi robe (`pmbim`) from the sparring match |
+| Dantooine: Jedi Enclave | **Jedi change**: Shii-Cho, Echani, then Soresu | Clothes before the Council, Jedi robe (`pmbim`) from the sparring match |
 | Dantooine: Raiders | Ataru | Jedi robe |
 | Dantooine: Sandral Feud, Crystal Cave, Star Map | - | Jedi robe |
 | Manaan (all parts) | Makashi | Jedi robe (no sea suit yet: its model has not been looked up) |
@@ -37,7 +37,7 @@ in the middle of a chapter, right before the fight they suit (next section).
 | Star Forge | all | Star Forge Robes (`pmbjm`, texture 2) |
 
 **Jedi change:** training starts over with a lightsaber. Shii-Cho (a double-bladed staff, King Cerberus moves) is the first form, Soresu and
-Teräs Käsi carry over (Soresu from the first raiders on), the rest return one planet at a time.
+Echani carry over (Soresu from the first raiders on), the rest return one planet at a time.
 
 ## When a style unlocks
 A style comes with its tutorial as the objective begins, and is put in hand: the fight ahead was picked
@@ -46,12 +46,13 @@ for it. The tutorial says why in one line. Replaying or resuming a chapter keeps
 | KOTOR 1 | Style | Fight |
 |---|---|---|
 | Endar Spire, start | Soresu | - |
-| Endar Spire, last hall | Niman (droid) | Sith squad with rifles |
+| Endar Spire, last hall | Shii-Cho | Sith squad with rifles, whose bolts the guard droid stops |
 | Upper City, apartments | Ataru | officer and droids |
-| Lower City, street | Teräs Käsi | gang fight |
+| Lower City, street | Echani | gang fight |
 | Lower Sewers, slavers' camp | Djem So | Gamorreans with axes |
+| Vulkar Base, barracks | Niman (droid) | a room full of gunners |
 | Sith Base, upper level | Makashi | duel with the first Dark Jedi |
-| Dantooine, after the Council | Shii-Cho, Teräs Käsi | sparring match, Shii-Cho only |
+| Dantooine, after the Council | Shii-Cho, Echani | sparring match, Shii-Cho only |
 | Dantooine, Matale grounds | Soresu | raiders with blasters |
 | Dantooine, the Grove | Ataru | Sherruk and his band |
 | Manaan, Sith hangar | Makashi | Dark Jedi |
@@ -224,7 +225,7 @@ one is passed over.
 | Left | Soresu | Djem So |
 | Right | Ataru | Shii-Cho |
 | Up | Makashi | Niman |
-| Down | Juyo | Teräs Käsi (Echani in KOTOR 2) |
+| Down | Juyo | Echani |
 
 When only the double-tap style is unlocked, a single tap selects it.
 

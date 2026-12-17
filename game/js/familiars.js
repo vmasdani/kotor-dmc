@@ -100,7 +100,7 @@ const DROID_LEAD = 0.16, DROID_HOLD = 0.12, DROID_SIZE = 1.8;
 export class AssistDroid {
   constructor(g, p) {
     this.g = g; this.p = p; this.dead = false;
-    this.group = makeDrone();
+    this.group = makeDrone(true);
     this.group.scale.setScalar(DROID_SIZE);
     this.pos = this.group.position;
     this.home(this.pos);
