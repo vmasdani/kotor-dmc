@@ -6,7 +6,7 @@
 // every cut; X is the blaster in his hand: a three-round burst, a charged shot, lock-on + forward
 // = Piercing Bolt.
 import * as THREE from 'three';
-import { makeDrone } from './specials.js';
+import { makeShieldDroid } from './specials.js';
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 
@@ -94,13 +94,13 @@ export function phantomCuts(g, p, t, move) {
 }
 
 // ---------------------------------------------------------------- assault drone (soldier Y)
-// the chrome attack drone of Dante's soldier kit (specials.js makeDrone), a little larger: floats at
+// the chrome attack drone of Dante's soldier kit (specials.js makeDrone; KOTOR 2: the training remote), a little larger: floats at
 // the shoulder, dives at the target just before each cut lands, punches through, swings back
 const DROID_LEAD = 0.16, DROID_HOLD = 0.12, DROID_SIZE = 1.8;
 export class AssistDroid {
   constructor(g, p) {
     this.g = g; this.p = p; this.dead = false;
-    this.group = makeDrone(true);
+    this.group = makeShieldDroid(true);
     this.group.scale.setScalar(DROID_SIZE);
     this.pos = this.group.position;
     this.home(this.pos);

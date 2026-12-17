@@ -209,21 +209,27 @@ export function makeDrone(blue = false) { // blue (user): the droid at the shoul
   o.add(body, band, eye);
   return o;
 }
-// KOTOR 2 (user): the game's own sensor ball, the training remote, is the droid of the lock-on ring and of
-// Makashi's shield; KOTOR 1 has no such model and keeps the chrome one. Same size, same red light in front
+// KOTOR 2 (user): the game's own sensor ball, the training remote, is the droid at the shoulder, of the lock-on ring and of
+// Makashi's shield; KOTOR 1 has no such model and keeps the chrome one. Same size, same lights
 let remoteBall = null;
 export function setRemote(data) { remoteBall = data ? makeProp(data) : null; }
-export function makeShieldDroid() {
-  if (!remoteBall) return makeDrone();
+export function makeShieldDroid(blue = false) { // blue: the droid at the shoulder, as in makeDrone
+  if (!remoteBall) {
+    if (blue) return makeDrone(true);
+    const w = new THREE.Group(), d = makeDrone(); // KOTOR 1's shield droids (user: too big): 0.6 of the size
+    d.scale.setScalar(0.6);
+    w.add(d);
+    return w;
+  }
   const o = new THREE.Group(), turn = new THREE.Group(), ball = remoteBall.clone(true);
   const box = new THREE.Box3().setFromObject(remoteBall), c = box.getCenter(new THREE.Vector3()), s = 0.125 / Math.max(1e-3, box.max.z - box.min.z);
   ball.position.copy(c).multiplyScalar(-s);
   ball.scale.setScalar(s);
   turn.add(ball);
   turn.rotation.set(-Math.PI / 2, 0, Math.PI); // KOTOR: z up, front +y; here y up, front +z
-  // red all round (user): a thin glowing band, and the lens light in front
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.059, 0.005, 6, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4a30 }));
-  const eye = fxSprite('fx_flare01', 0xff3020, 0.2);
+  // lit all round (user: red, blue at the shoulder): a thin glowing band, and the lens light in front
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.059, 0.005, 6, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: blue ? 0x4aa8ff : 0xff4a30 }));
+  const eye = fxSprite('fx_flare01', blue ? 0x3d8bff : 0xff3020, 0.2);
   eye.position.z = 0.075;
   o.add(turn, band, eye);
   return o;

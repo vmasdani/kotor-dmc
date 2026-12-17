@@ -583,7 +583,7 @@ export class Player {
     let d = this.guardDroid;
     if (!want) { if (d) d.visible = false; return; }
     if (!d) {
-      d = this.guardDroid = makeDrone(true);
+      d = this.guardDroid = makeShieldDroid(true);
       d.scale.setScalar(2.1);
       const disc = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.17, 28), new THREE.MeshBasicMaterial({ color: 0x6ab8ff, transparent: true, opacity: 0,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
