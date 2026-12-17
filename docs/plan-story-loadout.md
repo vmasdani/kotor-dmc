@@ -66,7 +66,7 @@ for it. The tutorial says why in one line. Replaying or resuming a chapter keeps
 | Dormitories, shift control | Djem So | excavation droid, thick plating |
 | Harbinger, command deck | Makashi | first Sith assassins |
 | Peragus, the ramp | Niman | three waves of rifles |
-| Citadel, the cell | Teräs Käsi | hands only |
+| Citadel, the cell | Echani | hands only |
 | Restoration Zone, camp | Shii-Cho | five mercenaries |
 | Underground Base | Juyo | tank droid |
 
@@ -85,7 +85,7 @@ would get in the way of the Force. She has no lightsaber until Bao-Dur helps her
 | Peragus: Dormitories | Djem So | Miner's uniform; space suit outside on the asteroid |
 | Harbinger | Makashi | Miner's uniform |
 | Peragus: Escape | Niman | Miner's uniform |
-| Citadel Station | Teräs Käsi | Station clothes; bare hands in the cell |
+| Citadel Station | Echani | Station clothes; bare hands in the cell |
 | Citadel: the Exchange, Czerka | - | Station clothes |
 | Telos: Restoration Zone | Shii-Cho | Padawan robe |
 | Telos: Underground Base | Juyo: all 8 | Norris robe |
@@ -110,15 +110,15 @@ everything is unlocked.
 
 | Part | Teammate | Styles |
 |---|---|---|
-| Jekk'Jekk Tarr: the hunters at the Ebon Hawk | Atton | Ataru, Teräs Käsi |
+| Jekk'Jekk Tarr: the hunters at the Ebon Hawk | Atton | Ataru, Echani |
 | Jekk'Jekk Tarr: the cantina, the duel with Hanharr | Mira | Soresu, Ataru |
-| Goto's Yacht: the rescue | Atton | Ataru, Teräs Käsi |
+| Goto's Yacht: the rescue | Atton | Ataru, Echani |
 | Dantooine: the lost clan | Mandalore | Djem So, Ataru |
 | Dxun: the Sith camp | Mandalore | Djem So, Ataru |
 | Dxun: Freedon Nadd's tomb | Visas Marr (with the Force) | Makashi, Niman |
-| Siege of the Palace: east wing | Atton | Ataru, Teräs Käsi |
+| Siege of the Palace: east wing | Atton | Ataru, Echani |
 | Malachor V: the fight with Hanharr | Mira | Soresu, Ataru |
-| Trayus Academy: the first fight with Sion | Atton | Ataru, Teräs Käsi |
+| Trayus Academy: the first fight with Sion | Atton | Ataru, Echani |
 
 ## Blasters by chapter
 
@@ -187,8 +187,9 @@ bare-handed duel has neither.
 ## Enemy energy shields
 
 Soldiers with kit and the heavier droids sometimes wear an energy shield (`game/js/eshield.js`): a second,
-light blue bar and a force field. While it holds, hits do no damage, and only Djem So staggers. Its strength is
-counted in solid Djem So hits: 5, 7 on the heavy ones, 11 on bosses. Any other style takes about ten times as
+light blue bar and a force field. While it holds, hits do no damage, and only Djem So and Nero's Overture stagger. Its strength is
+counted in solid Djem So hits: 5, 7 on the heavy ones, 11 on bosses. Overture burns it out in 2, 3 or 5 taps, or with one
+planted charge of level 1, 2 or 3. Any other style takes about ten times as
 many, blasters and teammates twice that. Nobody wears one while the story has Djem So locked (before the
 Taris sewers, from Dantooine to the Tatooine dunes, before the Peragus dormitories). The second carrier of each stage part has one, then every third; none in the first chapter of each
 game. A few bosses have one too.
@@ -223,7 +224,7 @@ one is passed over.
 | Left | Soresu | Djem So |
 | Right | Ataru | Shii-Cho |
 | Up | Makashi | Niman |
-| Down | Juyo | Teräs Käsi |
+| Down | Juyo | Teräs Käsi (Echani in KOTOR 2) |
 
 When only the double-tap style is unlocked, a single tap selects it.
 

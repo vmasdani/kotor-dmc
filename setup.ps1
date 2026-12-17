@@ -422,6 +422,10 @@ if ($need.kotor2 -and $Kotor2Dir) {
   New-Item -ItemType Directory -Force $md2k | Out-Null
   PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $tbl2, '^(appearance|heads|placeables|ambientmusic|genericdoors|baseitems|dialoganimations|alienvo)\.2da$') | Select-Object -Last 1
   PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $tpl2, '\.(utp|utc|utd|uti)$') | Select-Object -Last 1
+  # the pictures of the lightsaber forms and the Echani Strike fist: the styles on the D-pad
+  $ico = Join-Path $K2 'ui'
+  PS1 'kotor_extract.ps1' @('extract', (Join-Path $Kotor2Dir 'TexturePacks\swpc_tex_gui.erf'), $ico, '^(ifrm_saber0[1-7]|if_echstrike01)\.tpc$') | Select-Object -Last 1
+  PS1 'kotor_tpc.ps1' (@(Join-Path $KA2 'ui') + @(Get-ChildItem (Join-Path $ico '*.tpc') | ForEach-Object FullName)) | Select-Object -Last 1
   $n = 0; $all2 = $maps2 -split ','
   foreach ($m in $all2) {
     Prog (97.2 + 0.4 * $n / $all2.Count) "KOTOR 2: area $m"; $n++

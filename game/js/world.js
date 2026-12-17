@@ -48,12 +48,18 @@ const LM_GAIN = { m12aa: 1.5, 'k2/003ebo': 1.5, '003ebo': 1.5, m24aa: 2.1, m25aa
 // Even light added to the baked lighting, for areas with corners baked fully black, where no gain helps
 // (share of the texture's own brightness)
 const LM_FILL = { m12aa: 0.35, 'k2/003ebo': 0.35, '003ebo': 0.35, m14ae: 0.1, 'k2/604dan': 0.14, 'k2/411dxn': 0.05, 'k2/851nih': 0.07, 'k2/852nih': 0.06, m28ab: 0.06 };
+// Dark parts of the baked lighting raised, bright ones left alone: for areas that are black in one corner and
+// well lit in the next (user: Jekk'Jekk Tarr, the Taris sewers, the Shadowlands and Malachor V were too dark). How many times
+// brighter the darkest parts get, on top of the gain
+const LM_LIFT = { m05aa: 1.6, m05ab: 1.6, 'k2/304nar': 2.5, 'k2/305nar': 0.8, m24aa: 1.6, m25aa: 2.5, 'k2/901mal': 2, 'k2/902mal': 2.8, 'k2/903mal': 0.6, 'k2/904mal': 0.8, 'k2/906mal': 1 };
+Object.assign(LM_FILL, { m05aa: 0.05, m05ab: 0.05, 'k2/304nar': 0.05, m24aa: 0.04, m25aa: 0.07, 'k2/901mal': 0.07, 'k2/902mal': 0.06, 'k2/906mal': 0.04 });
 
-function fillLight(mat, fill) {
+function fillLight(mat, fill, lift) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.lmFill = { value: fill };
-    sh.fragmentShader = 'uniform float lmFill;\n' + sh.fragmentShader.replace('reflectedLight.indirectDiffuse *= diffuseColor.rgb;',
-      'reflectedLight.indirectDiffuse += vec3( lmFill );\nreflectedLight.indirectDiffuse *= diffuseColor.rgb;');
+    sh.uniforms.lmLift = { value: lift };
+    sh.fragmentShader = 'uniform float lmFill, lmLift;\n' + sh.fragmentShader.replace('reflectedLight.indirectDiffuse *= diffuseColor.rgb;',
+      'reflectedLight.indirectDiffuse *= 1.0 + lmLift * exp( -3.0 * max( max( reflectedLight.indirectDiffuse.r, reflectedLight.indirectDiffuse.g ), reflectedLight.indirectDiffuse.b ) );\nreflectedLight.indirectDiffuse += vec3( lmFill );\nreflectedLight.indirectDiffuse *= diffuseColor.rgb;');
   };
   mat.customProgramCacheKey = () => 'lmFill';
 }
@@ -127,7 +133,7 @@ export class KotorWorld {
     this.group.position.set(-sx, -sy, -sz);
     this.nav = new NavGrid(this); // pathfinding grid (nav.js)
 
-    const lmGain = LM_GAIN[map.module] ?? 1, lmFill = LM_FILL[map.module];
+    const lmGain = LM_GAIN[map.module] ?? 1, lmFill = LM_FILL[map.module] || 0, lmLift = LM_LIFT[map.module] || 0;
     for (const r of map.rooms) {
       const data = rooms[r.name];
       if (!data) continue;
@@ -158,7 +164,7 @@ export class KotorWorld {
           o.renderOrder = 2;
           return;
         }
-        if (o.material.lightMap) { o.material.lightMapIntensity *= lmGain; if (lmFill) fillLight(o.material, lmFill); }
+        if (o.material.lightMap) { o.material.lightMapIntensity *= lmGain; if (lmFill || lmLift) fillLight(o.material, lmFill, lmLift); }
         // see-through texels (KOTOR: a texture's alpha is transparency unless its TXI gives it an
         // environment / bump map, tools/kotor_txi.py): alpha cut-out. Lightmapped meshes too: the
         // Endar Spire's scorch-mark decals showed as black squares (user). Unlit ones without the

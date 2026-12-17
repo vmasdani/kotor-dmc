@@ -3,7 +3,7 @@ import { AnimLib } from './anim.js';
 import { Input } from './input.js';
 import { padDiagram } from './paddiagram.js';
 import { fxMat, fxSprite, fxTex, makeBoltVisual } from './kfx.js';
-import { Player, CHARGE_STEP, STYLE_FORM } from './player.js';
+import { Player, CHARGE_STEP, STYLE_FORM, FORMS } from './player.js';
 import { Trooper, Bolt } from './enemy.js';
 import { SHIICHO_ACTIONS, STAFF_BINDINGS, STAFF_ACTIONS, DEFAULT_BINDINGS, ACTIONS, STYLE_RANKS, TUNING, DMC5_BINDINGS, DMC5_ACTIONS, LANDINGS, DANTE_BINDINGS, DANTE_ACTIONS,
   VERGIL_BINDINGS, YAMATO_BINDINGS, FORCEEDGE_BINDINGS, VERGIL_ACTIONS, YAMATO_ACTIONS, FORCEEDGE_ACTIONS, V_BINDINGS, NIMAN_ACTIONS,
@@ -19,8 +19,8 @@ import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, gameOf } from '
 import { K2_KINDS, K2_MAPS } from './campaign_k2.js';
 import { K2B_KINDS, K2B_MAPS } from './campaign_k2b.js';
 import { K2C_KINDS, K2C_MAPS } from './campaign_k2c.js';
-import { btnTag, btnTags, STYLES, styleOfForm, DpadView, StyleTutor, storyLoadout, gunOf, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
-import { maybeShield } from './eshield.js';
+import { btnTag, btnTags, STYLES, styleIcon, styleOfForm, DpadView, StyleTutor, storyLoadout, gunOf, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
+import { maybeShield, SAP } from './eshield.js';
 import { loadLife, lifeModels, fetchSome } from './life.js';
 
 // spawn points come from kotor_map.ps1 (centre of the largest walkable room)
@@ -255,6 +255,15 @@ const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm', 'k2/spacesuit01', 'k2
 const PLAYER_HEAD = 'pmhc04';
 // KOTOR 2 is optional: were its files built? (GET: serve.ps1 and the launcher abort HEAD requests)
 const hasK2 = () => fetchRetry('assets/kotor/mod/k2/101per.json').then((r) => r.ok).catch(() => false);
+// KOTOR 2 (user): the unarmed style goes by that game's own art, Echani. Names only; every part loads
+// the page anew, so nothing has to be put back
+function echaniNames(movesets) {
+  const swap = (o, k) => { o[k] = o[k].replace('Teräs Käsi', 'Echani'); };
+  swap(STYLES.teraskasi, 'name');
+  for (const k of ['tkPunch', 'tkKick']) swap(FORMS[k], 'name');
+  for (const k of ['balrog', 'balrogKick']) swap(STYLE_LABEL, k);
+  for (const d of Object.values(movesets.balrog?.A || {})) if (d.name) swap(d, 'name');
+}
 const FISTS_OFF = ['gun', 'devil', 'rev']; // weapons taken away, Teräs Käsi only (loadout.js `fists`)
 const UNARMED_OFF = ['melee', 'gun', 'devil', 'rev', 'buster', 'formLeft', 'formRight', 'formUp', 'formDown'];
 const OUTFIT_KEY = 'kotordmc.outfit.v1', WEAPON_KEY = 'kotordmc.weapon.v1', SABER_KEY = 'kotordmc.saberColor.v1';
@@ -394,7 +403,8 @@ class PlantedCharge {
       const dir = new THREE.Vector3(c.x - at.x, 0, c.z - at.z);
       if (dir.lengthSq() < 0.01) dir.set(e.pos.x - g.player.pos.x, 0, e.pos.z - g.player.pos.z);
       if (dir.lengthSq() < 1e-4) dir.copy(g.player.facing());
-      e.takeHit({ dmg: dmg * (e === this.host ? 1 : 0.7), dir: dir.normalize(), push: 6, launch: 5 + this.level, stun: 1.2 });
+      e.takeHit({ dmg: dmg * (e === this.host ? 1 : 0.7), dir: dir.normalize(), push: 6, launch: 5 + this.level, stun: 1.2,
+        sap: this.def.blast ? SAP.blast[this.level - 1] * (e === this.host ? 1 : 0.7) : undefined });
       g.onHit(e, { kind: 'gun', name: 'Detonation', dmg, noStop: true }, false);
     }
     const ball = fxSprite('fx_flare02', 0xff5a28, 1), wave = fxSprite('fx_lensring', 0xffa070, 1);
@@ -973,6 +983,7 @@ class Game {
     this.powers = this.stage ? this.stage.powers && this._resumeStep() >= (this.stage.forceAt || 0) : localStorage.getItem(POWERS_KEY) !== '0';
     // KOTOR 2's Meetra (user): no Nero voice lines; Niman with the Force, but on Nero's animations
     this.nimanNero = this.stage?.game === 'k2';
+    if (this.nimanNero) echaniNames(this.movesets);
     // story loadout: the chapter decides outfit, weapon and styles. The last style used stays if the
     // chapter has it, else the chapter's first one
     this.story = this.campaignId && isStoryLoadout() ? storyLoadout(this.campaignId, this.campaignPart, this._resumeStep()) : null;
@@ -2228,7 +2239,7 @@ const FORM_CARDS = [
       ['Force Push', 'B, from Dantooine on: a cone that blasts enemies off their feet'], ['Summoned Swords', 'tap X; hold X = Sword Shield (soldier: drone shots and a spinning drone ring)'], ['Trick', 'lock-on + B: to the ground in front of the target; in the air, B = Trick Down (teleport to the ground)'], ['Combo B', 'Y Y, pause, Y, then keep pressing Y: rapid forward thrusts, then a rising spin that lifts enemies, and its finisher'],
       ['Drive', 'lock-on, back then forward + Y: two swings, two waves; keep Y held = Over Drive: hold to charge, let go for a vertical cut with one big wave'],
       ['Helm Breaker', 'in the air, lock-on + back + Y'], ['Force Charge', 'LT / E']] },
-  { key: 'D-pad ▼ ▼ / 4 4 (double tap)', title: 'Dante · Balrog', form: 'Teräs Käsi', color: '#ff9a5a',
+  { key: 'D-pad ▼ ▼ / 4 4 (double tap)', title: 'Dante · Balrog', form: 'Teräs Käsi · Echani in KOTOR 2', color: '#ff9a5a',
     lore: 'The steel hand. Teräs Käsi is the unarmed art of the old Republic\'s fringe: fists, feet and Force-hardened bone against blade and blaster, taught to those who would fight with nothing in their hands.',
     soul: 'Dante with the sword left at home: gauntlets on, one fight in two styles, switching between boxing and capoeira mid-combo, and he burns hotter the longer he keeps hitting.',
     stats: ['Damage +10%', 'Two modes: Punch and Kick', 'Flare-up: x2 damage for 30 s'],
@@ -2392,7 +2403,7 @@ function startMenu() {
   const cards = document.createElement('div');
   cards.className = 'formCards';
   cards.innerHTML = FORM_CARDS.map((c) => '<div class="formCard" style="--fc:' + c.color + '"><div class="fcKey">' + c.key + '</div><h3>' + c.title +
-    '</h3><div class="fcForm">' + c.form + '</div><p class="fcLore">' + c.lore + '</p><p class="fcSoul"><b>Inspiration · ' + c.title.replace(/ · .*/, '') + (c.title.includes('·') ? ' (' + c.title.split(' · ')[1] + ')' : '') + '</b> ' + c.soul + '</p><div class="fcStats">' + c.stats.map((s) => '<span>' + btnTags(s) + '</span>').join('') +
+    '</h3><div class="fcForm">' + styleIcon(Object.keys(STYLES).find((k) => c.form.includes(STYLES[k].name))) + c.form + '</div><p class="fcLore">' + c.lore + '</p><p class="fcSoul"><b>Inspiration · ' + c.title.replace(/ · .*/, '') + (c.title.includes('·') ? ' (' + c.title.split(' · ')[1] + ')' : '') + '</b> ' + c.soul + '</p><div class="fcStats">' + c.stats.map((s) => '<span>' + btnTags(s) + '</span>').join('') +
     '</div><ul>' + c.abilities.map(([n, d]) => '<li><b>' + btnTags(n) + '</b>' + btnTags(d) + '</li>').join('') + '</ul></div>').join('');
   fm.appendChild(cards);
   btn('Back', () => { fm.style.display = 'none'; main.style.display = 'flex'; focus(main); }, fm);

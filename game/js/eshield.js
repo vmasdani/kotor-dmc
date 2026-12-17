@@ -1,6 +1,6 @@
 // Energy shields on some enemies (user): a second, light blue bar over the health bar and KOTOR's force
 // field round the body. While it holds, no hit hurts or launches, and only
-// Djem So staggers. Every hit wears it down;
+// Djem So and Nero's Overture stagger. Every hit wears it down;
 // Djem So, the form that batters through a guard, is the answer to it: a few solid hits, where anything
 // else takes some forty (user). When it breaks, the enemy reels and is open to everything.
 import * as THREE from 'three';
@@ -13,8 +13,14 @@ const SOLID = 34;                         // the damage of one solid Djem So hit
 const OTHER = 0.22;                       // the other styles, against Djem So
 const GUN_MUL = 0.5;                      // blasters and teammates are poorer still
 
-// how much of a shield one hit takes: no single blow breaks it, and weak ones still count
+// Nero's Overture burns a shield out (user: easily), in either of his forms. In solid Djem So hits: the tap's strike and
+// its two jolts (2.6 in all: two taps for a soldier, three for a heavy one, five for a boss), the held one's
+// grab, kick and blast by charge level (level 1 opens a soldier, 2 a heavy one, 3 a boss)
+export const SAP = { strike: 2.2, jolt: 0.2, grab: 0.5, kick: 1, blast: [4, 7, 11] };
+
+// how much of a shield one hit takes (h.sap: an Overture hit, as above): no single blow breaks it, and weak ones still count
 function wear(g, h) {
+  if (h.sap) return h.sap;
   const c = THREE.MathUtils.clamp(h.dmg / SOLID, 0.4, 1.4);
   if (!h.gun && !h.ally && g.player.form === 'djemso') return c;
   return c * OTHER * (h.gun || h.ally ? GUN_MUL : 1);
@@ -110,7 +116,7 @@ export function giveShield(g, e, max) {
   const takeHit = e.takeHit.bind(e), update = e.update.bind(e), remove = e.remove.bind(e);
   e.takeHit = (h) => {
     if (!(e.shield > 0) || !(h.dmg > 0) || !e.hittable) return takeHit(h); // a Snatch's pull (no damage) still works
-    const djem = !h.gun && !h.ally && g.player.form === 'djemso';
+    const djem = !!h.sap || (!h.gun && !h.ally && g.player.form === 'djemso'); // (Overture too)
     e.shield -= wear(g, h);
     if (h.dir) U.hit.value.set(-h.dir.x, 0.15, -h.dir.z).normalize();
     U.pulse.value = 1;
@@ -118,7 +124,7 @@ export function giveShield(g, e, max) {
     g.fx.sparks?.(at, BLUE, djem ? 12 : 5, djem ? 5 : 3, 0.1);
     if (e.shield > 0) {
       g.audio.sfx('parryBlast', 0.35, 1.35);
-      // Djem So shakes whoever is behind the field: they reel, even out of an armoured swing (user)
+      // Djem So and Overture shake whoever is behind the field: they reel, even out of an armoured swing (user)
       if (djem) takeHit({ dmg: 0, dir: h.dir || g.player.facing().clone().setY(0), push: 1, stun: e.state === 'attack' ? 1.2 : 0.9 });
       return;
     }

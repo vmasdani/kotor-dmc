@@ -1,6 +1,7 @@
 // Nero-style player controller: locomotion, lock-on, input buffering with cancel windows,
 // Red Queen combos, Streak / High Roller, aerial rave, Split, Blue Rose, Snatch / Buster,
 // evasion with i-frames, enemy step. (The Exceed / rev system was removed by request.)
+import { SAP } from './eshield.js';
 import { STYLES, styleAt } from './loadout.js';
 import * as THREE from 'three';
 import { Animator } from './anim.js';
@@ -1975,7 +1976,7 @@ export class Player {
     _h.subVectors(e.pos, this.pos).setY(0);
     const d = _h.length();
     const dir = d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone();
-    e.takeHit({ dmg, dir, push: stun > 1 ? def.push : 0.3, stun });
+    e.takeHit({ dmg, dir, push: stun > 1 ? def.push : 0.3, stun, sap: stun > 1 ? SAP.strike : SAP.jolt });
     this.lastHitTime = g.time;
     g.onHit(e, { ...def, kind: 'gun' }, false); // light hitstop, no blade sound
     g.addStyle(stun > 1 ? 30 : 8, 'Overture');
@@ -2041,7 +2042,7 @@ export class Player {
       const big = !!(t.cfg && (t.cfg.boss || t.cfg.fixed || (t.cfg.radius || 0) > 1.2));
       this.faceToward(t.pos);
       const cd = ACTIONS.chargeShot, at = t.chestPos(new THREE.Vector3());
-      t.takeHit({ dmg: def.dmg, dir: f.clone(), push: 0, stun: 1 }); // no style bonus on any of it, as for the tap (user)
+      t.takeHit({ dmg: def.dmg, dir: f.clone(), push: 0, stun: 1, sap: SAP.grab }); // no style bonus on any of it, as for the tap (user)
       g.plantCharge(t, { ...cd, blast: def.bomb }, this._plantLv || 1);
       this._plantCool = PLANT_COOL[(this._plantLv || 1) - 1];
       this._plantReady = g.time + this._plantCool;
@@ -2066,7 +2067,7 @@ export class Player {
     this.devilStage = 1;
     this.clawed = null;
     if (ok) {
-      e.takeHit({ dmg: def.dmg, dir: f.clone(), push: def.push, launch: c.big ? 0 : def.launch, stun: 1.4 });
+      e.takeHit({ dmg: def.dmg, dir: f.clone(), push: def.push, launch: c.big ? 0 : def.launch, stun: 1.4, sap: SAP.kick });
       this.lastHitTime = g.time;
       g.onHit(e, { ...def, kind: 'melee', hitSfx: ['slam'] }, false);
       g.shake(0.35);

@@ -12,15 +12,18 @@ export const isStoryLoadout = () => localStorage.getItem(LOADOUT_KEY) !== 'all';
 
 // the eight styles: D-pad direction (tap / double tap), DMC moveset, lightsaber form (player.js FORMS)
 export const STYLES = {
-  soresu: { dir: 'left', name: 'Soresu', who: 'Nero', form: 'soresu', moveset: 'nero', color: '#5fa8ff' },
-  djemso: { dir: 'left', dbl: true, name: 'Djem So', who: 'Nero · Tomboy', form: 'djemso', moveset: 'nero', color: '#ff8a30' },
-  ataru: { dir: 'right', name: 'Ataru', who: 'Dante', form: 'ataru', moveset: 'dante', color: '#ff5a4a' },
-  shiicho: { dir: 'right', dbl: true, name: 'Shii-Cho', who: 'Dante · King Cerberus', form: 'shiicho', moveset: 'staff', color: '#ffd166' },
-  makashi: { dir: 'up', name: 'Makashi', who: 'Vergil · Yamato', form: 'makashi', moveset: 'yamato', color: '#8fd0ff' },
-  niman: { dir: 'up', dbl: true, name: 'Niman', who: 'V', form: 'niman', moveset: 'niman', color: '#9a7cff' },
-  juyo: { dir: 'down', name: 'Juyo', who: 'Vergil · Force Edge', form: 'juyo', moveset: 'forceedge', color: '#ff3a6a' },
-  teraskasi: { dir: 'down', dbl: true, name: 'Teräs Käsi', who: 'Dante · Balrog', form: 'tkPunch', moveset: 'balrog', color: '#ff9a5a' },
+  soresu: { dir: 'left', name: 'Soresu', who: 'Nero', form: 'soresu', icon: 'ifrm_saber03', moveset: 'nero', color: '#5fa8ff' },
+  djemso: { dir: 'left', dbl: true, name: 'Djem So', who: 'Nero · Tomboy', form: 'djemso', icon: 'ifrm_saber05', moveset: 'nero', color: '#ff8a30' },
+  ataru: { dir: 'right', name: 'Ataru', who: 'Dante', form: 'ataru', icon: 'ifrm_saber04', moveset: 'dante', color: '#ff5a4a' },
+  shiicho: { dir: 'right', dbl: true, name: 'Shii-Cho', who: 'Dante · King Cerberus', form: 'shiicho', icon: 'ifrm_saber01', moveset: 'staff', color: '#ffd166' },
+  makashi: { dir: 'up', name: 'Makashi', who: 'Vergil · Yamato', form: 'makashi', icon: 'ifrm_saber02', moveset: 'yamato', color: '#8fd0ff' },
+  niman: { dir: 'up', dbl: true, name: 'Niman', who: 'V', form: 'niman', icon: 'ifrm_saber06', moveset: 'niman', color: '#9a7cff' },
+  juyo: { dir: 'down', name: 'Juyo', who: 'Vergil · Force Edge', form: 'juyo', icon: 'ifrm_saber07', moveset: 'forceedge', color: '#ff3a6a' },
+  teraskasi: { dir: 'down', dbl: true, name: 'Teräs Käsi', who: 'Dante · Balrog', form: 'tkPunch', icon: 'if_echstrike01', moveset: 'balrog', color: '#ff9a5a' },
 };
+// KOTOR 2's own pictures of the seven forms (Shien for Djem So: both are Form V) and, for Teräs Käsi,
+// its Echani Strike fist. Without KOTOR 2 the files are missing and the picture takes itself out
+export const styleIcon = (id) => `<img class="sic" alt="" src="assets/kotor/k2/ui/${STYLES[id].icon}.png" onerror="this.remove()">`;
 export const styleOfForm = (f) => (f === 'tkKick' ? 'teraskasi' : Object.keys(STYLES).find((k) => STYLES[k].form === f));
 export const styleAt = (dir, dbl) => Object.keys(STYLES).find((k) => STYLES[k].dir === dir && !!STYLES[k].dbl === dbl);
 
@@ -144,9 +147,10 @@ export class DpadView {
   constructor(el, has) {
     this.has = has;
     this.cells = {};
-    el.innerHTML = '<div>' + Object.entries(STYLES).map(([id, S]) => `<i class="${S.dir}${S.dbl ? ' dbl' : ''}" data-s="${id}" style="--c:${S.color}"></i>`).join('') + '</div><b></b>';
+    el.innerHTML = '<div>' + Object.entries(STYLES).map(([id, S]) => `<i class="${S.dir}${S.dbl ? ' dbl' : ''}" data-s="${id}" style="--c:${S.color}">${styleIcon(id)}</i>`).join('') + '</div><b></b>';
     for (const s of el.querySelectorAll('[data-s]')) this.cells[s.dataset.s] = s;
     this.name = el.querySelector('b');
+    el.querySelector('.sic').onload = () => el.classList.add('pics'); // bigger squares
   }
   update(form) {
     const cur = styleOfForm(form);
@@ -172,6 +176,7 @@ const TUTORIALS = {
     hint: ['CHARGE: three presses of T fill a bar, or one press just as a slash lands. Store up to three, then try every sword move. A normal slash spends one bar, Streak and High Roller spend them all, and change with two or more.',
       'Charge Shot: let X go at level 1, 2 and 3. From level 2 it leaves a bomb on the target.',
       'Charge Bomb: hold B, get close, let go. Each level is a bigger blast, so see who else you can catch in it.',
+      'Energy shields (the light blue bar) burn out fast under B: tap it twice, or plant a bomb.',
       'Mix them: the two rings at the bottom left show both charges, and a second bomb on the same enemy makes the first one bigger.'],
     rows: [
       ['Y Y Y Y', 'Red Queen combos', 'Pause between presses for other combos'],
@@ -186,7 +191,7 @@ const TUTORIALS = {
       ['L + B', 'Snatch', 'A Force pull brings the enemy to you']],
   },
   djemso: {
-    trait: 'Brute strength. Damage x2.4, and it breaks energy shields (the light blue bar) fastest. The guard covers the front only and the blade cannot be charged.',
+    trait: 'Brute strength. Damage x2.4, and it breaks energy shields (the light blue bar) with the blade alone. The guard covers the front only and the blade cannot be charged.',
     rows: [
       ['Y Y Y Y', 'Tomboy combo', 'Heavy swings with a two-hit finisher'],
       ['L + forward + Y', 'Tomboy Streak', 'A slash that flies at the target'],
@@ -324,7 +329,7 @@ export class StyleTutor {
     const key = DIRS[S.dir][pad ? 0 : 1];
     const rows = [...T.rows, ...((g.powers ? T.jedi : T.soldier) || [])];
     this.el.style.setProperty('--c', S.color);
-    this.el.innerHTML = `<div class="box${T.hint ? ' wide' : ''}"><small>${this.force ? 'THE FORCE RETURNS' : 'NEW STYLE'}</small><h2>${S.name}</h2><h3>${S.who}</h3>
+    this.el.innerHTML = `<div class="box${T.hint ? ' wide' : ''}"><small>${this.force ? 'THE FORCE RETURNS' : 'NEW STYLE'}</small><h2>${styleIcon(this.id)}${S.name}</h2><h3>${S.who}</h3>
       <p>${pad ? 'D-pad ' : ''}<kbd>${key}</kbd>${S.dbl ? ` <kbd>${key}</kbd> quickly` : ''} to switch to it</p>${!this.force && g.story?.why?.[this.id] ? `<p><i>${g.story.why[this.id]}</i></p>` : ''}<p>${T.trait}</p>
       <div class="cols"><table>${rows.map(([i, n, d]) => `<tr><td>${inp(i)}</td><td><b>${n}</b>${btnTags(d, keys)}</td></tr>`).join('')}</table>
       ${T.hint ? `<div class="try"><b>Experiment</b><ul>${T.hint.map((h) => `<li>${inp(h.replaceAll('CHARGE', g.powers ? 'Force Charge' : 'Overcharge'))}</li>`).join('')}</ul></div>` : ''}</div>
