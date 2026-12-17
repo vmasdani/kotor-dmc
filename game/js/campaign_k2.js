@@ -24,7 +24,7 @@ const F = {
   // the HK-50 assassin droids (p_hk48...: p_hk47 with the c_hk50 skin, own clips)
   hk50: { name: 'HK-50', body: 'k2/p_hk47', tex: 'k2/c_hk50', anim: 'k2/anim_hk50', weapon: 'w_blstrrfl_001', hp: 190, walk: 2.4, armor: true,
     dmgMul: 0.8, cool: 0.7, attacks: [{ clip: 'g8a1', hit: 0.5, dmg: 9, speed: 1 }], ranged: { range: 16, shots: 1, attacks: RIFLE } },
-  // Sith assassins (n_sithsoldier001: n_darkjlowm on the Harbinger, n_darkjmidm in the hangar; quarterstaffs)
+  // Sith assassins (n_sithsoldier001: n_darkjlowm on the Harbinger; quarterstaffs)
   sithAssassin: { name: 'Sith Assassin', body: 'k2/n_darkjlowm', head: 'k2/n_darkjh01', anim: 'anim_male', weapon: 'w_qtrstaff_001',
     cloak: true, hp: 115, walk: 2.6, dmgMul: 0.7, cool: 0.7 },
   // gun emplacements (c_turret01 / c_turret03). `fixed`: they never leave their spot
@@ -77,7 +77,6 @@ F.miningDroidC = { ...F.miningDroidL, tex: 'k2/c_mk1_drd02' };
 F.excavatorB = { ...F.excavator, tex: 'k2/c_mk2_drd01' };
 F.excavatorC = { ...F.excavator, tex: 'k2/c_mk2_drd02' };
 F.hk50Boss = { ...F.hk50, hp: 560, boss: true, dmgMul: 0.9, cool: 0.5, ranged: { ...F.hk50.ranged, shots: 2 } };
-F.sithAssassinH = { ...F.sithAssassin, body: 'k2/n_darkjmidm' };
 F.turretB = { ...F.turret, body: 'k2/c_turret01', anim: 'k2/anim_turret01' };
 F.echaniStaff = { ...F.echani, weapon: 'w_qtrstaff_001', hp: 150, cool: 0.9 };
 Object.assign(FIGHTERS, F);
@@ -87,6 +86,7 @@ export const gun = (body, head, tex, g, hp) => ({ ranged: { body: 'k2/' + body, 
 export const K2_KINDS = {
   ...Object.fromEntries(Object.entries(F).filter(([, f]) => !f.ally && !f.boss).map(([k]) => [k, { melee: k }])),
   sithTrooper2: gun('n_sithsoldier', null, null, 'w_blstrrfl_001', 100),
+  sithBoarder: gun('n_sithsoldier', null, null, 'w_blstrrfl_001', 60), // aboard the Ebon Hawk (005ebo: weak, many)
   // dock thugs (g_201thug*), Exchange toughs (g_exthg, g_exlta)
   thugA: gun('n_commm', 'comm_a_m', 'n_commm06', 'w_blstrpstl_001', 75),
   thugW: gun('n_commm', 'comm_w_m', 'n_commm06', 'w_hvyblstr_001', 85),
@@ -392,7 +392,8 @@ export const K2_CAMPAIGNS = {
     ],
   },
 
-  // back on Peragus: fuel depot, hangar bay (106per), and the fight round the Ebon Hawk (107per)
+  // back on Peragus: fuel depot and hangar bay (106per), droids only; Sith troopers round the Ebon Hawk
+  // (107per) and aboard it (KOTOR's 005ebo: the same ship, another module), then the way out
   perEscape: {
     ...K2, name: 'Peragus: Escape', blurb: 'The Ebon Hawk is in the hangar. So are the droids, and the Sith are right behind',
     outfit: MINER, music: 'k2/mus_bat_100.mp3', par: 600,
@@ -418,9 +419,9 @@ export const K2_CAMPAIGNS = {
             actions: [['spawn', 't3m4'], ['face', 't3m4', 'player'], ['say', [{ d: 'k2/106atton', e: [1, 2, 3, 4, 5] }]]], opens: ['traffic'] },
           { type: 'interact', obj: 'Release the docking clamps', at: [0, 37.8], r: 2.4, label: 'HANGAR CONTROL' },
           { type: 'clear', obj: 'Go round to the hangar', trigger: [17, 47, 6],
-            spawn: [['sithAssassinH', 21.2, 42.3], ['sithAssassinH', 32.9, 38.2], ['excavatorC', 45.9, 43.3]] },
+            spawn: [['excavator', 21.2, 42.3], ['excavatorB', 32.9, 38.2], ['excavatorC', 45.9, 43.3]] },
           { type: 'clear', obj: 'Clear the decontamination section', trigger: [49, 34, 6],
-            spawn: [['excavator', 47.1, 21.6], ['excavatorB', 40.8, 15.5], ['sithAssassinH', 34.7, 26.1]] },
+            spawn: [['excavator', 47.1, 21.6], ['excavatorB', 40.8, 15.5], ['excavator', 34.7, 26.1]] },
           { type: 'exit', obj: 'Reach the Ebon Hawk', at: [9.4, 9], r: 3.5 },
         ],
       },
@@ -431,11 +432,34 @@ export const K2_CAMPAIGNS = {
           { type: 'clear', obj: 'Hold the ramp while the engines warm up', say: [{ d: 'k2/106percut', e: [0] }],
             spawn: [['sithTrooper2', -13.5, 28.4], ['sithTrooper2', -1.7, 31], ['sithTrooper2', 9.7, 31.9], ['sithTrooper2', 18.2, 27.2]] },
           { type: 'clear', obj: 'Stop the boarding party', say: [{ d: 'k2/turend', e: [4] }],
-            spawn: [['sithTrooper2', -22.5, 21], ['sithTrooper2', -13.4, 28.3], ['sithAssassinH', -7.4, 30.9], ['sithAssassinH', -4, 31.2]] },
+            spawn: [['sithTrooper2', -22.5, 21], ['sithTrooper2', -13.4, 28.3], ['sithTrooper2', -7.4, 30.9], ['sithTrooper2', -4, 31.2]] },
           { type: 'clear', obj: 'Beat the last wave',
-            spawn: [['sithTrooper2', -22.2, 20.9], ['sithTrooper2', -12.8, 29.4], ['sithAssassinH', 4.7, 31.6], ['sithAssassinH', 13, 32.9], ['sithTrooper2', 17.2, 29.6]] },
+            spawn: [['sithTrooper2', -22.2, 20.9], ['sithTrooper2', -12.8, 29.4], ['sithTrooper2', 4.7, 31.6], ['sithTrooper2', 13, 32.9], ['sithTrooper2', 17.2, 29.6]] },
           { type: 'scene', obj: 'Get on board', trigger: [4.9, 10, 4], exit: true,
             actions: [['spawn', 'kreia'], ['face', 'kreia', 'player'], ['say', [{ d: 'k2/turend', e: [0, 2] }]]] },
+        ],
+      },
+      {
+        map: 'k2/003ebo', title: 'Ebon Hawk: Boarders', at: [52.6, 73.5], face: [0, -1], allies: [],
+        hideRooms: ['k2/003eboq'], // the hangar outside the windows: the ship is under way
+        cast: [ATTON([51.9, 77.1], [0, -1]), T3([53.8, 77], [0, -1]), KREIA([53.8, 75], [-0.9, -0.4])],
+        steps: [
+          { type: 'clear', obj: 'Sith got aboard: clear the main hold', trigger: [51, 59.5, 3.5],
+            spawn: [['sithBoarder', 44.5, 44], ['sithBoarder', 46.1, 42.6], ['sithBoarder', 42.9, 42.6], ['sithBoarder', 53.1, 48.2], ['sithBoarder', 55.5, 47.9]] },
+          { type: 'clear', obj: 'Clear the ramp and the starboard dormitory', trigger: [66.7, 44.8, 4],
+            spawn: [['sithBoarder', 66.8, 42.9], ['sithBoarder', 67.7, 40.8], ['sithBoarder', 77.9, 48.3], ['sithBoarder', 80.2, 50.9], ['sithBoarder', 78.1, 52.3]] },
+          { type: 'clear', obj: 'Clear the garage', trigger: [64, 37, 4],
+            spawn: [['sithBoarder', 59.2, 34.8], ['sithBoarder', 62.2, 34.8], ['sithBoarder', 59.3, 32.5], ['sithBoarder', 62.1, 32.4]] },
+          { type: 'clear', obj: 'Clear the engine room', trigger: [49.6, 27, 4],
+            spawn: [['sithBoarder', 48.5, 20.9], ['sithBoarder', 50.7, 20.9], ['sithBoarder', 48.3, 19.2], ['sithBoarder', 50.9, 19.2]] },
+          { type: 'clear', obj: 'Clear the cargo hold', trigger: [36, 33, 5],
+            spawn: [['sithBoarder', 28.4, 37.1], ['sithBoarder', 31.7, 37.1], ['sithBoarder', 30, 34.2], ['sithBoarder', 33.1, 34.3]] },
+          { type: 'clear', obj: 'Clear the port dormitory', trigger: [22.9, 47.5, 8],
+            spawn: [['sithBoarder', 21.7, 49.2], ['sithBoarder', 23.9, 49.2], ['sithBoarder', 22.9, 47.5]] },
+          { type: 'scene', obj: 'Get to the cockpit', trigger: [52.6, 73.5, 2], exit: true,
+            actions: [['spawn', 'atton'], ['spawn', 'kreia'], ['spawn', 't3m4'], ['face', 'kreia', 'player'], ['face', 't3m4', 'player'], ['face', 'atton', 'player'], ['say', [{ d: 'k2/003atton', own: AT, e: [4, 5, 6, 19, 20, 22, 7, 8, 9, 10, 12] }]],
+              ['popup', 'HYPERSPACE'], ['wait', 2.4],
+              ['say', [{ d: 'k2/003atton', own: AT, e: [23, 24, 25, 53, 54, 55, 26, 38, 39] }]]] },
         ],
       },
     ],

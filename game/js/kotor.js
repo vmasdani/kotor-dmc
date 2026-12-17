@@ -86,6 +86,19 @@ function geometry(m, skinMap) {
 // baked area lighting: MeshBasicMaterial scales the lightmap by 1/PI
 export const LIGHTMAP_GAIN = 1.4;
 
+// the Sith troopers' polished armour: KOTOR reflects a bare metal environment map on it (its TXI says
+// CM_Baremetal). Without one the white plates went almost black in dim areas: a simple studio reflection
+// instead, light from above and a little from below, only where the skin itself is light
+function polished(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 rfl = reflect(-normalize(vViewPosition), normalize(normal));
+      outgoingLight += diffuseColor.rgb * (0.3 + 0.8 * smoothstep(-0.1, 0.85, rfl.y) + 0.2 * smoothstep(0.2, 0.9, -rfl.y));
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'polished';
+}
+
 function material(m, room) {
   const hasTex = m.tex && m.tex !== 'null';
   if (room && m.lm && m.uv1) {
@@ -95,6 +108,7 @@ function material(m, room) {
   }
   const mat = room ? new THREE.MeshLambertMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05 });
   if (hasTex) mat.map = texture(m.tex);
+  if (hasTex && !room && /n_sithsoldier/i.test(m.tex)) polished(mat);
   // KOTOR 2 bodies whose skin only comes from appearance.2da (TSF uniforms, Duros, Mandalorians): no
   // texture name in the model, but texture coordinates. retexture() dresses these
   else if (!room && m.uv) { mat.userData.noSkin = true; mat.color.setRGB(m.diffuse[0], m.diffuse[1], m.diffuse[2]); }

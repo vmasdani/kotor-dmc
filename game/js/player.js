@@ -1004,8 +1004,7 @@ export class Player {
         if (_v.lengthSq() < 1e-4) _v.set(0, 0, 1);
         _v.normalize();
         // on the floor even when the target is up in the air (user: never on top of it)
-        const gx = t.pos.x + _v.x * 1.4, gz = t.pos.z + _v.z * 1.4;
-        const gy = g.world.groundAt(gx, gz, t.groundY ?? t.pos.y) ?? t.groundY ?? t.pos.y;
+        const { x: gx, z: gz, y: gy } = this._trickSpot(t, _v, 1.4);
         this.pos.set(gx, gy, gz);
         this.groundY = gy; this.onGround = true;
         this.prev.copy(this.pos);
@@ -1020,7 +1019,8 @@ export class Player {
         _v.subVectors(this.pos, t.pos).setY(0);
         if (_v.lengthSq() < 1e-4) _v.set(0, 0, 1);
         _v.normalize();
-        this.pos.set(t.pos.x + _v.x * 1.2, t.pos.y + 2.4, t.pos.z + _v.z * 1.2);
+        const at = this._trickSpot(t, _v, 1.2);
+        this.pos.set(at.x, t.pos.y + 2.4, at.z);
         this.prev.copy(this.pos);
         this.faceToward(t.pos);
         g.fx.flash(this.pos, 0xff4040, 0.4);
@@ -2038,8 +2038,11 @@ export class Player {
 
   physics(dt) {
     const def = this.def;
+    // back on the floor before looking for it: a step past an edge must not start a fall
+    this.game.world.constrain(this.pos, this.prev);
     const gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
     if (gy !== null) this.groundY = gy;
+    if (this._fellOff(dt, gy)) return;
     if (!this.onGround) {
       let grav = TUNING.gravity;
       if (def && def.air && !def.dive) grav *= 0.35;
@@ -2057,6 +2060,28 @@ export class Player {
     } else {
       this.pos.y = this.groundY; // follow floors, steps and ramps
     }
+  }
+
+  // last resort: off the floor for a while, or far below the last place stood on -> put back there
+  _fellOff(dt, gy) {
+    const w = this.game.world, S = this._safe;
+    this._offT = gy === null ? (this._offT || 0) + dt : 0;
+    if (gy !== null && this.onGround) { this._safe = { w, p: (S?.p || new THREE.Vector3()).set(this.pos.x, gy, this.pos.z) }; return false; }
+    if (!S || S.w !== w || (this._offT < 1.2 && this.pos.y > S.p.y - 3.5)) return false;
+    this.pos.copy(S.p); this.prev.copy(S.p);
+    this.groundY = S.p.y; this.onGround = true; this._offT = 0;
+    this.vel.set(0, 0, 0);
+    this.zip = this.dashTo = null;
+    return true;
+  }
+
+  // where a trick lands by target `t`: `d` m toward us along `dir`, or right at it if there is no floor
+  // on its level there (a ledge, a wall)
+  _trickSpot(t, dir, d) {
+    const w = this.game.world, base = t.groundY ?? t.pos.y, x = t.pos.x + dir.x * d, z = t.pos.z + dir.z * d;
+    const y = w.groundAt(x, z, base);
+    if (y !== null && base - y <= 1) return { x, z, y };
+    return { x: t.pos.x, z: t.pos.z, y: w.groundAt(t.pos.x, t.pos.z, base) ?? base };
   }
 
   land() {

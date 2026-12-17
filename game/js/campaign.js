@@ -2530,7 +2530,7 @@ export function campaignStage(id, partIdx) {
   return { name: c.name + ': ' + p.title.replace(/^.*?: /, ''), map: p.map, outfit: p.outfit || c.outfit, forceOutfit: p.outfit || p.play?.outfit || null, play: p.play || null,
     game: c.game || null,
     weapon: p.weapon || c.weapon, powers: c.powers, allies: p.allies || [], music: p.music || c.music, at: p.at,
-    waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: p.people || false, actors: [...actors], models: p.models || [],
+    waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: p.people || false, actors: [...actors], models: p.models || [], hideRooms: p.hideRooms || null,
     cast: p.cast || [], head: c.head || null, hero: c.hero || 'Revan', sword: c.sword || null };
 }
 
@@ -2691,7 +2691,7 @@ export class Campaign {
     const hud = $('hud');
     const add = (id, html = '', parent = hud) => { const d = document.createElement('div'); d.id = id; d.innerHTML = html; parent.appendChild(d); return d; };
     this.el = {
-      obj: add('campObj', '<b></b><span></span>'),
+      obj: add('campObj', '<b></b>'),
       mark: add('campMark', '<i></i><span></span>'),
       use: add('campUse', '<span></span><div><i></i></div>'),
       dlg: add('campDlg', '<b></b><p></p><ol></ol><small>A / Space ▶</small>', document.body),
@@ -2711,12 +2711,39 @@ export class Campaign {
     this.stepIdx++;
     this.step = P.steps[this.stepIdx] || null;
     this.active = { started: false, enemies: [], hold: 0 };
-    this.checkpoint = this.game.player.pos.clone();
+    const pl = this.game.player;
+    // in the air: the floor below, never a spot off the floor
+    this.checkpoint = (pl.onGround || !pl._safe || pl._safe.w !== this.game.world ? pl.pos : pl._safe.p).clone();
     if (!this.step) return;
     this._placeDormant();
     this._save();
-    this.el.obj.querySelector('b').textContent = this.step.obj;
+    this._showObj();
     if (!this.step.trigger) this._begin();
+  }
+
+  // the objective shows once in the corner, then fades (user); the list stays in the Tab menu
+  _showObj() {
+    this.el.obj.querySelector('b').textContent = this.step?.obj || '';
+    this._objT = 6;
+  }
+
+  // the Tab menu's list, newest first: this part, then the parts before it
+  objectives() {
+    const part = (p, n, now) => ({ title: p.title, items: p.steps.slice(0, n).map((s, i) => ({ text: s.obj, now: now && i === this.stepIdx })).reverse() });
+    const cur = part(this.part, this.stepIdx + 1, !this.active?.finished);
+    if (cur.items[0]?.now && this._left) cur.items[0].left = this._left;
+    return [cur, ...this.def.parts.slice(0, this.partIdx).map((p) => part(p, p.steps.length, false)).reverse()];
+  }
+
+  // Tab menu: back to the last checkpoint, or to the start of this part, with full health. A reload from
+  // the save, so whatever went wrong (a fall, a scene that hangs) is gone
+  canRestart() { return !!this.step && this.modal !== 'results' && this.modal !== 'fade'; }
+  restart(wholePart = false) {
+    if (!this.canRestart()) return;
+    if (wholePart) this._save(this.partIdx, 0, null);
+    const key = saveKey(gameOf(this.id)), s = loadSave(gameOf(this.id));
+    if (s) { s.hp = null; s.run = this.run; localStorage.setItem(key, JSON.stringify(s)); }
+    location.search = `?campaign=${this.id}&part=${this.partIdx}&resume=1`;
   }
 
   // where the game is saved: the current checkpoint (start of this step)
@@ -2818,7 +2845,6 @@ export class Campaign {
     if (s.type === 'boss') this.game.boss = null;
     const after = () => {
       if (s.type === 'exit' || s.exit) { this._endPart(); return; }
-      this.game.popup('OBJECTIVE COMPLETE');
       // story loadout: this step hands over the clothes and weapons, then the chapter's new styles
       const G = this.game;
       if (s.gear && G.story?.gear) { G.wearGear(); G.tutor.run(G.story.fresh, () => this.next()); return; }
@@ -2915,7 +2941,7 @@ export class Campaign {
         } else if (a.enemies.length && a.enemies.every((e) => e.dead || e.removed)) this._done();
         const left = a.enemies.filter((e) => !e.dead && !e.removed).length;
         // no clock on the objective (user): the clear time only shows on the rank screen
-        this.el.obj.querySelector('span').textContent = a.started && a.enemies.length ? `${left} left` : '';
+        this._left = a.started && a.enemies.length ? `${left} left` : '';
       } else if (s.type === 'scene') {
         if (!a.started) {
           if (!s.trigger) this._begin();
@@ -2925,7 +2951,7 @@ export class Campaign {
           while (a.acts.length && this._act(a.acts[0], dt, a.st)) { a.acts.shift(); a.st = {}; if (this.modal) break; }
           if (!a.acts.length && !this.modal) this._done();
         }
-        this.el.obj.querySelector('span').textContent = '';
+        this._left = '';
       } else {
         goal = this.spot(s.at[0], s.at[1]);
         if (!a.started) this._begin();
@@ -2938,14 +2964,15 @@ export class Campaign {
           a.hold = inside ? a.hold + dt : Math.max(0, a.hold - dt * 2);
           if (a.hold >= 1) this._done();
         } else if (inside) this._done();
-        this.el.obj.querySelector('span').textContent = '';
+        this._left = '';
       }
     }
     // interact prompt
     const showUse = s?.type === 'interact' && a.hold > 0 && !a.finished;
     this.el.use.style.display = showUse ? 'block' : 'none';
     if (showUse) { this.el.use.querySelector('span').textContent = 'SEARCHING ' + (s.label || ''); this.el.use.querySelector('i').style.width = Math.min(100, a.hold * 100) + '%'; }
-    this.el.obj.style.display = s && !a.finished ? 'block' : 'none';
+    this._objT = Math.max(0, (this._objT || 0) - dt);
+    this.el.obj.classList.toggle('on', !!s && !a.finished && this._objT > 0);
     this._marker(goal, dt);
     this.minimap?.update(dt, goal);
   }
@@ -3108,6 +3135,7 @@ export class Campaign {
     if (this.step) this._placeDormant();
     if (this.step && !this.step.trigger && this.step.type !== 'reach' && this.step.type !== 'interact' && this.step.type !== 'exit' && this.step.type !== 'scene') this._begin();
     g.popup('CHECKPOINT');
+    this._showObj();
   }
 
   onHurt(dmg) { this.run.dmg += dmg; }

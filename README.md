@@ -51,7 +51,8 @@ Windows may say the publisher is unknown (the exe isn't signed): click **More in
 
 ## Controls
 
-Press **H** or **Start** in game. Gamepad recommended. **Tab / Back** opens the options menu.
+Press **H** or **Start** in game. Gamepad recommended. **Tab / Back** opens the options menu with the
+mission's objectives, **Restart from checkpoint** and **Restart this part**.
 
 ## For developers (running from source)
 

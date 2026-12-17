@@ -917,7 +917,7 @@ class Game {
         const map = (await fetchModels(['map/' + id]))['map/' + id];
         const rooms = await fetchModels(map.rooms.map((r) => 'map/' + r.name));
         const rm = {};
-        for (const r of map.rooms) rm[r.name] = rooms['map/' + r.name];
+        for (const r of map.rooms) if (!this.stage?.hideRooms?.includes(r.name)) rm[r.name] = rooms['map/' + r.name];
         this.world = new KotorWorld(this.scene, map, rm, this.stage?.at || map.spawn);
         this.scene.background.setHex(look.bg);
         this.scene.fog = new THREE.Fog(look.bg, look.fog[0], look.fog[1]);
@@ -1655,7 +1655,8 @@ class Game {
       const m = ent.model || ent.fig?.k?.model;
       const n = m?.node?.('headhook') || m?.node?.('head_g');
       if (n) { n.getWorldPosition(_tcA); _tcA.y -= 0.1; return _tcA.clone(); }
-      return new THREE.Vector3(ent.pos.x, ent.pos.y + 1.6, ent.pos.z);
+      const h = /t3m4|astro/i.test(ent.rec?.model || '') ? 0.75 : 1.6; // an astromech has no head bone and is short
+      return new THREE.Vector3(ent.pos.x, ent.pos.y + h, ent.pos.z);
     };
     const face = head(tc.ent);
     const lis = tc.to ? head(tc.to) : null;
@@ -1772,8 +1773,9 @@ class OptionsMenu {
     const el = this.el = document.createElement('div');
     el.id = 'opts';
     el.className = 'hidden';
-    el.innerHTML = '<h2>Options <small>Back / Tab = resume</small></h2><div class="optList"></div><div class="hint">D-pad / stick: select · A: toggle / next · ◀ ▶: change · B: resume</div><div class="padPrev"></div>';
+    el.innerHTML = '<h2>Options <small>Back / Tab = resume</small></h2><div class="optCols"><div class="optList"></div><div class="optObj"></div></div><div class="hint">D-pad / stick: select · A: toggle / next · ◀ ▶: change · B: resume · right stick: scroll objectives</div><div class="padPrev"></div>';
     document.body.appendChild(el);
+    this.objs = el.querySelector('.optObj');
     this.list = el.querySelector('.optList');
     this.padPrev = el.querySelector('.padPrev');
     const chk = (id, label) => ({ label, el: () => $(id), value: (c) => (c.checked ? 'On' : 'Off'),
@@ -1792,6 +1794,9 @@ class OptionsMenu {
       step: (c, d) => { c.value = String(Math.max(+c.min, Math.min(+c.max, +c.value + d * 0.1))); c.dispatchEvent(new Event('input')); } });
     this.items = [
       { label: 'Resume', act: () => this.toggle() },
+      // campaign only; a second press confirms
+      { label: 'Restart from checkpoint', show: () => game.campaign?.canRestart(), confirm: true, act: () => game.campaign.restart() },
+      { label: 'Restart this part', show: () => game.campaign?.canRestart(), confirm: true, act: () => game.campaign.restart(true) },
       sel('movesetSel', 'Style'),
       sel('loadoutSel', 'Campaign loadout', true),
       chk('bTutor', 'Always show tutorials'),
@@ -1822,7 +1827,7 @@ class OptionsMenu {
     this.buttons = this.items.map((it, i) => {
       const b = document.createElement('button');
       b.onclick = () => { this.idx = i; this.activate(1); };
-      b.onmouseenter = () => { this.idx = i; this.render(); };
+      b.onmouseenter = () => { if (this.idx !== i) this.armed = -1; this.idx = i; this.render(); };
       this.list.appendChild(b);
       return b;
     });
@@ -1842,12 +1847,43 @@ class OptionsMenu {
   toggle() {
     this.open = !this.open;
     this.el.classList.toggle('hidden', !this.open);
-    if (this.open) { document.exitPointerLock?.(); this.prev = { a: true, b: true }; this.render(); }
+    this.armed = -1;
+    if (this.open) {
+      document.exitPointerLock?.(); this.prev = { a: true, b: true };
+      if (!this.shown(this.idx)) this.idx = 0;
+      this.renderObjs(); this.render();
+    }
   }
-  move(d) { this.idx = (this.idx + d + this.items.length) % this.items.length; this.render(); }
+  shown(i) { const s = this.items[i].show; return !s || !!s(); }
+  move(d) {
+    do this.idx = (this.idx + d + this.items.length) % this.items.length; while (!this.shown(this.idx));
+    this.armed = -1;
+    this.render();
+  }
+  // the mission's objectives on the right, newest first (campaign.js)
+  renderObjs() {
+    const C = this.g.campaign, list = C?.step ? C.objectives() : [];
+    this.objs.classList.toggle('hidden', !list.length);
+    this.objs.innerHTML = '<h3>Objectives</h3>';
+    for (const p of list) {
+      if (!p.items.length) continue;
+      const h = document.createElement('h4'); h.textContent = p.title; this.objs.appendChild(h);
+      for (const it of p.items) {
+        const d = document.createElement('div');
+        d.className = it.now ? 'now' : 'past';
+        d.textContent = it.text + (it.left ? ' · ' + it.left : '');
+        this.objs.appendChild(d);
+      }
+    }
+    this.objs.scrollTop = 0;
+  }
   activate(d, cycleOnly = false) {
     const it = this.items[this.idx];
-    if (it.act) { if (!cycleOnly) it.act(); return; }
+    if (it.act) {
+      if (cycleOnly) return;
+      if (it.confirm && this.armed !== this.idx) { this.armed = this.idx; this.render(); return; }
+      it.act(); return;
+    }
     const c = it.el ? it.el() : null;
     if (it.el && (!c || c.disabled)) return;
     if (!cycleOnly && it.apply && it.apply(c)) return; // A on a changed reload row = apply
@@ -1857,9 +1893,10 @@ class OptionsMenu {
   render() {
     this.items.forEach((it, i) => {
       const b = this.buttons[i];
+      b.style.display = this.shown(i) ? '' : 'none';
       const c = it.el ? it.el() : null;
       const val = it.value ? (it.el ? (c ? it.value(c) : '-') : it.value()) : '';
-      b.innerHTML = it.label + (val ? '<span class="val">◀ ' + val + ' ▶</span>' : '') + (it.sub ? '<small>' + it.sub + '</small>' : '');
+      b.innerHTML = (this.armed === i ? it.label + '? Press again' : it.label) + (val ? '<span class="val">◀ ' + val + ' ▶</span>' : '') + (it.sub ? '<small>' + it.sub + '</small>' : '');
       b.classList.toggle('sel', i === this.idx);
       b.classList.toggle('off', !!(c && c.disabled));
     });
@@ -1876,6 +1913,7 @@ class OptionsMenu {
     const st = { up: b(12) || pad.axes[1] < -0.6, down: b(13) || pad.axes[1] > 0.6, left: b(14) || pad.axes[0] < -0.6,
       right: b(15) || pad.axes[0] > 0.6, a: b(0), b: b(1) };
     const p = this.prev;
+    if (Math.abs(pad.axes[3] || 0) > 0.3) this.objs.scrollTop += pad.axes[3] * 12;
     if (st.up && !p.up) this.move(-1);
     if (st.down && !p.down) this.move(1);
     if (st.left && !p.left) this.activate(-1, true);

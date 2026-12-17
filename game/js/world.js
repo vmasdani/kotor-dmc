@@ -24,6 +24,7 @@ const LM_GAIN = { m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m4
   'k2/231tel': 2, 'k2/233tel': 2, 'k2/102per': 1.5 };
 
 const STEP = 0.7; // highest step a character walks up, meters
+const DROP = 1;   // deepest step down, meters; KOTOR has no falls: a floor edge over a lower floor is a wall
 const _wr = new THREE.Raycaster(), _wd = new THREE.Vector3();
 const _wr2 = new THREE.Raycaster(), _wo = new THREE.Vector3();
 
@@ -245,11 +246,18 @@ export class KotorWorld {
   }
 
   _walk(p, prev) {
-    if (this._groundRaw(p.x, p.z, p.y) !== null) return;
+    const h0 = this._groundRaw(prev.x, prev.z, prev.y), y = Math.max(p.y, prev.y);
+    // floor there, and not a storey below the one under `prev` (Citadel Station's galleries: stepping
+    // over the edge dropped the player to the level underneath). Long steps may follow a slope down
+    const ok = (x, z) => {
+      const h = this._groundRaw(x, z, y);
+      return h !== null && (h0 === null || h0 - h <= DROP + 1.2 * Math.hypot(x - prev.x, z - prev.z));
+    };
+    if (ok(p.x, p.z)) return;
     // already off the walkmesh (spawned or pushed there): let it move rather than freeze
-    if (this._groundRaw(prev.x, prev.z, prev.y) === null) return;
-    if (this._groundRaw(p.x, prev.z, p.y) !== null) { p.z = prev.z; return; }
-    if (this._groundRaw(prev.x, p.z, p.y) !== null) { p.x = prev.x; return; }
+    if (h0 === null) return;
+    if (ok(p.x, prev.z)) { p.z = prev.z; return; }
+    if (ok(prev.x, p.z)) { p.x = prev.x; return; }
     p.x = prev.x; p.z = prev.z;
   }
 
