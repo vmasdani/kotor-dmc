@@ -74,7 +74,12 @@ function makeForceBlade(color = 0x4a9cff) {
   const glow2 = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.25).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), fxMat('fx_laser_01', color, 0.28));
   const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 8).rotateZ(Math.PI / 2).translate(-0.62, 0, 0),
     new THREE.MeshBasicMaterial({ color: 0x7fb4ff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
-  o.add(core, glow, glow2, hilt);
+  // a wide soft light round the see-through blade (user: make it glow), breathing a little (update)
+  const halo = fxMat('fx_laser_01', color, 0.5);
+  const h1 = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.6).rotateZ(Math.PI / 2), halo);
+  const h2 = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.6).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), halo);
+  const at = fxSprite('fx_flare02', color, 0.7, 0.45);
+  o.add(core, glow, glow2, hilt, h1, h2, at);
   return o;
 }
 

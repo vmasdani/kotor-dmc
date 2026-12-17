@@ -181,22 +181,22 @@ export const DMC5_ACTIONS = {
   combo3: { hits: [[0.1, 0.17]], cancel: 0.25, pauseAt: 0.38, end: 0.66 },   // 12-16 of 101
   combo4: { hits: [[0.14, 0.19]], cancel: 0.35, end: 0.5 },    // 20-22 of 131
   streakSlash: { hits: [[0.04, 0.1]], cancel: 1, end: 0.4 },   // 6-10 of 120; uncancellable
-  // Force Charge (user): every level is the same DMC5 EX Streak, the rush, the spin, the roll finish. Lv 1
-  // reaches as far as the plain Streak (11 m); Lv 2 and 3 spin on further (15 and 22 m) with a barrage of cuts
+  // Force Charge (user): every level is the same DMC5 EX Streak, the rush and the one finishing slash (no
+  // spinning clip in between). The rush clip is 5 frames long, so
+  // it is slowed down. A higher level goes further (11, 15, 22 m), and that one slash strikes 4 (Lv 2) or 6 times
+  // (Lv 3), holding the enemy in it until the last hit throws them
   streak: { ex: { hits: [[0.02, 0.08]], cancel: 0.3, end: 0.45 },
     exByLv: {
-      1: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin' },
-      2: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin2' },
-      3: { anim: 'exStreakRush', name: 'EX Streak', hits: [], rootScale: 3, cancel: 1, end: 1, then: 'exStreakSpin3' },
+      1: { anim: 'exStreakRush', name: 'EX Streak', hits: [], speed: 0.4, rootScale: 11.3, stopAt: 1.6, cancel: 1, end: 1, then: 'exStreakFin' },
+      2: { anim: 'exStreakRush', name: 'EX Streak', hits: [], speed: 0.33, rootScale: 15.3, stopAt: 1.6, cancel: 1, end: 1, then: 'exStreakFin2' },
+      3: { anim: 'exStreakRush', name: 'EX Streak', hits: [], speed: 0.25, rootScale: 23.2, stopAt: 1.6, cancel: 1, end: 1, then: 'exStreakFin3' },
     } },
-  exStreakSpin: { anim: 'exStreakRoll', kind: 'melee', name: 'EX Streak', dmg: 3, push: 0.5, hits: [[0.1, 0.9]], range: 3, arc: -1,
-    lunge: 18, lungeStop: 1.8, cancel: 1, end: 1, then: 'exStreakSpin', maxLoops: 2, loopEnd: 'exStreakFin', noExceed: true, trail: true },
-  exStreakSpin2: { anim: 'exStreakRoll', kind: 'melee', name: 'EX Streak', dmg: 4, push: 0.5, hits: [[0.05, 0.45], [0.52, 0.95]], range: 3, arc: -1,
-    lunge: 18, lungeStop: 1.8, cancel: 1, end: 1, then: 'exStreakSpin2', maxLoops: 3, loopEnd: 'exStreakFin', noExceed: true, trail: true },
-  exStreakSpin3: { anim: 'exStreakRoll', kind: 'melee', name: 'EX Streak', dmg: 4, push: 0.5, hits: [[0.05, 0.45], [0.52, 0.95]], range: 3, arc: -1,
-    lunge: 18, lungeStop: 1.8, cancel: 1, end: 1, then: 'exStreakSpin3', maxLoops: 5, loopEnd: 'exStreakFin', noExceed: true, trail: true },
-  exStreakFin: { anim: 'exStreak', kind: 'melee', name: 'EX Streak', dmg: 20, push: 10, hits: [[0.02, 0.08]], range: 3.4, arc: 0,
+  exStreakFin: { anim: 'exStreak', kind: 'melee', name: 'EX Streak', dmg: 26, push: 10, hits: [[0.02, 0.08]], range: 3.4, arc: 0,
     rootScale: 0.3, stopAt: 1.6, cancel: 0.3, end: 0.45, noExceed: true, heavyFx: true },
+  exStreakFin2: { anim: 'exStreak', kind: 'melee', name: 'EX Streak', dmg: 9, push: 0.3, hits: [[0.02, 0.05], [0.06, 0.09], [0.1, 0.13], [0.14, 0.18]], range: 3.4, arc: 0,
+    lastMul: 2, lastPush: 10, lastHeavy: true, rootScale: 0.3, stopAt: 1.6, cancel: 0.3, end: 0.45, noExceed: true },
+  exStreakFin3: { anim: 'exStreak', kind: 'melee', name: 'EX Streak', dmg: 8, push: 0.3, hits: [[0.02, 0.05], [0.06, 0.09], [0.1, 0.13], [0.14, 0.17], [0.18, 0.21], [0.22, 0.26]], range: 3.4, arc: 0,
+    lastMul: 2.5, lastPush: 10, lastHeavy: true, rootScale: 0.3, stopAt: 1.6, cancel: 0.3, end: 0.45, noExceed: true },
   highRoller: { hits: [[0.09, 0.14]], followAt: 0.15, cancel: 0.25, end: 0.45,  // 18-20 of 166
     ex: { hits: [[0.06, 0.12]], followAt: 0.2, cancel: 0.4, end: 0.6 },        // 10-12 of 120
     // Force Charge (user): DMC5's ground EX High Roller, two strikes, Nero stays on the ground:
@@ -279,6 +279,8 @@ export const DANTE_BINDINGS = {
   shoot:      { bank: 'dante_ebo_ivo', clip: 12 },              // LockOn_F_Front_loop (aim pose)
   shootAir:   { bank: 'dante_ebo_ivo', clip: 27 },              // Air_Shoot_Front_Fly_loop
   lockAim:    { bank: 'dante_ebo_ivo', clip: 12 },              // LockOn_F_Front_loop
+  chargeShot: { bank: 'dante_ebo_ivo', clip: 47 },              // H-Fire_Shoot_Front (Honeycomb Fire)
+  chargeShotAir: { bank: 'dante_ebo_ivo', clip: 47 },
   trickF:     { bank: 'dante_trickster', clip: 0 },             // Trickstar_Dash_Front_1
   trickB:     { bank: 'dante_trickster', clip: 1 },
   trickL:     { bank: 'dante_trickster', clip: 3 },             // Dash_Right (mirrored)
@@ -334,6 +336,9 @@ export const DANTE_ACTIONS = {
   // (player.rapidShot); the clip is only the pose, it fires nothing itself
   shoot: { name: 'Ebony & Ivory', shots: [], dmg: 2.5, cancel: 0.3, end: 0.45, rapid: true },
   shootAir: { name: 'Ebony & Ivory', shots: [], dmg: 2.5, rapid: true },
+  // hold X (user): a volley from both blasters in turn, 2 / 4 / 8 bolts by charge level (player.js 'charge')
+  chargeShot: { name: 'Charged Volley', shots: [0.1], volley: [2, 4, 8], volleyDmg: [10, 8, 6], push: 1.2, juggle: 2.4, cancel: 0.85, end: 0.95 },
+  chargeShotAir: { name: 'Charged Volley', shots: [0.1], volley: [2, 4, 8], volleyDmg: [10, 8, 6], push: 1.2, juggle: 2.4, cancel: 0.85, end: 0.95, air: true, hover: 1 },
   // Combo B: Y Y (pause) Y, then mash Y to keep stabbing; stop and the finisher plays
   dComboB1: { anim: 'dComboB1', kind: 'melee', name: 'Combo B', dmg: 7, hits: [[0.07, 0.12], [0.14, 0.19], [0.26, 0.32]], range: 2.9, arc: 0.1, push: 1.5, cancel: 0.36, end: 0.5, next: 'dComboB2', magnet: 4 },
   dComboB2: { anim: 'dComboB2', kind: 'melee', name: 'Combo B', dmg: 6, hits: [[0.1, 0.25], [0.5, 0.66]], range: 2.9, arc: 0.1, push: 1, cancel: 0.7, end: 1, next: 'dComboBLoop', then: 'dComboBFinish', magnet: 4 },

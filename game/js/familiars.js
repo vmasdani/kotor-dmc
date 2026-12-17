@@ -147,7 +147,7 @@ export class AssistDroid {
 // ---------------------------------------------------------------- blaster (soldier X)
 const BLASTER = 0xff4a2a;
 function shot(g, p, from, to, t, dmg, name, stun = 0.35, push = 0.3) {
-  g.fx.tracer(from, to, BLASTER);
+  g.fx.tracer(from, to, g.gun?.color ?? BLASTER);
   if (t && t.hittable) nimanHit(g, p, t, p.pos, { dmg, name, push, stun, juggle: 1.4 });
 }
 const aimAt = (p, from, t) => (t && t.hittable ? t.chestPos(new THREE.Vector3()) : from.clone().addScaledVector(p.facing(), 18));
@@ -158,7 +158,7 @@ export function blasterBurst(g, p, t, muzzle) {
 // charged: one heavy bolt that bursts on impact and hurts everything near it
 export function chargedBolt(g, p, t, muzzle) {
   const m = muzzle(), to = aimAt(p, m, t);
-  g.fx.tracer(m, to, BLASTER); g.fx.tracer(m, to, 0xffd0a0);
+  g.fx.tracer(m, to, g.gun?.color ?? BLASTER); g.fx.tracer(m, to, 0xffd0a0);
   g.audio.sfx('blastPower', 0.9, 0.75);
   const life = m.distanceTo(to) / 90;
   p.vLater(life, () => {
@@ -172,7 +172,7 @@ export function piercingBolt(g, p, t, muzzle) {
   const from = muzzle(), end = aimAt(p, from, t);
   const dir = end.clone().sub(from).setY(0); const len = dir.length() + 10; dir.normalize();
   end.copy(from).addScaledVector(dir, len).setY(end.y);
-  g.fx.tracer(from, end, BLASTER); g.fx.tracer(from, end, 0xfff0d0);
+  g.fx.tracer(from, end, g.gun?.color ?? BLASTER); g.fx.tracer(from, end, 0xfff0d0);
   g.audio.sfx('blastPower', 0.7, 1.2);
   for (const e of g.enemies) {
     if (!e.hittable || e.dead) continue;

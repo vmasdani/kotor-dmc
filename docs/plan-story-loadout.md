@@ -120,6 +120,88 @@ everything is unlocked.
 | Malachor V: the fight with Hanharr | Mira | Ataru, Juyo |
 | Trayus Academy: the first fight with Sion | Atton | Ataru, Teräs Käsi |
 
+## Blasters by chapter
+
+The pistol is Nero's and Dante's, the rifle Vergil's. Each set is a pair of KOTOR's own models with its own
+bolt colour; damage is the same for all of them. A chapter that is not listed keeps the set before it. The
+table is `GUNS` / `GUN_AT` in `game/js/loadout.js`. A plain blaster at the start and a heavy one on Citadel
+Station are the user's decision, the rest is a first choice.
+
+KOTOR 1:
+
+| From chapter (campaign id) | Set |
+| --- | --- |
+| endar | blaster |
+| tarisLower | holdout |
+| vulkarBase | ion |
+| swoop | holdout |
+| tarisSith | ion |
+| davik | heavy |
+| dantEnclave | blaster |
+| dantooine | heavy |
+| dantCave | sonic |
+| dantRuins | ion |
+| manAhto | heavy |
+| manaan | ion |
+| tatAnchorhead | disruptor |
+| kasWalkway | bowcaster |
+| korDreshdae | sonic |
+| korTombs | disruptor |
+| leviathan | heavy |
+| lehonBeaches | sonic |
+| lehonTemple | ion |
+| starforge | assault |
+
+KOTOR 2:
+
+| From chapter (campaign id) | Set |
+| --- | --- |
+| peragus | blaster |
+| perDorms | ion |
+| harbinger | blaster |
+| perEscape | ion |
+| citadel | heavy |
+| telosBase | ion |
+| narRefugees | holdout |
+| narJekk | disruptor |
+| narYacht | ion |
+| dxunJungle | sonic |
+| dxunCamp | bowcaster |
+| ondIziz | heavy |
+| danKhoonda | sonic |
+| danBattle | heavy |
+| korValley | disruptor |
+| dxunTomb | assault |
+| danCouncil | disruptor |
+| telSiege | assault |
+| malSurface | disruptor |
+
+Sets: blaster, holdout, heavy, ion, sonic, disruptor, bowcaster, assault.
+
+## Guard on lock-on
+
+With a lightsaber (Revan from Dantooine, Meetra from the one she builds aboard the Ebon Hawk): the blade
+guard, which parries bolts. Without one, in both games: the energy shield and the drawn blaster. A
+bare-handed duel has neither.
+
+## Enemy energy shields
+
+Soldiers with kit and the heavier droids sometimes wear an energy shield (`game/js/eshield.js`): a second,
+light blue bar and a force field. While it holds, hits do no damage and cause no stagger. Its strength is
+counted in solid Djem So hits: 5, 7 on the heavy ones, 11 on bosses. Any other style takes about ten times as
+many, blasters and teammates twice that; while Djem So is still locked the others need about four times as
+many. The second carrier of each stage part has one, then every third; none in the first chapter of each
+game. A few bosses have one too.
+
+## Cutscenes
+Conversations are staged with what their `.dlg` files hold: the area's static cameras, who makes which gesture,
+and how long a shot lasts (`tools/kotor_dlg.py`, `campaign.js` `_stage`). A camera that can't see the speaker is
+passed over and the close-up of the mod is used instead. `['cut', shots]` plays shots without words, by KOTOR's
+camera numbers: the kolto tank, Kreia going back to Sion, and the hand.
+
+KOTOR 2's aliens have no recorded lines: the game picks a stock recording by race and mood (`alienvo.2da`), and
+the build does the same.
+
 ## Styles on screen
 - Top left, under the name: a D-pad with two pads per direction, inner = tap, outer = double tap.
   Only the style in use is lit, with its name below. Locked pads are faint.
@@ -148,3 +230,15 @@ When only the double-tap style is unlocked, a single tap selects it.
 
 ## Left to do
 - Manaan's sea suit: find the model.
+
+## Force field doors
+
+Locked force fields are solid. They drop when the step with KOTOR's own console for them is done
+(`drops` in the campaign data) and stay down; on Telos, Bao-Dur takes them down as the party walks up
+(`fieldsBy`). Peragus fuel depot: the fuel line, T3-M4 and the pumping station come on the second
+visit (perEscape), because in KOTOR the fields there only open from their far side.
+
+## Blaster button
+
+The blaster fires when the button is let go: tap = shot, hold = charge shot only. The guard stays up
+while charging.

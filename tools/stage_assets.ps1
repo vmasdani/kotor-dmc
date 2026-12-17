@@ -23,6 +23,14 @@ New-Item -ItemType Directory -Force (Join-Path $assets $pre), $texDir | Out-Null
 $py = if ($Python) { $Python } else { Get-ModPython }
 function Run-Tool($script, [string[]]$a) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools $script) @a }
 
+# textures in lots of 40: a few hundred full paths on one command line are more than Windows allows
+# (32767 characters; the longer the folder the mod is in, the sooner)
+function Convert-Textures([string[]]$files) {
+  for ($k = 0; $k -lt $files.Count; $k += 40) {
+    Run-Tool 'kotor_tpc.ps1' (@($texDir) + $files[$k..([Math]::Min($k + 39, $files.Count - 1))]) | Select-Object -Last 1
+  }
+}
+
 if ($Models.Count) {
   $md = Join-Path $ext 'models'
   Run-Tool 'kotor_extract.ps1' @('extract', $game, $md, ('^(' + ($Models -join '|') + ')\.(mdl|mdx)$')) | Select-Object -Last 1
@@ -50,7 +58,7 @@ print('|'.join(sorted(t[len('$pre'):] for t in s if not os.path.exists(os.path.j
     $raw = Join-Path $ext 'tex_models'
     Run-Tool 'kotor_extract.ps1' @('extract', (Join-Path $game 'TexturePacks\swpc_tex_tpa.erf'), $raw, "^($need)\.(tpc|tga)$") | Select-Object -Last 1
     $files = @(Get-ChildItem $raw | ? { $_.BaseName -match "^($need)$" } | % FullName)
-    if ($files.Count) { Run-Tool 'kotor_tpc.ps1' (@($texDir) + $files) | Select-Object -Last 3 }
+    if ($files.Count) { Convert-Textures $files }
   }
 }
 
@@ -59,7 +67,7 @@ if ($Textures.Count) {
   $re = ($Textures -join '|')
   Run-Tool 'kotor_extract.ps1' @('extract', (Join-Path $game 'TexturePacks\swpc_tex_tpa.erf'), $raw, "^($re)\.(tpc|tga)$") | Select-Object -Last 1
   $files = @(Get-ChildItem $raw | ? { $_.BaseName -match "^($re)$" } | % FullName)
-  if ($files.Count) { Run-Tool 'kotor_tpc.ps1' (@($texDir) + $files) | Select-Object -Last 3 }
+  if ($files.Count) { Convert-Textures $files }
 }
 
 $i = 0

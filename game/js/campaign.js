@@ -16,6 +16,8 @@
 //                                 targets) and turn on the player there (user: there before the objective)
 //                                 (a later fight's enemies wait for their own step if an earlier route passes
 //                                 them, _passes; coming near a waiting enemy starts the fight too, _closeBy)
+//   drops  force field doors (their tags) that go down for good when the step is done; a part's `dropped`:
+//          down from its start, `fieldsBy`: the teammate who opens them on the way (life.js)
 //   spawn [[kind, x, y], ...]     clear: ENEMY_KINDS ids at KOTOR spots (the module's own spawns)
 //   say / then                    dialogue before the step starts / after it ends: [speaker, text] lines, or
 //                                 KOTOR conversation nodes { d: dlg, who: speaker, e: [entry numbers] } whose
@@ -38,9 +40,11 @@
 // Death: back to the last checkpoint (the start of the current step), its enemies reset.
 // Save (localStorage, saveKey: one per game): written at every checkpoint and part change; ?resume=1 picks it up.
 import * as THREE from 'three';
+import { bossShield } from './eshield.js';
 import { Fighter, FIGHTERS } from './boss.js';
 import { Minimap } from './minimap.js';
-import { Life } from './life.js';
+import { Life, fetchSome } from './life.js';
+import { KoltoTank } from './kolto.js';
 import { K2_CAMPAIGNS, K2_SPEAKERS } from './campaign_k2.js';
 import { K2B_CAMPAIGNS, K2B_SPEAKERS } from './campaign_k2b.js';
 import { K2C_CAMPAIGNS, K2C_SPEAKERS } from './campaign_k2c.js';
@@ -2504,11 +2508,12 @@ const GRADES = ['D', 'C', 'B', 'A', 'S'];
 // and they stand still until their scene
 function partActors(p) {
   const actors = new Set();
+  if (p.tank) actors.add(p.tank);
   for (const s of p.steps) {
     for (const [, id] of s.from || []) actors.add(id);
     if (s.fromNpc) actors.add(s.fromNpc);
     for (const a of s.actions || []) {
-      if (['spawn', 'walk', 'face', 'arm', 'remove', 'die', 'shoot', 'strike', 'duel'].includes(a[0])) actors.add(a[1]);
+      if (['spawn', 'walk', 'face', 'arm', 'remove', 'die', 'shoot', 'strike', 'duel', 'place', 'inTank'].includes(a[0]) && a[1] !== 'player') actors.add(a[1]);
       if (['shoot', 'strike', 'duel'].includes(a[0]) || (a[0] === 'face' && a[2] !== 'player')) actors.add(a[2]);
     }
   }
@@ -2582,13 +2587,16 @@ export class Campaign {
   // KOTOR (x, y) -> game position on the floor
   // (a spot just off the walkmesh used to fall back to KOTOR z = 0, metres under the floor on raised
   // areas: the beacon sank out of sight. Now: the nearest walkable floor, else the player's height)
-  spot(kx, ky) {
+  // snap: the spot itself has to be on the floor (an enemy), not only its height
+  spot(kx, ky, snap = false) {
     const w = this.game.world, p = w.toGame(kx, ky, 0, new THREE.Vector3());
     let gy = w.groundAt(p.x, p.z);
     for (let r = 0.75; gy === null && r <= 4; r += 0.75) {
       for (let i = 0; i < 8 && gy === null; i++) {
         const a = i * Math.PI / 4;
-        gy = w.groundAt(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r);
+        const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+        gy = w.groundAt(x, z);
+        if (gy !== null && snap) { p.x = x; p.z = z; }
       }
     }
     p.y = gy ?? this.game.player.pos.y;
@@ -2614,6 +2622,9 @@ export class Campaign {
     for (const s of P.steps) { scan(s.say); scan(s.then); for (const a of s.actions || []) if (a[0] === 'say') scan(a[1]); }
     this.dlgReady = Promise.all([...names].map((n) => fetch('assets/kotor/dlg/' + n + '.json').then((r) => (r.ok ? r.json() : null))
       .then((j) => { if (j) this.dlg[n] = j; }).catch(() => {})));
+    // the gestures KOTOR's conversations ask for (_stage), and extra clips a part's actors need
+    const k2 = gameOf(this.id) === 2 || P.map.startsWith('k2/');
+    fetchSome([k2 ? 'k2/anim_talk' : 'anim_talk', ...(P.clips || [])]).then((r) => { this.gestures = Object.values(r); });
     // the area's own props and (people: true) its neutral NPCs
     // KOTOR's own music for the area (its .git, kotor_module.py): the area theme while exploring
     // (Taris hideout: Bastila's theme), the battle track only while enemies are up (user)
@@ -2631,7 +2642,17 @@ export class Campaign {
         const ld = this.life.doorNear(this.spot(d[0], d[1]), 1.5);
         if (ld) this.kdoors[k] = ld;
       }
+      this.life.raiseFields(P.fieldsBy);
+      for (const t of P.dropped || []) this.life.dropField(t); // taken down in an earlier part
+      for (const t of P.cages || []) this.life.cageOn(t); // the player (or others) locked in force cages
+      for (const t of P.open || []) this.life.propOff(t);
       for (const k of P.locked || []) if (this.kdoors[k]) this.life.setDoor(this.kdoors[k], 'shut');
+    }
+    // the Harbinger's kolto tank (kolto.js): whole, with its patient in it, until its scene has played
+    this.tank = P.tank ? new KoltoTank(g) : null;
+    if (this.tank) {
+      if (P.steps.findIndex((s) => s.actions?.some((a) => a[0] === 'cut')) < (this.resume?.step || 0)) this.tank.break();
+      else this._act(['inTank', P.tank], 0, {});
     }
     // resumed from the save: earlier steps count as done (doors, party changes), the player
     // stands at the saved checkpoint
@@ -2641,9 +2662,13 @@ export class Campaign {
         const s = P.steps[i];
         if (s.gear) g.wearGear();
         for (const o of s.opens || []) this.open(o);
+        for (const t of s.drops || []) this.life?.dropField(t);
         for (const [id, kx, ky] of s.join || []) this._join(id, kx, ky);
         for (const id of s.leave || []) this._leave(id);
-        for (const act of s.actions || []) if (act[0] === 'leave' || act[0] === 'swap') this._leave(act[1]);
+        for (const act of s.actions || []) {
+          if (act[0] === 'leave' || act[0] === 'swap') this._leave(act[1]);
+          if (act[0] === 'hideProp') this.life?.propOff(act[1]);
+        }
       }
       this.stepIdx = k - 1;
       const at = this.resume.at;
@@ -2655,9 +2680,11 @@ export class Campaign {
       }
       if (this.resume.hp) g.player.hp = this.resume.hp;
     }
+    // (KOTOR enters most areas right in front of a closed door)
+    g.clearStart(!this.resume?.at && !P.cages);
     this.checkpoint = g.player.pos.clone();
     if (g.world?.nav) this.minimap = new Minimap(g);
-    $('stageInfo').textContent = `${this.def.name} · part ${this.partIdx + 1}/${this.def.parts.length}${this.def.powers ? '' : ' · no Force powers'}`;
+    $('stageInfo').textContent = `${this.def.name} · part ${this.partIdx + 1}/${this.def.parts.length}${this.def.powers ? '' : ' · no Force powers'} · ${g.gun.name}`;
     // the first lines need their conversations loaded. A chapter's new styles are taught as it starts,
     // or with the gear when it starts without any (_done)
     this.dlgReady.then(() => g.tutor.run(g.story && !g.story.gear ? g.story.fresh : [], () => this.next(), !!g.story?.freshNow && !this.resume?.at));
@@ -2785,7 +2812,7 @@ export class Campaign {
       if (s.type === 'clear' && !s.trigger) continue; // starts the moment its step does
       if (i === this.stepIdx && this.active.started) continue;
       const kinds = s.spawn.filter(([kind]) => !FIGHTERS[kind]?.boss);
-      const spots = kinds.map(([, kx, ky]) => this.spot(kx, ky));
+      const spots = kinds.map(([, kx, ky]) => this.spot(kx, ky, true));
       if (spots.some((p) => taken.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 1.2))) continue;
       if (i > this.stepIdx && this._passes(i, spots)) continue; // on the way there: not before its turn
       this.dormant[i] = kinds.map(([kind], j) => {
@@ -2868,7 +2895,7 @@ export class Campaign {
   _begin() {
     const s = this.step, a = this.active, g = this.game;
     a.started = true;
-    for (const [id, kx, ky] of s.join || []) this._join(id, kx, ky);
+    a.joined = (s.join || []).map(([id, kx, ky]) => this._join(id, kx, ky)).filter(Boolean);
     if (s.type === 'scene') { a.acts = (s.actions || []).slice(); a.st = {}; return; }
     const go = () => {
       // 'clear' spawns its list; a 'boss' step may bring adds in `spawn` too (all must fall)
@@ -2887,7 +2914,7 @@ export class Campaign {
         for (const [kind, kx, ky] of s.spawn || []) {
           const w = left.indexOf(kind);
           if (w >= 0) { left.splice(w, 1); continue; } // woken above
-          const p = this.spot(kx, ky);
+          const p = this.spot(kx, ky, true);
           a.enemies.push(g.spawnKindAt(kind, p.x, p.y, p.z, Math.atan2(pp.x - p.x, pp.z - p.z)));
         }
         // ambient NPCs turning on the player where they stand. Several can share one tag (a pair of
@@ -2911,6 +2938,7 @@ export class Campaign {
         const b = new Fighter(g, g.kotor, p.x, p.y, p.z, yaw, { ...FIGHTERS[s.boss], respawn: false });
         g.enemies.push(b);
         g.scene.add(b.group);
+        bossShield(g, b, s.boss);
         g.boss = b;
         a.enemies.push(b);
         g.popup(FIGHTERS[s.boss].name);
@@ -2925,6 +2953,9 @@ export class Campaign {
     const s = this.step;
     if (this.active.finished) return;
     this.active.finished = true;
+    let down = 0;
+    for (const t of s.drops || []) down += this.life?.dropField(t) || 0;
+    if (down) { this.game.audio.sfx('blastPower', 0.5, 1.5); this.game.popup(down > 1 ? 'FORCE FIELDS DOWN' : 'FORCE FIELD DOWN'); }
     if (s.type === 'boss') this.game.boss = null;
     const after = () => {
       if (s.type === 'exit' || s.exit) { this._endPart(); return; }
@@ -2968,6 +2999,7 @@ export class Campaign {
     const a = new Fighter(g, g.kotor, p.x, p.y, p.z, 0, cfg);
     g.allies.push(a);
     g.scene.add(a.group);
+    return a;
   }
 
   _leave(id) {
@@ -2998,7 +3030,10 @@ export class Campaign {
   update(dt, input) {
     const g = this.game;
     this.life?.update(dt);
+    this.tank?.update(dt);
+    if (this.modal === 'cut') { this._cutTick(dt, input); return; }
     if (!this.modal || this.modal === 'results') this._musicTick(dt);
+    if (this.modal === 'talk' && this._ln?.blank && (this._shotT += dt) >= this._ln.t) { this._advance(); return; }
     if (this.modal === 'talk') { if (input.uiPressed('jump') || input.uiPressed('melee')) this._advance(); return; }
     if (this.modal === 'results') { this._resultsInput(input); return; }
     if (this.modal === 'fade') return;
@@ -3072,6 +3107,11 @@ export class Campaign {
   //   ['swap', allyId, npc]          a teammate leaves the party and becomes an NPC actor
   //   ['leave', allyId]              ['seal', doorKey]  a blast door slams shut (blocks the way)
   //   ['popup', text]
+  //   ['cut', shots, { hide }]       a cutscene: shots { t: s, cam: n, do: actions }; cam = KOTOR's own static camera
+  //                                  of the area (.git CameraList); hide: the party isn't there. A / Y skips it
+  //   ['place', npc | 'player', kx, ky, fx, fy]   stands there at once, facing [fx, fy]
+  //   ['play', npc, clip, loop]     ['body', npc, model]   another body for the same person
+  //   ['inTank', npc]  ['tank', 'start' | 'break']   the kolto tank (kolto.js)
   _act(act, dt, st) {
     const g = this.game, L = this.life, [op] = act;
     const npc = (id) => L?.get(id) || null;
@@ -3098,10 +3138,54 @@ export class Campaign {
       case 'wait': st.t = (st.t || 0) + dt; return st.t >= act[1];
       case 'remove': npc(act[1])?.remove(); return true;
       case 'hideProp': // ['hideProp', tag]: a prop of the area goes away (a force cage switched off)
-        for (const p of L?.props || []) if (p.rec.tag === act[1]) p.model.root.visible = false;
+        if (L?.propOff(act[1])) g.audio.sfx('blastPower', 0.35, 1.5); // a cage: only its field
         return true;
       case 'die': npc(act[1])?.die(); return true;
       case 'popup': g.popup(act[1]); return true;
+      case 'cut':
+        if (!st.on) { st.on = true; this._cutStart(act[1], act[2] || {}, () => { st.done = true; }); }
+        return !!st.done;
+      case 'inTank': {
+        const n = npc(act[1]), T = this.tank;
+        if (n && T?.at) { n.pos.set(T.at.x, n.pos.y + 0.42, T.at.z); n.yaw = -Math.PI / 2; } // facing the way out
+        return true;
+      }
+      case 'tank': this.tank?.[act[1]](); return true;
+      case 'place': {
+        const p = this.spot(act[2], act[3]), yaw = Math.atan2(-act[4], act[5]);
+        if (act[1] === 'player') {
+          g.player.pos.copy(p); g.player.prev?.copy(p); g.player.yaw = yaw; g.camYaw = yaw + Math.PI;
+          for (const [k, al] of g.allies.entries()) {
+            al.pos.set(p.x + Math.sin(yaw) * 1.1 + Math.cos(yaw) * (k ? -1.8 : 1.8), p.y, p.z + Math.cos(yaw) * 1.1 - Math.sin(yaw) * (k ? -1.8 : 1.8));
+            al.yaw = yaw;
+          }
+          return true;
+        }
+        const n = npc(act[1]);
+        if (n) { n.goal = null; n.mode = 'scripted'; n.pos.copy(p); n.yaw = yaw; n.play('pause1'); }
+        return true;
+      }
+      case 'play': {
+        const n = npc(act[1]);
+        if (n) { this._learn(n); n.play(act[2], !!act[3], 1, true); }
+        return true;
+      }
+      case 'chop': { // the blow: the saber's flash and sparks at the hand
+        const n = npc(act[1]);
+        if (n) {
+          const p = n.pos.clone(); p.y += 1.15;
+          g.fx.flash(p, 0xff4a30, 0.9); g.fx.sparks?.(p, 0xff8a50, 22, 4, 0.1, 0.4);
+          g.audio.sfx('sabHitHeavy', 0.9); g.shake?.(0.3);
+        }
+        return true;
+      }
+      case 'body': {
+        const o = npc(act[1]);
+        if (!o || !L.K[act[2]]) return true;
+        const n = L.spawn({ ...o.rec, model: act[2], gamePos: o.pos.clone() }, 'scripted');
+        if (n) { n.yaw = o.yaw; o.remove(); }
+        return true;
+      }
       case 'shoot': {
         const n = npc(act[1]), v = npc(act[2]);
         if (n && v) {
@@ -3172,6 +3256,99 @@ export class Campaign {
     }
   }
 
+  // ---------------------------------------------------------------- cutscenes
+  _cutStart(shots, opts, then) {
+    this.modal = 'cut';
+    this.cut = { shots, opts, i: -1, t: 0, then };
+    document.body.classList.add('talking');
+    this._cutShot(0);
+  }
+  _cutShot(i) {
+    const c = this.cut, s = c.shots[i];
+    c.i = i; c.t = 0;
+    if (s.cam != null) this.cutCam = this._kcam(s.cam) || this.cutCam;
+    for (const a of s.do || []) this._act(a, 0, {});
+  }
+  _cutTick(dt, input) {
+    const c = this.cut, g = this.game;
+    // the party isn't in the picture: KOTOR shows what happened in another room
+    if (c.opts.hide) this._cutHide(true);
+    c.t += dt;
+    if (input.uiPressed('jump') || input.uiPressed('melee')) { // skip: what is left happens at once
+      for (let i = c.i + 1; i < c.shots.length; i++) for (const a of c.shots[i].do || []) this._act(a, 0, {});
+    } else if (c.t < c.shots[c.i].t) return;
+    else if (c.i + 1 < c.shots.length) { this._cutShot(c.i + 1); return; }
+    this.cut = this.cutCam = null;
+    this.modal = null;
+    document.body.classList.remove('talking');
+    if (c.opts.hide) this._cutHide(false);
+    c.then?.();
+  }
+  // one of the area's static cameras in game space
+  _kcam(id) {
+    const c = this.game.lifeDigest?.cams?.[id];
+    if (!c) return null;
+    const a = c[3] * Math.PI / 180, e = (c[4] - 90) * Math.PI / 180;
+    const pos = this.game.world.toGame(c[0], c[1], c[2]);
+    const dir = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+    return { pos, dir, look: dir.clone().add(pos), fov: c[5] };
+  }
+  // does that camera see one of these people? (the campaign stands some of them elsewhere than KOTOR does)
+  _sees(cam, ents) {
+    const ray = new THREE.Raycaster(), v = new THREE.Vector3(), solid = [...(this.game.world.colliders || []), ...(this.life?.props || []).map((p) => p.model.root)], cos = Math.cos(Math.min(75, cam.fov * 0.72) * Math.PI / 180);
+    return ents.some((e) => {
+      if (!e?.pos) return false;
+      v.copy(e.pos).setY(e.pos.y + 1.4).sub(cam.pos);
+      const d = v.length();
+      if (d > 18 || d < 0.5) return false;
+      v.divideScalar(d);
+      if (!(v.dot(cam.dir) > cos)) return false;
+      // nothing solid in between, looked at from both ends: a camera can stand inside a pillar, whose
+      // faces only count from outside (glass and force fields don't hide anyone)
+      const open = (from, dir) => {
+        ray.set(from, dir); ray.far = d - 0.5;
+        return !ray.intersectObjects(solid, true).some((h) => !h.object.material?.transparent && h.object.visible);
+      };
+      const head = e.pos.clone(); head.y += 1.4;
+      return open(cam.pos, v) && open(head, v.clone().negate());
+    });
+  }
+  // what KOTOR's conversation file stages with a line: its camera, and who makes which gesture
+  _learn(ent) {
+    if (!ent?.anim?.add || ent._learnt === this.gestures || !ent.anim.has('tlknorm') && ent.rec?.creature) return;
+    ent._learnt = this.gestures;
+    for (const s of this.gestures || []) ent.anim.add(s);
+  }
+  _gesture(ent, clip, loop) {
+    if (!ent || ent === this.game.player) return;
+    this._learn(ent);
+    if (!ent.anim?.has(clip)) return;
+    (this._posed ||= new Set()).add(ent);
+    if (ent.play && ent.rec) ent.play(clip, loop, 1, true); else ent.gesture = [clip, loop];
+  }
+  _unpose() {
+    for (const e of this._posed || []) { if (e.rec) { if (!e.dead && !e.removed && !e.goal) e.play('pause1'); } else { e.gesture = null; e.anim.play('pause1', { blend: 0.25 }); } }
+    this._posed?.clear();
+  }
+  _stage(ln, ent) {
+    const g = this.game, s = ln.s || {}, people = [g.player, ...g.allies, ...(this.life?.npcs || []).filter((n) => !n.removed)];
+    this._unpose();
+    const cam = s.c != null ? this._kcam(s.c) : null;
+    const want = ln.blank ? people : [ent || g.player];
+    this.cutCam = cam && this._sees(cam, want) ? cam : null;
+    if (!ln.blank && !ln.player && ent && !ent.rec?.creature) this._gesture(ent, 'tlknorm', true); // KOTOR's own default while speaking
+    for (const [who, clip, loop] of s.a || []) {
+      const e = who === 'owner' ? ent : who === 'player' ? null : this.life?.get(who, false) || g.allies.find((x) => x.cfg?.name?.toLowerCase().startsWith(who));
+      this._gesture(e, clip, !!loop);
+    }
+  }
+  // a scene played away from the player (shots: true) or in the dark (bright: true)
+  get lit() { return this.modal === 'cut' ? !!this.cut?.opts.bright : this.modal === 'talk' && !!this._ln?.away; }
+  _cutHide(on) {
+    const g = this.game;
+    for (const o of [g.player.fig.group, ...g.allies.map((a) => a.group)]) if (o) o.visible = !on;
+  }
+
   _marker(goal, dt) {
     const g = this.game, m = this.el.mark;
     // (user: no beacon in the world, only this on-screen cursor with the distance)
@@ -3204,6 +3381,9 @@ export class Campaign {
     // the current step starts over: its enemies go, bolts vanish
     for (const e of a.enemies) if (!e.removed) e.remove();
     g.enemies = g.enemies.filter((e) => !e.removed);
+    // teammates who came in with this step go too: it brings them again (user: they stood there twice)
+    for (const al of a.joined || []) al.remove();
+    g.allies = g.allies.filter((al) => !al.removed);
     if (this.step?.type === 'boss') g.boss = null;
     for (const b of g.bolts) b.kill();
     g.bolts = [];
@@ -3237,7 +3417,8 @@ export class Campaign {
       if (!D) continue;
       for (const i of l.e || []) {
         const e = D.e[i];
-        if (e && e[1].trim()) out.push({ who: l.who || SPEAKERS[e[0]] || e[0] || l.own || '', text: name(e[1]), vo: e[2], tag: e[0], d: l.d, i, D });
+        if (e && e[1].trim()) out.push({ who: l.who || SPEAKERS[e[0]] || e[0] || l.own || '', text: name(e[1]), vo: e[2], tag: e[0], d: l.d, i, D, s: e[4], away: l.shots, ...(l.tag && { tag: l.tag }) });
+        else if (e?.[4]?.c != null && l.shots) out.push({ blank: true, who: '', text: '', tag: e[0], s: e[4], t: e[4].t || 2.5, away: true }); // a shot without words
       }
       for (const i of l.r || []) {
         const r = D.r[i];
@@ -3301,6 +3482,8 @@ export class Campaign {
     const ln = this.queue.shift();
     if (!ln) {
       this.modal = null;
+      this.cutCam = null;
+      this._unpose();
       box.style.display = 'none';
       document.body.classList.remove('talking');
       this.talkCam = null;
@@ -3309,14 +3492,24 @@ export class Campaign {
       return;
     }
     this._ln = ln;
+    box.style.visibility = ln.blank ? 'hidden' : '';
+    this._shotT = 0;
     box.querySelector('b').textContent = ln.who;
     box.classList.toggle('mine', !!ln.player);
     ol.innerHTML = '';
     // the close-up (main.js talk camera): the speaker's face, seen past the listener
     let ent = this._speakerEnt(ln);
-    if (ent && ent !== this.game.player && ent.pos.distanceTo(this.game.player.pos) > 25) ent = null; // too far for a close-up
-    this.talkCam = ent ? { ent, to: ln.player ? (this._lastEnt || null) : this.game.player } : null;
+    // too far for a close-up, unless the scene plays away from the player (shots: true): then past
+    // whoever stands nearest to the speaker
+    let to = ln.player ? (this._lastEnt || null) : this.game.player;
+    if (ent && ent !== this.game.player && ent.pos.distanceTo(this.game.player.pos) > 25) {
+      if (ln.away) to = (this.life?.npcs || []).filter((n) => n !== ent && !n.removed && n.pos.distanceTo(ent.pos) < 25).sort((a, b) => a.pos.distanceTo(ent.pos) - b.pos.distanceTo(ent.pos))[0] || this.game.player;
+      else ent = null;
+    }
+    this.talkCam = ent ? { ent, to } : null;
     if (!ln.player && ent) this._lastEnt = ent;
+    this._stage(ln, ent);
+    if (ln.blank && !this.cutCam) { this._advance(); return; }
     // the line's KOTOR voice-over (assets/audio/vo, from the install)
     if (this._vo) { this._vo.pause(); this._vo = null; }
     if (ln.vo) {

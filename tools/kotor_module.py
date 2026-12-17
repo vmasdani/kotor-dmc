@@ -8,7 +8,7 @@
 #        python kotor_module.py --appearance <2da dir> <row> [<texvar>]     (one appearance row)
 # Writes { creatures: [...], placeables: [...], models: [...], textures: [...] }.
 # Personal use only: reads locally extracted game files.
-import json, os, struct, sys
+import math, json, os, struct, sys
 from kotor_gff import read_gff
 
 
@@ -186,6 +186,13 @@ def digest(mod_dir, tpl_dir, tables, dress=False):
         doors.append(d)
     waypoints = [{'tag': (w.get('Tag') or '').lower(), 'pos': [round(w.get('XPosition', 0), 3), round(w.get('YPosition', 0), 3)]}
                  for w in g.get('WaypointList', [])]
+    # the static cameras its conversations and cutscenes use: [x, y, z, yaw, pitch, field of view] in degrees
+    cams = {}
+    for c in g.get('CameraList', []):
+        p, q = c.get('Position'), c.get('Orientation')
+        if p and q:
+            cams[str(c['CameraID'])] = [round(p[0], 2), round(p[1], 2), round(p[2] + c.get('Height', 0), 2),
+                                        round(math.degrees(2 * math.atan2(q[3], q[0])), 1), round(c.get('Pitch', 90), 1), round(c.get('FieldOfView', 55), 1)]
     models = sorted({c['model'] for c in creatures} | {c['head'] for c in creatures if c.get('head')} | {p['model'] for p in placeables}
                     | {d['model'] for d in doors if d.get('model')})
     textures = sorted({c['tex'] for c in creatures if c.get('tex')})
@@ -195,7 +202,7 @@ def digest(mod_dir, tpl_dir, tables, dress=False):
         ap = ap[0] if ap else {}
     music = {'day': tables.track(ap.get('MusicDay', 0) or 0), 'battle': tables.track(ap.get('MusicBattle', 0) or 0)}
     return {'creatures': creatures, 'placeables': placeables, 'doors': doors, 'waypoints': waypoints, 'models': models, 'textures': textures,
-            'music': music}
+            'music': music, 'cams': cams}
 
 
 def prefixed(d, pre):

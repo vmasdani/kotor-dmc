@@ -59,6 +59,7 @@ export class AnimLib {
     this.bones = data.bones;
     this.banks = data.banks;
     this.nb = data.bones.length;
+    this.parents = data.bones.map((b) => b.parent ?? -1);
     this.mirror = mirror;
     this.bindPos = new Float32Array(this.nb * 3);
     this.bindRot = new Float32Array(this.nb * 4);
@@ -238,6 +239,33 @@ export class Animator {
     this.evaluate();
   }
 
+  // an overlay arm that has to keep pointing the same way (the drawn blaster): the strafes twist the hips
+  // and the spine, and the arm swung along with them (user). Each arm's first bone (the one whose parent
+  // isn't in the mask) gets the model-space rotation it has in the aim pose itself, standing
+  _steady(ov, w) {
+    const par = this.lib.parents, R = this.rot;
+    if (!ov.ref) {
+      const op = ov.clip._p, B = this.base?._p, br = this.lib.bindRot, q = new Float32Array(4), has = new Set(ov.mask);
+      ov.ref = ov.mask.filter((i) => par[i] >= 0 && !has.has(par[i])).map((i) => {
+        const m = new Float32Array([0, 0, 0, 1]), chain = [];
+        for (let k = i; k >= 0; k = par[k]) chain.unshift(k);
+        for (const k of chain) {
+          const t = op.rot[k] || B?.rot[k];
+          if (t) sampleQuat(t, 0, q, 0); else q.set(br.subarray(k * 4, k * 4 + 4));
+          qmulInto(m, 0, m[0], m[1], m[2], m[3], q[0], q[1], q[2], q[3]);
+        }
+        return { i, m, up: chain.slice(0, -1) };
+      });
+    }
+    for (const { i, m, up } of ov.ref) {
+      const p = _p1; p[0] = p[1] = p[2] = 0; p[3] = 1;
+      for (const k of up) qmulInto(p, 0, p[0], p[1], p[2], p[3], R[k * 4], R[k * 4 + 1], R[k * 4 + 2], R[k * 4 + 3]);
+      qmulInto(p, 0, -p[0], -p[1], -p[2], p[3], m[0], m[1], m[2], m[3]);
+      const o = i * 4;
+      nlerpInto(R, o, R[o], R[o + 1], R[o + 2], R[o + 3], p[0], p[1], p[2], p[3], w);
+    }
+  }
+
   evaluate() {
     const c = this.clip;
     if (!c) return;
@@ -277,6 +305,7 @@ export class Animator {
         const o = i * 4;
         nlerpInto(R, o, R[o], R[o + 1], R[o + 2], R[o + 3], T[0], T[1], T[2], T[3], w);
       }
+      if (ov.steady) this._steady(ov, w);
       if (ov.hipPos && op.pos[0]) {
         sampleVec3(op.pos[0], ov.time, T, 0);
         for (let i = 0; i < 3; i++) this.pos[i] += (T[i] - this.pos[i]) * w;

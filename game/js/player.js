@@ -85,9 +85,10 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _h = new THREE.Vector3
 // Blue Rose charge: seconds held per level, damage multiplier per level
 export const CHARGE_STEP = 1.6;   // was 0.7 (user: much slower to charge, like DMC5)
 const CHARGE_MUL = [0, 1, 1.6, 2.4];
-const chargeLevel = (held) => Math.min(3, Math.floor(held / CHARGE_STEP));
+const VOLLEY_STEP = 0.9;          // Ebony & Ivory charge faster
+const chargeLevel = (held, step = CHARGE_STEP) => Math.min(3, Math.floor(held / step));
 
-// Soldiers only: a Jedi guards with the blade (updateGuard).
+// Without a lightsaber only: the saber itself is the guard (updateGuard).
 // Wrist energy shield, KOTOR force-field style: a rounded square of light with scrolling TV
 // scanlines and a bright rim (shader: rounded-box distance in the plane), additive.
 function makeShield() {
@@ -425,8 +426,13 @@ export class Player {
         if (input.released(n) && (this.devilHeld || 0) < 0.35) this.buffer = mk();
         continue;
       }
-      // Ebony & Ivory (user): one shot per press, as fast as the button is pressed
-      if (n === 'gun' && this.rapidGuns && input.pressed(n) && this.rapidShot()) continue;
+      // the blaster fires as the button is let go (user): a tap = a shot, a hold = the charge shot only,
+      // with no shot first, so the guard stays up while charging. Ebony & Ivory: one shot per tap
+      if (n === 'gun' && (g.moveset === 'nero' || this.rapidGuns)) {
+        if (input.released(n) && chargeLevel(this.gunHeld, this.rapidGuns ? VOLLEY_STEP : CHARGE_STEP) === 0
+          && !(this.rapidGuns && this.rapidShot())) this.buffer = mk();
+        continue;
+      }
       if (n === 'gun' && yamatoGun) {
         // fired at once, even mid-attack (user): the swords have no body animation, so they don't
         // wait in the buffer for a cancel window and don't interrupt the move playing
@@ -438,20 +444,21 @@ export class Player {
     if (!input.down('devil')) this.devilHeld = 0;
     if (!input.down('gun')) this.gunHold = 0;
     // Blue Rose charge shot: hold gun; levels at 1.6 / 3.2 / 4.8 s, fire on release
-    // (Nero only: Dante's Ebony & Ivory don't charge)
-    if (input.down('gun') && g.moveset === 'nero') {
-      const before = chargeLevel(this.gunHeld);
+    // Dante's Ebony & Ivory (user): the same, sooner
+    const step = this.rapidGuns ? VOLLEY_STEP : CHARGE_STEP;
+    if (input.down('gun') && (g.moveset === 'nero' || this.rapidGuns)) {
+      const before = chargeLevel(this.gunHeld, step);
       this.gunHeld += dt;
-      if (chargeLevel(this.gunHeld) > before) g.audio.sfx('parryBlast', 0.35, 1.3 + 0.2 * before, 0); // level-up ping
+      if (chargeLevel(this.gunHeld, step) > before) g.audio.sfx('parryBlast', 0.35, 1.3 + 0.2 * before, 0); // level-up ping
     } else {
-      const lv = chargeLevel(this.gunHeld);
+      const lv = chargeLevel(this.gunHeld, step);
       if (lv > 0) this.buffer = { n: 'charge', t: g.time, cmd: null, level: lv };
       this.gunHeld = 0;
     }
-    g.chargeHud(this.gunHeld);
+    g.chargeHud(this.gunHeld, step);
     // charging: the gun hand glows, brighter per charge level
     // charge shot hand glow: blue while charging to level 1, then purple at 2, red at 3 (user)
-    const clv = chargeLevel(this.gunHeld || 0);
+    const clv = chargeLevel(this.gunHeld || 0, step);
     this.fig.setGunGlow?.(this.gunHeld > 0.15 ? 0.3 + 0.7 * clv / 3 : 0, [0x7fc8ff, 0x7fc8ff, 0xb05aff, 0xff3a3a][clv]);
 
     if (this.action) this.updateAction(dt);
@@ -538,13 +545,17 @@ export class Player {
   // Dante's body with Ebony & Ivory: Rebellion and Teräs Käsi
   get rapidGuns() { const m = this.game.moveset; return (m === 'dante' || m === 'balrog' || m === 'balrogKick') && !this.fig.noGun; }
 
+  // the blade guard and its parries need a lightsaber (user): Revan has one from Dantooine on, Meetra from
+  // the one she builds aboard the Ebon Hawk. Before that both hold the energy shield and the drawn blaster
+  get saberGuard() { const g = this.game; return !!g.powers && g.weapon === 'saber' && !g.story?.fists; }
+
   updateShield(dt) {
     // alwaysGuard (Niman, user): the force field stays up the whole time lock-on is held, even mid-move
-    this.shielding = !!this.lockHeld && !this.dead && (this.formDef.alwaysGuard || (!this.action && !this.ovShot));
+    this.shielding = !!this.lockHeld && !this.dead && !this.game.story?.fists /* a bare-handed duel */ && (this.formDef.alwaysGuard || (!this.action && !this.ovShot));
     this.shieldW += ((this.shielding ? 1 : 0) - this.shieldW) * Math.min(1, dt * 14);
     // Niman (user): the field circles round the chest instead of a panel in front
-    // (a Jedi has neither: updateGuard)
-    const jedi = this.game.powers, ring = this.game.moveset === 'niman' && !jedi;
+    // (with a lightsaber neither: updateGuard)
+    const jedi = this.saberGuard, ring = this.game.moveset === 'niman' && !jedi;
     const r = this.ringShield;
     r.visible = ring && this.shieldW > 0.02;
     if (r.visible) {
@@ -586,13 +597,13 @@ export class Player {
       const saber = !!this.fig.k?.sword?.userData.blades?.length;
       this.game.fx.flash(hp, saber ? (SABER_COLORS[this.game.saberColor] || SABER_COLORS.blue) : 0xfff0c0, 0.14);
       this.game.fx.sparks?.(hp, saber ? 0x9fd0ff : 0xffd080, 5, 2.5, 0.1);
-      if (this.game.powers) this.parry(dir, at);
+      if (this.saberGuard) this.parry(dir, at);
       return saber ? true : 'absorb'; // soldier: stopped on the blade, not sent back
     }
     else if (this.form === 'shien' && front && this.action && this.def.kind === 'melee') ok = true;
     if (!ok) return false;
     if (guard) { this.shield.userData.pulse = 1; this.ringShield.userData.pulse = 1; }
-    if (this.game.powers) this.parry(dir, at);
+    if (this.saberGuard) this.parry(dir, at);
     return true;
   }
 
@@ -622,12 +633,12 @@ export class Player {
     this.anim.ov.guard = 'hit';
     this.anim.ov.endAt = c.endAt;
   }
-  // a Jedi's guard while lock-on is held (the soldier keeps the energy shield and the drawn
+  // the saber guard while lock-on is held (only with a lightsaber: saberGuard; without one he keeps the energy shield and the drawn
   // blaster). Returns 'hold' / 'hit' while the blade is up, else null
   updateGuard() {
     const g = this.game, a = this.anim, ov = a.ov;
-    if (!g.powers) return null;
-    const free = !this.action && !this.ovShot && !this.dead && !(this.fig.bare && !g.story?.fists);
+    if (!this.saberGuard) return null;
+    const free = !this.action && !this.ovShot && !this.dead && !this.fig.bare;
     const c = GUARDS[g.moveset]?.hold;
     if (ov?.guard === 'hit' && !ov.ending) { if (!free) a.releaseOverlay(); }
     else if (free && c && this.lockHeld && this.onGround && !this.aimStance && !(this.thrown && !this.thrown.dead)) {
@@ -758,7 +769,9 @@ export class Player {
           const ic = ib && g.lib.get(ib.bank, ib.clip);
           if (ic && this.anim.playOverlay(ic, LOWER_BODY, 0.06, true, true)) this.anim.ov.legs = true;
         }
-        this.def = { ...this.def, dmg: this.def.dmg * CHARGE_MUL[lv], push: this.def.push * (0.8 + 0.2 * lv), name: 'Charge Shot ' + 'I'.repeat(lv) };
+        const n = this.def.volley?.[lv - 1]; // Dante: so many bolts, spread over the clip
+        this.def = n ? { ...this.def, dmg: this.def.volleyDmg[lv - 1], shots: Array.from({ length: n }, (_, i) => 0.1 + 0.65 * i / n), name: 'Charged Volley ' + 'I'.repeat(lv) }
+          : { ...this.def, dmg: this.def.dmg * CHARGE_MUL[lv], push: this.def.push * (0.8 + 0.2 * lv), name: 'Charge Shot ' + 'I'.repeat(lv) };
         g.onPlayerAction(this.action, this.def);
         return true;
       }
@@ -900,15 +913,15 @@ export class Player {
   // lock-on style. The gun arm holds the lock-on aim pose as a looping overlay over idle/strafes;
   // gunActive moves the blaster into the weapon hand and the blade to the other hand.
   updateAimStance() {
-    // a Jedi holds the blade up instead (updateGuard) and raises the blaster only to charge a shot
+    // a Jedi holds the blade up instead (updateGuard), also while charging a shot (user)
     const want = !!this.locked && !this.action && !this.ovShot && this.onGround && !this.fig.noGun
-      && (!this.game.powers || (this.gunHeld > 0.15 && this.anim.ov?.guard !== 'hit'));
+      && !this.saberGuard;
     const a = this.anim;
     if (want) {
       if (!a.ov || !a.ov.aim) {
         const b = this.game.bindings.lockAim || this.game.bindings.shoot;
         const clip = b && this.game.lib.get(b.bank, b.clip);
-        if (clip && a.playOverlay(clip, this.rapidGuns ? BOTH_ARMS : GUN_ARM, 0.12, true)) a.ov.aim = true;
+        if (clip && a.playOverlay(clip, this.rapidGuns ? BOTH_ARMS : GUN_ARM, 0.12, true)) a.ov.aim = a.ov.steady = true;
       }
     } else if (a.ov && a.ov.aim && !a.ov.ending) a.releaseOverlay();
     this.aimStance = want;
@@ -920,6 +933,7 @@ export class Player {
     const b = this.game.bindings.shoot;
     const clip = b && this.game.lib.get(b.bank, b.clip);
     if (!clip || !this.anim.playOverlay(clip, this.rapidGuns ? BOTH_ARMS : GUN_ARM)) return false;
+    this.anim.ov.steady = this.lockHeld;
     this.ovShot = { def, fired: 0 };
     if (def.cooldown) this.gunReadyT = this.game.time + def.cooldown;
     if (def === ACTIONS.shoot) this.game.onPlayerAction('shoot', ACTIONS.shoot);
@@ -1468,18 +1482,19 @@ export class Player {
       let dmg = def.dmg * this.dmgMul(def);
       // V's Final Attack (def.execute): an enemy at or below that share of its health is finished
       // outright; a boss takes x3 instead
-      if (def.execute && e.maxHp && e.hp <= e.maxHp * def.execute) {
+      if (def.execute && !(e.shield > 0) && e.maxHp && e.hp <= e.maxHp * def.execute) {
         dmg = 'poise' in e ? dmg * 3 : e.hp + 1; // duelists / bosses (boss.js Fighter): x3
         g.popup?.('FINISH');
         g.addStyle(60, 'Final Attack');
         g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()), 0x9a7cff);
         g.shake(0.35);
       }
-      // lastMul / lastLaunch: the move's last hit window lands harder (Real Impact's uppercut)
+      // lastMul / lastLaunch / lastPush / lastHeavy: the move's last hit window lands harder (Real Impact's
+      // uppercut, the charged Streak's barrage)
       const last = def.hits && this.hitWindow === def.hits.length - 1;
       if (last && def.lastMul) dmg *= def.lastMul;
       const launchV = (last && def.lastLaunch) || def.launch || 0;
-      e.takeHit({ dmg, dir, push: def.push || 0, launch: launchV, juggle: def.juggle, stun: def.grand ? 1.6 : 0.7 });
+      e.takeHit({ dmg, dir, push: (last && def.lastPush) || def.push || 0, launch: launchV, juggle: def.juggle, stun: def.grand ? 1.6 : 0.7 });
       // syncLaunch (Rising Star): rise with the launched enemy to the same height. Enemies fall at
       // 0.8 gravity (enemy.js), so the same peak needs launchV * sqrt(1 / 0.8) under full gravity
       if (def.syncLaunch && launchV) {
@@ -1488,7 +1503,7 @@ export class Player {
       }
       this.lastHitTime = g.time;
       this._landed = true;
-      g.onHit(e, def, !!def.exceed);
+      g.onHit(e, last && def.lastHeavy ? { ...def, heavyFx: true } : def, !!def.exceed);
       this.disarm(e);
       if (def.tk) this.tkHit(e);
       if (def.grand && (!def.grand.last || last)) this.grandHit(e, def.grand);
@@ -1876,23 +1891,24 @@ export class Player {
 
   fireGun(def, face = true) {
     const g = this.game, f = this.facing();
-    // Nero's charge shot: a slow homing energy blob instead of an instant bolt (main.js Blob)
+    // Nero's charge shot: a big straight bolt that bursts (main.js PlayerBolt)
     if ((this.action === 'chargeShot' || this.action === 'chargeShotAir') && g.fireBlob) {
       const t = this.locked || g.pickTarget(this.pos, f, 30, 0.75);
       if (t && face) this.faceToward(t.pos);
-      const muzzle = this.fig.bonePos(NERO_BONES.gunMount, new THREE.Vector3());
-      g.fireBlob(muzzle, this.facing().clone(), t, { ...def, dmg: def.dmg * this.dmgMul(def) }, this.chargeLv || 1);
-      g.audio.sfx('blastPower', 0.8, 0.7);
+      const muzzle = this.fig.bonePos(def.volley && this.firedShots % 2 ? NERO_BONES.offMount : NERO_BONES.gunMount, new THREE.Vector3());
+      g.fireBlob(muzzle, this.facing().clone(), t, { ...def, dmg: def.dmg * this.dmgMul(def) }, def.volley ? 1 : this.chargeLv || 1);
+      g.fx.muzzle(muzzle, g.gun.color);
+      g.audio.sfx('blastPower', def.volley ? 0.5 : 0.8, def.volley ? 1.1 : 0.7);
       return;
     }
-    // Nero's regular Blue Rose shot: a small fast energy blob (charge shot = the big one)
+    // Nero's regular Blue Rose shot: a fast straight bolt (charge shot = the big one)
     if (g.moveset === 'nero' && def.name === 'Blue Rose' && g.fireBlob) {
       const t = this.locked || g.pickTarget(this.pos, f, 30, 0.75);
       if (t && face) this.faceToward(t.pos);
       const muzzle = this.fig.bonePos(NERO_BONES.gunMount, new THREE.Vector3());
       g.fireBlob(muzzle, this.facing().clone(), t, { ...def, dmg: def.dmg * this.dmgMul(def) }, 0);
       g.audio.sfx('blastPower', 0.6, 1.2);
-      g.fx.flash(muzzle, 0x8fc8ff, 0.2);
+      g.fx.muzzle(muzzle, g.gun.color);
       return;
     }
     const t = this.locked || g.pickTarget(this.pos, f, 30, 0.75);
@@ -1908,7 +1924,7 @@ export class Player {
     } else {
       end.copy(muzzle).addScaledVector(f, 30);
     }
-    g.fx.tracer(muzzle, end);
+    g.fx.tracer(muzzle, end, g.gun.color);
   }
 
   // Force Push: everything in a cone in front (the locked target is turned to first) is blasted
@@ -2096,12 +2112,19 @@ export class Player {
     const [x, , z] = this.anim.rootDelta;
     const ry = this.yaw + (def.rootYaw || 0); // Vergil's trick: one forward dash clip, any direction
     const c = Math.cos(ry), sn = Math.sin(ry);
-    const dx = (x * c + z * sn) * s, dz = (-x * sn + z * c) * s;
+    let dx = (x * c + z * sn) * s, dz = (-x * sn + z * c) * s;
     // def.stopAt (Streak / Stinger charges): no further toward the target once within stopAt m of it
     const t = def.stopAt && (this.locked || this._rmT);
     if (t && t.pos && !t.dead) {
       const tx = t.pos.x - this.pos.x, tz = t.pos.z - this.pos.z;
-      if (Math.hypot(tx, tz) < def.stopAt && dx * tx + dz * tz > 0) return;
+      const len = Math.hypot(dx, dz), along = len > 0 ? (dx * tx + dz * tz) / len : 0;
+      if (Math.hypot(tx, tz) < def.stopAt && along > 0) return;
+      // a fast charge covers metres in one frame: this step ends at stopAt, not behind the target
+      const off2 = tx * tx + tz * tz - along * along, r2 = def.stopAt * def.stopAt;
+      if (along > 0 && off2 < r2) {
+        const k = Math.min(1, (along - Math.sqrt(r2 - off2) + 0.01) / len);
+        dx *= k; dz *= k;
+      }
     }
     this.pos.x += dx;
     this.pos.z += dz;

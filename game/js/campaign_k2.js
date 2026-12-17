@@ -16,9 +16,9 @@ export const claws = (dmg) => [{ clip: 'g0a1', hit: 0.5, dmg, speed: 1 }, { clip
 const F = {
   // Peragus (g_assassindrd00x, Droid_Mining_Mark_One: c_mk1_drd, own rig): the mining droids turned on the
   // station's crew, a cutter up close or a mining laser; the excavators are the Mark II (g_droid_mine_0x)
-  miningDroid: { name: 'Mining Droid', body: 'k2/c_mk1_drd', anim: 'k2/anim_mk1_drd', voice: 'c_drdmk4', hp: 110, walk: 2.1, armor: true,
+  miningDroid: { name: 'Mining Droid', body: 'k2/c_mk1_drd', anim: 'k2/anim_mk1_drd', hp: 110, walk: 2.1, armor: true,
     dmgMul: 0.65, cool: 0.9, reach: 2.0, chest: 0.9, radius: 0.7, attacks: claws(9) },
-  excavator: { name: 'Excavator Droid', body: 'k2/c_mk2_drd', anim: 'k2/anim_mk2_drd', voice: 'c_drdmk4', hp: 170, walk: 1.9, armor: true,
+  excavator: { name: 'Excavator Droid', body: 'k2/c_mk2_drd', anim: 'k2/anim_mk2_drd', hp: 170, walk: 1.9, armor: true,
     dmgMul: 0.75, cool: 0.9, reach: 2.2, chest: 1.1, radius: 0.8, attacks: claws(11),
     ranged: { range: 13, shots: 1, attacks: CREATURE_GUN } },
   // the HK-50 assassin droids (p_hk48...: p_hk47 with the c_hk50 skin, own clips)
@@ -230,7 +230,7 @@ export const K2_CAMPAIGNS = {
             spawn: [['miningDroidC', -56.8, -1], ['miningDroid', -55.9, 4.9], ['miningDroidL', -55.2, 1.8]] },
           { type: 'clear', obj: 'Fight through to central control', trigger: [-45.8, 15.4, 5],
             spawn: [['miningDroidB', -43.1, 23.6], ['miningDroidL', -40.8, 34.8], ['miningDroidC', -28.9, 42.3]] },
-          { type: 'interact', obj: 'Shut the droid controller down', at: [-14.2, 26.6], r: 2.2, label: 'CENTRAL CONTROL',
+          { type: 'interact', obj: 'Shut the droid controller down', at: [-14.2, 26.6], r: 2.2, label: 'CENTRAL CONTROL', drops: ['ffdoor1', 'ffdoor2', 'ffdoor3', 'ffdoor4'],
             then: [{ d: 'k2/102atton', who: ATC, e: [47, 48, 49, 50, 51] }] },
           { type: 'clear', obj: 'Get out before the tunnels burn', trigger: [11.4, 33, 6],
             spawn: [['miningDroid', 15.7, 39.9], ['miningDroidB', 18.7, 28.5]] },
@@ -243,19 +243,15 @@ export const K2_CAMPAIGNS = {
       },
       {
         map: 'k2/103per', title: 'Peragus: Fuel Depot', at: [-93, -13], face: [0.93, 0.37], allies: [], people: ['hk50'],
-        cast: [T3([-45.4, -5.9], [0.7, -0.7])],
         doors: { airsec: [-39, -48.8, 0], airin: [-33.1, -58.1, 0] }, locked: ['airsec', 'airin'],
         steps: [
           { type: 'scene', obj: 'Speak to the droid', trigger: [-88, -11, 4],
             actions: [['face', 'hk50', 'player'], ['say', [{ d: 'k2/103per.hk50', who: HK, e: [7, 8, 9] }]],
               ['say', [{ d: 'k2/103per.hk50', who: HK, e: [17, 20, 21, 22, 23, 24] }]]] },
-          { type: 'clear', obj: 'Follow the fuel lines', trigger: [-33, 18, 7],
-            spawn: [['miningDroidC', -42.3, 15.2], ['miningDroidB', -39.7, 12.2], ['miningDroidL', -20, 24]] },
-          { type: 'clear', obj: 'Clear the pumping station', trigger: [7, 35, 5],
-            spawn: [['excavator', 16.5, 41.9], ['excavatorB', 5.9, 48.4]] },
-          { type: 'interact', obj: 'Power up the maintenance section', at: [-1.2, 43.4], r: 2.4, label: 'EMERGENCY STATION' },
-          { type: 'scene', obj: 'Look for the utility droid', trigger: [-42.6, -7.6, 4],
-            actions: [['spawn', 't3m4'], ['face', 't3m4', 'player'], ['say', [{ d: 'k2/103atton', own: ATC, e: [0, 1, 3] }]]] },
+          // the fuel lines lie behind force fields that only drop from their far side (fuelcon, emerstat):
+          // KOTOR comes there on the way back, with Atton (perEscape)
+          { type: 'clear', obj: 'Follow the maintenance corridor', trigger: [-74, 1, 4],
+            spawn: [['miningDroidC', -72, 9], ['miningDroidB', -78, 20], ['miningDroidL', -65, -3]] },
           { type: 'clear', obj: 'Cross the maintenance section', trigger: [-61, -20, 4],
             spawn: [['excavator', -60.8, -29.1], ['excavatorC', -66.4, -39.7]] },
           { type: 'interact', obj: 'Play the voiceprint at the droid maintenance console', at: [-58.1, -52], r: 2.2, label: 'DROID CONTROL',
@@ -306,7 +302,7 @@ export const K2_CAMPAIGNS = {
       {
         map: 'k2/101per', title: 'Peragus: The Harbinger Docks', at: [-33.5, -7.3], face: [0.8, -0.6], allies: [],
         cast: [ATTON([76, -44], [0.8, -0.6]), KREIA([90.5, -54.2], [-0.3, 0.9]), HK50('hk50', [97.5, -46], [-0.8, -0.5])],
-        hideProps: ['kreia_corpse', 'doorinvblk', 'attoncageblocker', 'attoncage'],
+        hideProps: ['kreia_corpse', 'doorinvblk', 'attoncageblocker'], open: ['attoncage'], // Atton is out of it
         doors: { harbinger: [42.4, -76.5, 0] },
         steps: [
           { type: 'clear', obj: 'Find out who has docked', trigger: [-20, -21, 4],
@@ -351,7 +347,7 @@ export const K2_CAMPAIGNS = {
         ],
       },
       {
-        map: 'k2/152har', title: 'Harbinger: Crew Quarters', at: [22.1, 38.5], face: [0, -1], allies: ['kreiaAlly', 'attonAlly'],
+        map: 'k2/152har', tank: 'darthsion', title: 'Harbinger: Crew Quarters', at: [22.1, 38.5], face: [0, -1], allies: ['kreiaAlly', 'attonAlly'],
         cast: [SION([24.2, -27.2], [1, 0])],
         steps: [
           { type: 'interact', obj: 'Find your old quarters', at: [7.6, 12.2], r: 2.4, label: 'YOUR FOOTLOCKER',
@@ -361,8 +357,13 @@ export const K2_CAMPAIGNS = {
           { type: 'clear', obj: 'Go round through the laboratory', trigger: [-5.8, -19.4, 5],
             spawn: [['sithAssassin', 2.2, -10.1], ['sithAssassin', 3, -26], ['sithAssassin', -1.5, -28.5]] },
           { type: 'scene', obj: 'Look into the medical bay', trigger: [15, -27, 4.5],
-            actions: [['spawn', 'darthsion'], ['wait', 1.4], ['face', 'darthsion', 'player'], ['wait', 1.6],
-              ['walk', 'darthsion', 36.7, -24.7, 1.2], ['remove', 'darthsion']] },
+            // KOTOR's cutscene (sion_cut): its own cameras, the tank drains, bursts, and he walks out
+            actions: [['cut', [
+              { t: 2.2, cam: 9, do: [['tank', 'start']] },
+              { t: 2, cam: 5 },
+              { t: 1.6, do: [['walk', 'darthsion', 36.7, -24.7, 1.2]] },
+              { t: 5, cam: 10 },
+              { t: 0.1, do: [['tank', 'break'], ['remove', 'darthsion']] }], { hide: true }]] },
           { type: 'interact', obj: 'Read the medical records', at: [36.8, -27.2], r: 2.2, label: 'MEDICAL COMPUTER' },
           { type: 'clear', obj: 'Find the way to the engines', trigger: [52, -44, 6],
             spawn: [['sithAssassin', 39.1, -43.6], ['sithAssassin', 41.8, -41.1], ['sithAssassin', 60.1, -43.3], ['sithAssassin', 61.2, -41.3]] },
@@ -373,19 +374,31 @@ export const K2_CAMPAIGNS = {
       },
       {
         // no fight down here in KOTOR 2 either: Sion catches up, Kreia stays behind to face him
-        map: 'k2/153har', title: 'Harbinger: Engine Deck', at: [-18.7, -2], face: [1, 0], allies: ['kreiaAlly', 'attonAlly'],
-        cast: [SION([-20, -1.9], [1, 0])],
+        map: 'k2/153har', clips: ['k2/anim_sion'], models: ['k2/p_kreia1hbb'], title: 'Harbinger: Engine Deck', at: [-18.7, -2], face: [1, 0], allies: ['kreiaAlly', 'attonAlly'],
+        cast: [SION([-20, -1.9], [1, 0]), KREIA([-1.2, -0.1], [0.56, -0.83])],
         doors: { sion: [12.6, -1.9, 0] },
         steps: [
-          { type: 'scene', obj: 'Run for the engine room', trigger: [8, -1.9, 4],
-            actions: [['spawn', 'darthsion'], ['walk', 'darthsion', -4.5, -2, 2.2], ['swap', 'kreiaAlly', 'kreia'], ['face', 'kreia', 'player'],
-              ['say', [{ d: 'k2/153sion', own: 'Darth Sion', e: [2, 11, 13] }]], ['walk', 'kreia', 2, -1.9, 1.6], ['face', 'kreia', 'darthsion'],
-              ['say', [{ d: 'k2/153atton', e: [4, 5, 6, 7, 8, 9, 10] }]]] },
-          { type: 'scene', obj: 'Leave Kreia to hold him off', trigger: [24.9, -1.8, 4],
-            actions: [['seal', 'sion'], ['duel', 'darthsion', 'kreia', 3], ['say', [{ d: 'k2/153atton', e: [0, 2] }]], ['remove', 'darthsion'], ['remove', 'kreia']] },
+          // KOTOR's cutscene (153sion): he comes out of the corridor, Kreia goes back and shuts the door behind her
+          { type: 'scene', obj: 'Run for the engine room', trigger: [33.5, -1.8, 4],
+            actions: [['door', 'sion', 'open'], ['place', 'darthsion', -4, -1.9, 1, 0], ['arm', 'darthsion', 'w_lghtsbr_001', 'red'], ['place', 'player', 37.2, -1.8, -1, 0], ['swap', 'kreiaAlly', 'kreia'],
+              ['place', 'kreia', 35.6, -0.4, -1, 0],
+              ['cut', [{ t: 2.6, cam: 5 }, { t: 4.5, cam: 7, do: [['walk', 'darthsion', 8, -1.9, 2]] }]],
+              ['say', [{ d: 'k2/153sion', own: 'Darth Sion', tag: 'darthsion', shots: true, e: [2] }]], ['face', 'kreia', 'player'], ['say', [{ d: 'k2/153sion', e: [11] }]],
+              ['cut', [{ t: 2.6, cam: 4, do: [['walk', 'kreia', 23, -1.8, 2.2]] }]],
+              ['face', 'kreia', 'player'], ['say', [{ d: 'k2/153sion', e: [13] }]],
+              ['cut', [{ t: 3.4, cam: 7, do: [['place', 'kreia', 18.4, -1.9, -1, 0], ['walk', 'kreia', 9, -1.9, 2.6]] }, { t: 1.6, do: [['seal', 'sion']] }]],
+              ['remove', 'darthsion'], ['remove', 'kreia']] },
           { type: 'interact', obj: 'Find the way into the fuel lines', at: [88.3, 22.2], r: 2.6, label: 'ENGINE CONTROL' },
+          // KOTOR's cutscene (153atton): what happens behind the door, and what the Exile feels of it
           { type: 'scene', obj: 'Get to the fuel line', trigger: [101.6, 36.4, 3.5],
-            actions: [['say', [{ d: 'k2/153atton', e: [15, 17, 18, 20, 21, 22] }]]] },
+            actions: [['say', [{ d: 'k2/153atton', e: [0, 2] }]],
+              ['place', 'kreia', -1.2, -0.08, 0.56, -0.83], ['arm', 'kreia', 'w_shortswrd_001'], ['place', 'darthsion', 0.16, -1.76, -0.56, 0.83], ['arm', 'darthsion', 'w_lghtsbr_001', 'red'],
+              ['say', [{ d: 'k2/153atton', shots: true, e: [3, 4, 5, 6, 7, 8, 9, 10, 11] }]],
+              ['cut', [{ t: 1.3, cam: 10, do: [['play', 'darthsion', 'cuthand']] },
+                { t: 1, do: [['body', 'kreia', 'k2/p_kreia1hbb'], ['chop', 'kreia'], ['play', 'kreia', 'spasm']] },
+                { t: 3.4, cam: 17 }], { bright: true }],
+              ['remove', 'darthsion'], ['remove', 'kreia'],
+              ['say', [{ d: 'k2/153atton', e: [15, 17, 18, 20, 21, 22] }]]] },
           { type: 'exit', obj: 'Cross back into Peragus', at: [110.5, 37.4], r: 2.6 },
         ],
       },
@@ -399,12 +412,20 @@ export const K2_CAMPAIGNS = {
     outfit: MINER, music: 'k2/mus_bat_100.mp3', par: 600,
     parts: [
       {
-        map: 'k2/103per', title: 'Peragus: Fuel Line', at: [-36.8, -18.2], face: [0.7, 0.7], allies: ['attonAlly'],
+        // KOTOR's way through: the utility droid left in the fuel line, the pumping station, and the emergency
+        // station there (emerstat), which takes down the field between it and the hangar's tunnel
+        map: 'k2/103per', title: 'Peragus: Fuel Line', at: [-36.8, -18.2], face: [-0.5, 0.87], allies: ['attonAlly'],
+        cast: [T3([-45.4, -5.9], [0.7, -0.7])],
         steps: [
-          { type: 'clear', obj: 'Get out of the fuel line', trigger: [-29, 12, 8],
-            spawn: [['excavatorB', -20, 24], ['miningDroidC', -14, 16]] },
-          { type: 'clear', obj: 'Fight through the pumping station', trigger: [6.4, 36, 5],
+          { type: 'scene', obj: 'Look around the fuel line', trigger: [-42.6, -7.6, 4],
+            actions: [['spawn', 't3m4'], ['face', 't3m4', 'player'], ['say', [{ d: 'k2/103atton', own: AT, e: [0, 1, 3] }]]] },
+          { type: 'clear', obj: 'Get to the pumping station', trigger: [-17, 5, 5],
+            spawn: [['excavatorB', -10, 22], ['miningDroidC', -12, 18], ['miningDroidB', -2, 13]] },
+          { type: 'clear', obj: 'Clear the pumping station', trigger: [6.4, 36, 5],
             spawn: [['excavator', 16.5, 41.9], ['excavatorC', 5.9, 48.4], ['excavatorB', -2, 50]] },
+          { type: 'interact', obj: 'Power up the emergency station', at: [-1.2, 43.4], r: 2.4, label: 'EMERGENCY STATION', drops: ['fieldfuel'] },
+          { type: 'clear', obj: 'Get out past the force field', trigger: [-24, 20, 5],
+            spawn: [['miningDroidC', -33, 18], ['miningDroidB', -42.3, 15.2], ['excavatorB', -39.7, 12.2]] },
           { type: 'exit', obj: 'Reach the hangar bay', at: [-5.7, 59.6], r: 3 },
         ],
       },
@@ -413,15 +434,22 @@ export const K2_CAMPAIGNS = {
         cast: [T3([4.5, 51.5], [0, 1])],
         doors: { traffic: [9.5, 49.8, 0] }, locked: ['traffic'],
         steps: [
-          { type: 'clear', obj: 'Cross the storage bay', trigger: [-27, 75, 5],
+          // where KOTOR has them: the landing of the ramp, then the deck 8 m above the entrance
+          { type: 'clear', obj: 'Go up the ramp', trigger: [-28, 102, 5],
+            spawn: [['miningDroidB', -14.1, 111], ['miningDroidC', -29.9, 113]] },
+          { type: 'clear', obj: 'Cross the storage bay', trigger: [-17, 86, 5],
             spawn: [['miningDroidB', -18.2, 78.9], ['miningDroidC', -11.9, 72.6], ['miningDroidL', -18.2, 74.5]] },
           { type: 'scene', obj: 'Open the hangar door', trigger: [4, 55, 4.5],
             actions: [['spawn', 't3m4'], ['face', 't3m4', 'player'], ['say', [{ d: 'k2/106atton', e: [1, 2, 3, 4, 5] }]]], opens: ['traffic'] },
           { type: 'interact', obj: 'Release the docking clamps', at: [0, 37.8], r: 2.4, label: 'HANGAR CONTROL' },
           { type: 'clear', obj: 'Go round to the hangar', trigger: [17, 47, 6],
-            spawn: [['excavator', 21.2, 42.3], ['excavatorB', 32.9, 38.2], ['excavatorC', 45.9, 43.3]] },
-          { type: 'clear', obj: 'Clear the decontamination section', trigger: [49, 34, 6],
-            spawn: [['excavator', 47.1, 21.6], ['excavatorB', 40.8, 15.5], ['excavator', 34.7, 26.1]] },
+            spawn: [['excavator', 21.2, 42.3], ['excavatorB', 32.9, 38.2]] },
+          { type: 'clear', obj: 'Cross the gallery', trigger: [36, 50, 6],
+            spawn: [['excavator', 42.5, 62.2], ['excavatorC', 40.6, 55.5]] },
+          { type: 'clear', obj: 'Go down the ramp', trigger: [66, 57, 6],
+            spawn: [['excavator', 82, 59.2], ['excavatorB', 80.5, 47.5]] },
+          { type: 'clear', obj: 'Clear the decontamination section', trigger: [57, 46, 6],
+            spawn: [['excavatorC', 45.9, 43.3], ['excavatorB', 49.4, 33.7]] },
           { type: 'exit', obj: 'Reach the Ebon Hawk', at: [9.4, 9], r: 3.5 },
         ],
       },
@@ -488,13 +516,18 @@ export const K2_CAMPAIGNS = {
         map: 'k2/202tel', title: 'Citadel Station: Security Cells', at: [-27.5, -2], face: [0.38, -0.92], allies: [], people: ['202_gren'],
         cast: [ATTON([-24.7, -1.6], [0, -1]), KREIA([-27.5, -8], [0.6, 0.6]),
           person('202_rem', 'n_repsold', [-22.4, -12.6], [0, 1], { head: 'k2/comm_w_m', tex: 'k2/n_tsfoff01' })],
+        cages: ['cage_player', 'cage_party'],
         steps: [
           { type: 'scene', obj: 'Wait in the holding cells',
             actions: [['spawn', 'atton'], ['spawn', 'kreia'], ['face', '202_gren', 'player'],
               ['say', [{ d: 'k2/202grenn', own: GR, e: [119, 120, 121, 123, 125] }]], ['remove', '202_gren'], ['wait', 1.5],
               ['say', [{ d: 'k2/202grenn', e: [127] }]], ['spawn', '202_rem'], ['walk', '202_rem', -25.5, -4.8, 1.6], ['face', '202_rem', 'player'],
-              ['say', [{ d: 'k2/202grenn', e: [129, 131, 132, 133, 134, 135, 136, 137, 139, 140, 142, 144, 145] }]]] },
-          { type: 'boss', obj: 'Survive the assassin', boss: 'batuRem', fromNpc: '202_rem', at: [-25.5, -4.8], trigger: [-25.5, -4.8, 60] },
+              ['say', [{ d: 'k2/202grenn', e: [129, 131, 132, 133, 134, 135, 136, 137, 139, 140, 142, 144, 145] }]],
+              // he switches the three fields off at the panel and all of them fight him
+              ['walk', '202_rem', -22.5, -4.7, 2], ['hideProp', 'cage_player'], ['hideProp', 'cage_party'], ['hideProp', 'forcecage_player'], ['hideProp', 'forcecage_kreia'], ['hideProp', 'forcecage_atton'],
+              ['wait', 0.6], ['remove', 'atton'], ['remove', 'kreia']] },
+          { type: 'boss', obj: 'Survive the assassin', boss: 'batuRem', fromNpc: '202_rem', at: [-22.5, -4.7], trigger: [-25.5, -4.8, 60],
+            join: [['attonAlly', -24.7, -1.8], ['kreiaAlly', -27.5, -7.7]] },
           { type: 'scene', obj: 'Answer to the security force', exit: true,
             actions: [['wait', 1.5], ['spawn', '202_gren'], ['spawn', '202_tsf1'], ['spawn', '202_tsf2'], ['walk', '202_gren', -25.2, -5.6, 2.4], ['face', '202_gren', 'player'],
               ['say', [{ d: 'k2/202grenn', own: GR, e: [103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 116, 117] }]]] },
@@ -690,7 +723,7 @@ export const K2_CAMPAIGNS = {
     parts: [
       {
         map: 'k2/232tel', title: 'Telos: Underground Base', at: [-5, -5.7], face: [0, 1], allies: ['baodurAlly', 'attonAlly'],
-        doors: { first: [-4.9, 9.5, 0] }, locked: ['first'],
+        doors: { first: [-4.9, 9.5, 0] }, locked: ['first'], fieldsBy: 'Bao-Dur', // his arm gets through them
         steps: [
           { type: 'scene', obj: 'Get through the shielded door', trigger: [-5, 4.6, 3.5], opens: ['first'],
             actions: [['say', [{ d: 'k2/232bdur', who: BD, e: [0, 1, 3, 4] }]]] },
@@ -758,6 +791,7 @@ export const K2_CAMPAIGNS = {
             spawn: [['echaniStaff', -48, 70.5], ['echaniStaff', -45.5, 72.3], ['echaniStaff', -40, 63.5], ['echaniStaff', -38.4, 65], ['echaniStaff', -42.9, 63.7]] },
           { type: 'scene', obj: 'Free your companions', trigger: [1.2, 69.8, 4],
             actions: [['spawn', 'atton'], ['spawn', 'kreia'], ['spawn', 'baodur'], ['hideProp', 'atton_cage_block'], ['hideProp', 'kreia_cage_block'], ['hideProp', 'baodur_cage_block'],
+              ['hideProp', 'attoncell'], ['hideProp', 'kreiacell'], ['hideProp', 'forcecage2bd'],
               ['face', 'kreia', 'player'], ['face', 'atton', 'player'], ['say', [{ d: 'k2/262atton', who: AT, e: [48, 60, 62, 63, 64, 67, 68] }]],
               ['face', 'kreia', 'player'], ['say', [{ d: 'k2/262kreia', own: KR, e: [1, 2, 7, 8, 14, 12, 26] }]],
               ['remove', 'atton'], ['remove', 'kreia'], ['remove', 'baodur']] },

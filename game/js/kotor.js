@@ -256,7 +256,10 @@ export class Retarget {
         const a = new THREE.Vector3(), b = new THREE.Vector3();
         src.restP(sc, a); src.restP(sb, b);
         const ds = _w.subVectors(a, b).normalize();
-        off.setFromUnitVectors(dk, ds);
+        // the collar bones of KOTOR's women slope down 36 degrees (the men's 7, Nero's go up 9): lined up
+        // with Nero's they pushed the shoulders up to the ears (user). They keep their own slope and only
+        // move along with his
+        if (!(/collar/.test(kn) && dk.angleTo(ds) > 0.45)) off.setFromUnitVectors(dk, ds);
       }
       const srcRestInv = new THREE.Quaternion(); src.restQ(sb, srcRestInv); srcRestInv.invert();
       this.mapped[i] = { sb, A: off.multiply(this.restWQ[i]), srcRestInv };
@@ -312,6 +315,12 @@ export class KAnimator {
     this.fromP = Array.from({ length: N }, () => new THREE.Vector3());
     this.clip = null; this.time = 0; this.speed = 1; this.loop = true;
     this.blend = 0; this.blendDur = 0;
+  }
+
+  // more clips for the same skeleton (a conversation's gestures)
+  add(animSet) {
+    const extra = new KAnimator(this.model, animSet);
+    for (const [n, c] of extra.clips) if (!this.clips.has(n)) this.clips.set(n, c);
   }
 
   has(name) { return this.clips.has(name); }

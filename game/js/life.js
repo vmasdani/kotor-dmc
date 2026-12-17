@@ -7,7 +7,7 @@
 // drive them by resref / tag: walk somewhere, shoot or strike another NPC, die, turn hostile.
 import * as THREE from 'three';
 import { KModel, KAnimator, fetchModels, makeProp, addSaberBlade } from './kotor.js';
-import { txiFlags } from './world.js';
+import { txiFlags, flipbook } from './world.js';
 
 const _v = new THREE.Vector3();
 const NEAR = 55;          // m: NPCs further than this from the player skip animation updates
@@ -121,7 +121,7 @@ export class Npc {
         this.wait -= dt;
         if (this.wait <= 0) {
           const r = this.mode === 'patrol' ? [6, 14] : [1.5, 5];
-          const q = g.world.randomPoint(this.home.x, this.home.z, r[0], r[1]);
+          const q = g.world.randomPoint(this.home.x, this.home.z, r[0], r[1], this.home.y);
           if (q && Math.abs(q.y - this.home.y) < 1.5) { this.goal = q; this.speed = this.mode === 'patrol' ? 1.5 : 1.1 + Math.random() * 0.4; }
           this.wait = 3 + Math.random() * 6;
         }
@@ -195,17 +195,42 @@ export class Life {
       m.root.position.set(p.pos[0], p.pos[1], p.pos[2]);
       w.group.add(m.root);
       this.props.push({ rec: p, model: m });
-      if (p.model.startsWith('k2/')) this._glow(m);
+      if (p.model.startsWith('k2/') || /fccage/.test(p.model)) this._glow(m); // (KOTOR 1: the Leviathan's torture cages)
     }
   }
 
-  // KOTOR 2 props with energy fields (Peragus force cages): those panels are glow, not solid sheets
-  _glow(m) {
+  // force cages: with the field up nobody walks in or out, with it down the frame stays (user)
+  cageOn(tag) {
+    for (const p of this.props) {
+      if (p.rec.tag !== tag || p.walls) continue;
+      const w = this.game.world, c = w.toGame(...p.rec.pos), h = 0.85;
+      p.walls = [[-h, -h, h, -h], [h, -h, h, h], [h, h, -h, h], [-h, h, -h, -h]].map(([a, b, d, e]) => w.addBlocker(c.x + a, c.z + b, c.x + d, c.z + e));
+    }
+  }
+  // a prop switched off: a cage loses its field, anything else goes away
+  propOff(tag) {
+    let n = 0;
+    for (const p of this.props) {
+      if (p.rec.tag !== tag) continue;
+      for (const b of p.walls || []) this.game.world.removeBlocker(b);
+      p.walls = null;
+      const field = [];
+      p.model.root.traverse((o) => { if (o.isMesh && /frcdist/.test(o.material?.map?.name || '')) field.push(o); });
+      if (field.length) { n++; for (const o of field) o.visible = false; } else p.model.root.visible = false;
+    }
+    return n;
+  }
+
+  // KOTOR 2 props with energy fields (Peragus force cages) and the force field doors of both games: those
+  // panels are glow, not solid sheets. Their pictures are flipbooks
+  _glow(m, opacity = 0.28) {
     txiFlags().then((f) => m.root.traverse((o) => {
       const t = o.isMesh && o.material?.map?.name;
+      if (t) flipbook(o.material, f.cycle[t]);
       if (!t || !(f.additive.has(t) || /frcdist/.test(t))) return;
-      o.material = new THREE.MeshBasicMaterial({ map: o.material.map, transparent: true, opacity: 0.28,
+      o.material = new THREE.MeshBasicMaterial({ map: o.material.map, transparent: true, opacity,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      flipbook(o.material, f.cycle[t]);
       o.castShadow = false;
     }));
   }
@@ -251,6 +276,7 @@ export class Life {
       // it's no barrier here, and its shimmer read as a cloud in the doorway (user)
       if (this.pass.has(d.tag)) m.root.visible = false;
       w.group.add(m.root);
+      this._glow(m, 0.14);
       // KOTOR 2's force field doors: their clips push the field metres away through the walls while it
       // fades out; here it just switches off
       const A = /(dor_per0[46]|mydoor2)$/.test(d.model) ? null : K[doorAnim(d.model)];
@@ -265,6 +291,30 @@ export class Life {
         state: d.to && !this.pass.has(d.tag) ? 'shut' : 'auto' };
       this.doors.push(door);
       this.setDoor(door, door.state);
+    }
+  }
+  // force fields (user: no walking through them). Locked ones stay up until the part drops them by
+  // their tag, the way KOTOR's own consoles do (campaign.js `drops`), and then stay down. `by`: a
+  // teammate who takes them down as the party walks up (Bao-Dur's arm on Telos)
+  fieldDoors() { return this.doors.filter((d) => d.rec.locked && !d.rec.to && !this.pass.has(d.rec.tag) && isField(d.rec)); }
+  raiseFields(by) {
+    for (const d of this.fieldDoors()) { if (by) d.by = by; this.setDoor(d, 'shut'); }
+  }
+  dropField(tag) {
+    let n = 0;
+    for (const d of this.fieldDoors()) if (d.rec.tag === tag && d.state === 'shut') { this.setDoor(d, 'open'); n++; }
+    return n;
+  }
+  _fieldBreaker(dt) {
+    const g = this.game, p = g.player.pos;
+    for (const d of this.doors) {
+      if (!d.by || d.state !== 'shut') continue;
+      const near = Math.hypot(p.x - d.at.x, p.z - d.at.z) < 4 && Math.abs(p.y - d.at.y) < 3 && g.allies.some((a) => a.cfg.name === d.by);
+      d.byT = near ? (d.byT || 0) + dt : 0;
+      if (d.byT < 0.9) continue;
+      this.setDoor(d, 'open');
+      g.audio.sfx('blastPower', 0.5, 1.5);
+      g.fx.flash(new THREE.Vector3(d.at.x, d.at.y + 1.3, d.at.z), 0xb98aff, 1.6);
     }
   }
   setDoor(d, state) {
@@ -294,6 +344,7 @@ export class Life {
     return d && d.rec.to ? d : null;
   }
   _updateDoors(dt) {
+    this._fieldBreaker(dt);
     const g = this.game, who = [g.player, ...g.allies, ...g.enemies.filter((e) => !e.dead), ...this.npcs.filter((n) => !n.dead)];
     for (const d of this.doors) {
       const want = d.state === 'open' ? true : d.state === 'shut' ? false
@@ -359,6 +410,8 @@ export async function loadLife(mapId) {
     return await r.json();
   } catch { return null; }
 }
+
+const isField = (r) => /(dor_per0[46]|mydoor2)$/.test(r.model) || /^ff(ield)?_/.test(r.tag);
 
 export async function fetchSome(names) {
   const out = {};

@@ -19,10 +19,17 @@ Bundled in `runtime/python/` by `tools/build_runtime.ps1`, unmodified, each with
 - **mmh3**: MIT licence. https://github.com/hajimes/mmh3
 - **zstandard** (python-zstandard): BSD 3-Clause licence. https://github.com/indygreg/python-zstandard
 
-## Not included (downloaded automatically during setup)
+Bundled in `runtime/vgmstream/`, the official Windows build, unmodified (a source checkout downloads
+it during setup instead). Used to decode the DMC5 voice and sound banks; licence texts are in
+`runtime/vgmstream/COPYING` and `runtime/vgmstream/licenses/`:
 
-- **vgmstream** (`tools/vgmstream/`, used to decode DMC5 voice banks): see its own licence at
-  https://vgmstream.org/
+- **vgmstream** r2168: ISC-style licence. https://github.com/vgmstream/vgmstream
+- **FFmpeg** (`av*.dll`, `swresample*.dll`): LGPL 2.1 or later. Source: https://ffmpeg.org/ and the
+  build scripts in the vgmstream repository
+- **mpg123** (`libmpg123-0.dll`): LGPL 2.1. Source: https://www.mpg123.de/
+- **libvorbis**, **Speex**, **CELT**: BSD licences, Xiph.Org. https://xiph.org/
+
+These are separate DLLs that you may replace with your own builds.
 
 ## Format references (no code copied)
 

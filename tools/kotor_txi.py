@@ -1,6 +1,7 @@
 # KOTOR texture flags from their TXI text (embedded at the end of a .tpc, or a .txi file next to
 # a .tga): which textures keep an environment / bump map mask in their alpha channel (drawn
-# opaque) and which are blended additively. Every other texture with an alpha channel uses it as
+# opaque), which are blended additively, and which are flipbooks (proceduretype cycle: a grid of
+# frames, [columns, rows, frames per second]). Every other texture with an alpha channel uses it as
 # transparency: scorch-mark decals, grates, foliage. The game reads the manifest (world.js).
 #
 # Usage: python kotor_txi.py <extracted dir> <out.json>
@@ -9,7 +10,13 @@
 import json, os, re, sys
 
 MASK = re.compile(rb'^\s*(envmaptexture|bumpyshinytexture|bumpmaptexture)\b', re.I | re.M)
+CYCLE = re.compile(rb'^\s*proceduretype\s+cycle\b', re.I | re.M)
 ADD = re.compile(rb'^\s*blending\s+additive\b', re.I | re.M)
+
+
+def number(t, key, default):
+    m = re.search(rb'^\s*' + key + rb'\s+([\d.]+)', t, re.I | re.M)
+    return float(m.group(1)) if m else default
 
 
 def txi_of(path):
@@ -23,7 +30,7 @@ def txi_of(path):
 
 
 def main(root, out):
-    mask, add = set(), set()
+    mask, add, cycle = set(), set(), {}
     for dp, _, fs in os.walk(root):
         pre = 'k2/' if os.path.relpath(dp, root).replace('\\', '/').split('/')[0] == 'kotor2' else ''
         for f in fs:
@@ -35,8 +42,10 @@ def main(root, out):
                 mask.add(pre + n.lower())
             if ADD.search(t):
                 add.add(pre + n.lower())
-    json.dump({'mask': sorted(mask), 'additive': sorted(add)}, open(out, 'w'), separators=(',', ':'))
-    print('%s: %d with an alpha mask, %d additive' % (os.path.basename(out), len(mask), len(add)))
+            if CYCLE.search(t):
+                cycle[pre + n.lower()] = [int(number(t, b'numx', 1)), int(number(t, b'numy', 1)), number(t, b'fps', 8)]
+    json.dump({'mask': sorted(mask), 'additive': sorted(add), 'cycle': cycle}, open(out, 'w'), separators=(',', ':'))
+    print('%s: %d with an alpha mask, %d additive, %d flipbooks' % (os.path.basename(out), len(mask), len(add), len(cycle)))
 
 
 if __name__ == '__main__':

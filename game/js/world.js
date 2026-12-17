@@ -9,8 +9,27 @@ import { KModel, K2G, textureHasAlpha } from './kotor.js';
 let _txi = null;
 export function txiFlags() {
   return (_txi ||= fetch('assets/kotor/tex/_txi.json').then((r) => r.json())
-    .then((j) => ({ loaded: true, mask: new Set(j.mask), additive: new Set(j.additive) }))
-    .catch(() => ({ loaded: false, mask: new Set(), additive: new Set() })));
+    .then((j) => ({ loaded: true, mask: new Set(j.mask), additive: new Set(j.additive), cycle: j.cycle || {} }))
+    .catch(() => ({ loaded: false, mask: new Set(), additive: new Set(), cycle: {} })));
+}
+// Flipbook textures (TXI "proceduretype cycle": force fields, monitors, warning lights): the picture is a
+// grid of frames shown one after the other, not one big picture. cyc: [columns, rows, frames per second]
+const clock = { get value() { return performance.now() / 1000; } };
+export function flipbook(mat, cyc) {
+  if (!cyc || mat.userData.cycle) return;
+  mat.userData.cycle = true;
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    before.call(mat, sh, r);
+    sh.uniforms.cycT = clock;
+    sh.uniforms.cyc = { value: new THREE.Vector3(...cyc) };
+    sh.fragmentShader = 'uniform float cycT;\nuniform vec3 cyc;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      float cycF = floor( mod( cycT * cyc.z, cyc.x * cyc.y ) );
+      vec2 cycUv = ( clamp( fract( vMapUv ), 0.01, 0.99 ) + vec2( mod( cycF, cyc.x ), floor( cycF / cyc.x ) ) ) / cyc.xy;
+      diffuseColor *= textureGrad( map, cycUv, dFdx( vMapUv ) / cyc.xy, dFdy( vMapUv ) / cyc.xy );`);
+  };
+  mat.customProgramCacheKey = () => key + '|flipbook';
+  mat.needsUpdate = true;
 }
 import { NavGrid } from './nav.js';
 
@@ -115,6 +134,7 @@ export class KotorWorld {
       m.root.quaternion.identity();
       m.root.position.fromArray(r.pos);
       this.group.add(m.root);
+      (this.roomModels ||= new Map()).set(r.name, m); // rooms with a scene of their own (kolto.js)
       m.root.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = false;
@@ -145,6 +165,7 @@ export class KotorWorld {
         if (o.material.map) {
           const mat = o.material, tn2 = mat.map.name;
           Promise.all([txiFlags(), textureHasAlpha(mat.map)]).then(([f, a]) => {
+            flipbook(mat, f.cycle[tn2]);
             if (f.additive.has(tn2)) {
               mat.transparent = true; mat.blending = THREE.AdditiveBlending; mat.depthWrite = false; mat.needsUpdate = true;
               return;
@@ -360,13 +381,15 @@ export class KotorWorld {
     }
   }
 
-  randomPoint(cx, cz, rmin, rmax) {
+  // cy: the floor it has to be on (a storey up, the floor below is no good: enemies brought back to the
+  // player in the Peragus hangar ended up under the deck)
+  randomPoint(cx, cz, rmin, rmax, cy = 0) {
     for (let i = 0; i < 60; i++) {
       const a = Math.random() * Math.PI * 2, d = rmin + Math.random() * (rmax - rmin);
       const x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d;
-      const y = this._groundRaw(x, z, 4);
-      if (y !== null && Math.abs(y) < 2.5) return new THREE.Vector3(x, y, z);
+      const y = this._groundRaw(x, z, cy + 2);
+      if (y !== null && Math.abs(y - cy) < 2.5) return new THREE.Vector3(x, y, z);
     }
-    return new THREE.Vector3(cx, 0, cz);
+    return new THREE.Vector3(cx, cy, cz);
   }
 }

@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { KModel, KAnimator, makeProp, addSaberBlade, addTrailAnchor, stepPropTrails, removePropTrails } from './kotor.js';
 import { TUNING } from './moves.js';
+import { makeLaser, setLaser } from './enemy.js';
 import { voiceFor } from './audio.js';
 
 const _v = new THREE.Vector3();
@@ -212,7 +213,7 @@ export class Fighter {
 
   // grunts: small floating health bar like the troopers'
   _makeSpriteBar() {
-    const mk = (c, o) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: c, opacity: o, transparent: true, depthTest: false })); s.center.set(0, 0.5); s.renderOrder = 10; this.game.scene.add(s); return s; };
+    const mk = (c, o) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: c, opacity: o, transparent: true, depthTest: false })); s.center.set(0, 0.5); s.renderOrder = 10; s.visible = false; this.game.scene.add(s); return s; }; // hidden until the first update() sizes it
     this.sBg = mk(0x000000, 0.55); this.sFg = mk(0xe03030, 1);
   }
 
@@ -275,6 +276,7 @@ export class Fighter {
     if (this.hasToken && state !== 'attack') { this.game.releaseToken(this); this.hasToken = false; }
     if (state === 'attack' && this.state !== 'attack') this._say('atk', this.cfg.ally ? 0.22 : this.cfg.boss ? 0.45 : 0.18);
     this.state = state; this.stateT = 0; this.anim.play(clip, opts);
+    if (this.laser) this.laser.visible = false;
   }
 
   // Snatch: grunts are yanked to the player like troopers; bosses and big enemies (rancors) don't
@@ -325,7 +327,7 @@ export class Fighter {
               g.fx.tracer(from, t.chestPos(new THREE.Vector3()));
               g.audio.sfx('blast', 0.5);
             } else g.audio.sfx(this.cfg.saber ? 'sabHitHeavy' : 'hitBlastFlesh', 0.6);
-            t.takeHit({ dmg: this.cfg.allyDmg, dir, push: rng ? 0.3 : 2, stun: 0.5, gun: !!rng });
+            t.takeHit({ dmg: this.cfg.allyDmg, dir, push: rng ? 0.3 : 2, stun: 0.5, gun: !!rng, ally: true });
           }
         }
       }
@@ -376,6 +378,7 @@ export class Fighter {
     if (this.dead || this.removed) return;
     if (this.cfg.cloak) this._cloak(dt);
     if (this.state !== 'idle') this._idle();
+    if (this.gesture) this.anim.play(this.gesture[0], { loop: this.gesture[1], blend: 0.25 }); // campaign.js _stage
     this.group.rotation.y = this.yaw;
     this.anim.update(dt);
     this._trails(); // keeps fading a swing's trail (user: trails got left hanging in the air)
@@ -418,7 +421,7 @@ export class Fighter {
       this.lostT = (gy === null && !this.air) || this.pos.y < player.pos.y - 8 ||
         Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > 45 ? (this.lostT || 0) + dt : 0;
       if (this.lostT > 1.5) {
-        const p = this.game.world.randomPoint(player.pos.x, player.pos.z, 6, 9);
+        const p = this.game.world.randomPoint(player.pos.x, player.pos.z, 6, 9, player.groundY ?? player.pos.y);
         this.pos.set(p.x, p.y, p.z);
         this.air = false; this.vel.set(0, 0, 0); this.lostT = 0;
         gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
@@ -476,6 +479,12 @@ export class Fighter {
       case 'rise': if (this.anim.finished) { this._idle(); this.cool = 1.5; } break;
       case 'attack': {
         const a = this.atk, t = this.stateT * a.speed;
+        // the aiming line while a shot winds up, like the troopers' (user: the droids fired without one)
+        if (this.atkRanged && !this.atkHit && !player.dead && this.game.enemyFire) {
+          const L = this.laser ||= makeLaser(this.game.scene), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+          setLaser(L, new THREE.Vector3(this.pos.x + fx * 0.5, this.pos.y + 1.35, this.pos.z + fz * 0.5), player.fig.bonePos(2, new THREE.Vector3()));
+          L.visible = t < a.hit * 0.6 || Math.floor(t * 20) % 2 === 0; // blinks just before the shot
+        } else if (this.laser) this.laser.visible = false;
         if (!this.atkHit && t >= a.hit && this.atkRanged) {
           // gunslinger (Calo Nord, Saul Karath): blaster bolts at the player
           this.atkHit = true;
@@ -631,6 +640,7 @@ export class Fighter {
     this.removed = true;
     if (this.hasToken) { this.game.releaseToken(this); this.hasToken = false; }
     this.game.scene.remove(this.group);
+    if (this.laser) this.game.scene.remove(this.laser);
     if (this.prop) removePropTrails(this.prop);
     if (this.sFg) { this.game.scene.remove(this.sBg, this.sFg); this.sFg.material.dispose(); }
     if (this.bar) this.bar.style.display = 'none';

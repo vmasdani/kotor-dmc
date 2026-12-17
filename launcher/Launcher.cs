@@ -102,6 +102,7 @@ class LauncherForm : Form
         chkVoice = new CheckBox {
             Left = 12, Top = 288, Width = 736, Height = 22, Checked = true, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             Text = "Download vgmstream (official GitHub build) to decode Nero's voice and Red Queen sounds" };
+        chkVoice.Visible = !File.Exists(Path.Combine(root, "runtime\\vgmstream\\vgmstream-cli.exe")); // the release has it inside
         Controls.Add(chkVoice);
 
         lblAssets = new Label { Left = 12, Top = 318, Width = 500, Height = 20, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };

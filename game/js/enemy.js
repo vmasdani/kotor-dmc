@@ -53,14 +53,11 @@ export class Trooper {
     this.pull = null;
     this.hasToken = false;
 
-    this.laser = new THREE.Mesh(laserGeo, laserMat);
-    this.laser.visible = false;
-    this.laser.matrixAutoUpdate = false;
-    game.scene.add(this.laser);
+    this.laser = makeLaser(game.scene);
 
     this.barBg = new THREE.Sprite(barBg);
     this.barFg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xe03030, depthTest: false }));
-    for (const s of [this.barBg, this.barFg]) { s.center.set(0, 0.5); s.renderOrder = 10; game.scene.add(s); }
+    for (const s of [this.barBg, this.barFg]) { s.center.set(0, 0.5); s.renderOrder = 10; s.visible = false; game.scene.add(s); } // hidden until update() sizes it: a talk right after the spawn showed a 1 m red square (user)
   }
 
   // dormant (campaign.js): placed at its spot before its objective starts, standing at ease; not a
@@ -312,7 +309,15 @@ export class Trooper {
   }
 }
 
-function setLaser(mesh, a, b) {
+// the red aiming line before a shot (troopers here, the ranged fighters in boss.js)
+export function makeLaser(scene) {
+  const m = new THREE.Mesh(laserGeo, laserMat);
+  m.visible = false;
+  m.matrixAutoUpdate = false;
+  scene.add(m);
+  return m;
+}
+export function setLaser(mesh, a, b) {
   _v.subVectors(b, a);
   const len = _v.length();
   const q = new THREE.Quaternion().setFromUnitVectors(UP, _v.divideScalar(len || 1));
@@ -332,7 +337,7 @@ export class Bolt {
     this.dir.y += (Math.random() - 0.5) * 0.02;
     this.dir.normalize();
     this.mesh.lookAt(from.clone().add(this.dir));
-    this.speed = 14; // was 24: slower, easier to read and deflect
+    this.speed = 14; // was 24: slower, easier to read and deflect (user: 22 made the mining droids too hard)
     this.life = 3;
     this.dead = false;
     scene.add(this.mesh);

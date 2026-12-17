@@ -251,5 +251,21 @@ const BODY_VOICE = {
   p_carthbb: 'p_carth', p_candbb: 'p_cand', p_zaalbar: 'p_zaalbar', p_missionbb: 'p_mission', p_joleebb: 'p_jolee',
   n_sithcomm: 'n_sithcomm', n_sithcomf: 'n_sithcomf', n_sithappren: 'n_sthapprnm', c_drdwar: 'c_drdwar', c_drdassassin: 'c_drdasasin',
   n_duros: 'n_duros', n_trandoshan: 'n_trand', n_selkath: 'n_selkath', c_drdmkfour: 'c_drdmk4', n_darthband: 'n_darkjedim', n_tusken: 'n_tusken', c_kataarn: 'c_katarn', c_kinrath: 'c_kinrath',
+  // KOTOR 2
+  'k2/c_bomabeast': 'k2/c_boma', 'k2/c_cannok': 'k2/c_cannok', 'k2/c_drdassassin': 'k2/c_drdasasin', 'k2/c_drdmkone': 'k2/c_drdastro', 'k2/c_drdsentry': 'k2/c_drdsntry',
+  'k2/c_drdwar': 'k2/c_drdwar', 'k2/c_drexl': 'k2/c_drexl', 'k2/c_gammorean': 'k2/a_gamor', 'k2/c_hssiss': 'k2/c_hssiss', 'k2/c_khounda': 'k2/c_khounda',
+  'k2/c_khoundb': 'k2/c_khoundb', 'k2/c_kinrath': 'k2/c_kinrath', 'k2/c_laigrek': 'k2/c_laigrek', 'k2/c_maalrass': 'k2/c_maalrass', 'k2/c_malbeast': 'k2/c_stormbeast',
+  'k2/c_malbeastl': 'k2/c_stormbeast', 'k2/c_mk1_drd': 'k2/c_drdmk1', 'k2/c_mk2_drd': 'k2/c_drdmk2', 'k2/c_tankdroid': 'k2/c_drdtank', 'k2/c_tukata': 'k2/c_tukata',
+  'k2/c_zakkeg': 'k2/c_boma', 'k2/c_verkaal': 'k2/c_cannok', 'k2/n_darkjhim': 'k2/n_darkjedim', 'k2/n_darkjlowm': 'k2/n_darkjedim', 'k2/n_darkjmidm': 'k2/n_darkjedim',
+  'k2/n_darkjmidf': 'k2/n_sthapprnf', 'k2/n_darthrevan': 'k2/n_darkjedim', 'k2/n_duros': 'k2/a_duro', 'k2/n_mandalorian': 'k2/n_mndlorian',
+  'k2/n_ondoffm1': 'k2/n_repoff', 'k2/n_ondsoldm1': 'k2/n_repsold', 'k2/n_quarren': 'k2/a_aliengen', 'k2/n_repsold': 'k2/n_repsold', 'k2/n_sithassn': 'k2/a_sithass',
+  'k2/n_smuggler': 'k2/n_commonkm', 'k2/n_trandoshan': 'k2/a_trando', 'k2/n_twiassasin': 'k2/a_twifem', 'k2/n_twilekf': 'k2/a_twifem', 'k2/n_weeq': 'k2/a_weequay',
+  'k2/p_attonbb': 'k2/p_atton', 'k2/p_baodurbb': 'k2/p_baodur', 'k2/p_disciplebb': 'k2/p_disciple', 'k2/p_g0t0': 'k2/p_g0t0', 'k2/p_handmaidenbb': 'k2/p_hand',
+  'k2/p_hanharr': 'k2/p_hanharr', 'k2/p_hk47': 'k2/p_hk47', 'k2/p_kreiabb': 'k2/p_kreia', 'k2/p_kreiaevilbb': 'k2/p_kreia', 'k2/p_mandalorebb': 'k2/p_mand',
+  'k2/p_mirabb': 'k2/p_mira', 'k2/p_visasbb': 'k2/p_visas', 'k2/p_t3m4': 'k2/p_t3m3',
 };
-export function voiceFor(body) { return BODY_VOICE[body] || null; }
+// KOTOR 2's fighters on the plain human bodies (mercenaries, thugs) shout as its commoners do
+export function voiceFor(body) {
+  const m = /^k2\/p([mf])b/.exec(body || '');
+  return BODY_VOICE[body] || (m ? (m[1] === 'f' ? 'k2/n_commonf' : 'k2/n_commonkm') : null);
+}

@@ -87,6 +87,35 @@ const CHAPTERS2 = [
   ['danCouncil', GRAY], ['telSiege', PADAWAN], ['nihRavager', PADAWAN], ['malSurface', MASTER], ['malTrayus', MASTER],
 ];
 
+// Blasters per stage (user: a plain one to start with, a heavy one on Citadel Station). KOTOR's own
+// models: the pistol is Nero's and Dante's, the rifle Vergil's; `color`: the bolts. Same damage for
+// all. A chapter not listed keeps the last one before it
+const GUNS = {
+  blaster: { name: 'Blaster pistol', pistol: 'w_blstrpstl_001', rifle: 'w_blstrrfl_001', color: 0xff5030 },
+  holdout: { name: 'Hold-out blaster', pistol: 'w_hldoblst_001', rifle: 'w_blstrcrbn_001', color: 0xff7a30 },
+  heavy: { name: 'Heavy blaster', pistol: 'w_hvyblstr_001', rifle: 'w_rptnblstr_001', color: 0xffa030 },
+  ion: { name: 'Ion blaster', pistol: 'w_ionblstr_001', rifle: 'w_ionrfl_001', color: 0x5ab4ff },
+  sonic: { name: 'Sonic pistol', pistol: 'w_sonicpstl_001', rifle: 'w_sonicrfl_001', color: 0xc9a0ff },
+  disruptor: { name: 'Disruptor pistol', pistol: 'w_dsrptpstl_001', rifle: 'w_dsrptrfl_001', color: 0x7dff6a },
+  bowcaster: { name: 'Heavy blaster', pistol: 'w_hvyblstr_001', rifle: 'w_bowcstr_001', color: 0x6dff9a },
+  assault: { name: 'Heavy blaster', pistol: 'w_hvyblstr_001', rifle: 'w_hvrptbltr_001', color: 0xff8030 },
+};
+const GUN_AT = {
+  // Taris: street guns in the Lower City, ion against the Vulkars' and the Sith base's droids
+  endar: 'blaster', tarisLower: 'holdout', vulkarBase: 'ion', swoop: 'holdout', tarisSith: 'ion', davik: 'heavy',
+  dantEnclave: 'blaster', dantooine: 'heavy', dantCave: 'sonic', dantRuins: 'ion', manAhto: 'heavy', manaan: 'ion', tatAnchorhead: 'disruptor',
+  kasWalkway: 'bowcaster', korDreshdae: 'sonic', korTombs: 'disruptor', leviathan: 'heavy', lehonBeaches: 'sonic', lehonTemple: 'ion', starforge: 'assault',
+  peragus: 'blaster', perDorms: 'ion', harbinger: 'blaster', perEscape: 'ion', citadel: 'heavy', telosBase: 'ion', narRefugees: 'holdout', narJekk: 'disruptor',
+  narYacht: 'ion', dxunJungle: 'sonic', dxunCamp: 'bowcaster', ondIziz: 'heavy', danKhoonda: 'sonic', danBattle: 'heavy', korValley: 'disruptor',
+  dxunTomb: 'assault', danCouncil: 'disruptor', telSiege: 'assault', malSurface: 'disruptor',
+};
+export function gunOf(id) {
+  const list = CHAPTERS2.some(([k]) => k === id) ? CHAPTERS2 : CHAPTERS;
+  let gun = 'blaster';
+  for (const [k] of list) { gun = GUN_AT[k] || gun; if (k === id) return GUNS[gun]; }
+  return GUNS.blaster; // arena stages, free play
+}
+
 // { styles: Set | null (null = all), fresh: [ids new as it starts], outfit, tex, bare, fists, gear,
 //   moments: { step: [ids unlocked as it begins] }, why: { id: text }, limits: [the part's `limit`s] }
 // step: where a resumed part goes on (the moments before it have been)
@@ -144,7 +173,7 @@ const TUTORIALS = {
       ['Y Y Y Y', 'Red Queen combos', 'Pause between presses for other combos'],
       ['L + forward + Y', 'Streak', 'Dash in with a cut'],
       ['L + back + Y', 'High Roller', 'Launch the enemy; hold the button to go up with it'],
-      ['hold X, release', 'Charge Shot', 'A homing blast. Three charge levels'],
+      ['hold X, release', 'Charge Shot', 'A big bolt that bursts. Three charge levels'],
     ],
     soldier: [['T', 'Overcharge', 'Rev the blade: the next move hits harder'], ['B', 'Shock drone', 'A drone throws an electric strike'],
       ['L + B', 'Snatch', 'A grappling hook pulls the enemy to you']],
@@ -152,7 +181,7 @@ const TUTORIALS = {
       ['L + B', 'Snatch', 'A Force pull brings the enemy to you']],
   },
   djemso: {
-    trait: 'Brute strength. Damage x2.4, but the guard covers the front only and the blade cannot be charged.',
+    trait: 'Brute strength. Damage x2.4, and it breaks energy shields (the light blue bar) fastest. The guard covers the front only and the blade cannot be charged.',
     rows: [
       ['Y Y Y Y', 'Tomboy combo', 'Heavy swings with a two-hit finisher'],
       ['L + forward + Y', 'Tomboy Streak', 'A slash that flies at the target'],
@@ -166,6 +195,7 @@ const TUTORIALS = {
     rows: [
       ['Y Y Y', 'Rebellion combos', 'Pause between presses for other combos'],
       ['X, rapid', 'Ebony & Ivory', 'One shot for every press'],
+      ['hold X, release', 'Charged Volley', 'Both blasters: 2, 4 or 8 bolts'],
       ['L + forward + Y', 'Stinger', 'A long thrust'],
       ['L + back + Y', 'High Time', 'Launch the enemy'],
       ['L, back then forward + Y', 'Drive', 'A cutting wave along the ground. Y again: two more'],
@@ -179,6 +209,7 @@ const TUTORIALS = {
       ['L + forward + Y', 'Saber Throw', 'The blade grinds through the target and flies back'],
       ['Y Y, pause, Y', 'Shredder', 'A spinning grind; keep pressing to hold it'],
       ['X, rapid', 'Ebony & Ivory', 'One shot for every press'],
+      ['hold X, release', 'Charged Volley', 'Both blasters: 2, 4 or 8 bolts'],
       ['B', 'Trickster', 'Dash in the direction you push'],
       ['L + forward + B', 'Air Trick', 'Appear at the target'],
       ['hold B', 'Spiral Swords', 'Force swords circle you for 10 seconds'],
@@ -227,6 +258,7 @@ const TUTORIALS = {
       ['B', 'Middle Break / Break Spiral', 'Punch / Kick'],
       ['10 hits, or hold Y in Kick mode', 'Flare-up', 'Double damage for 30 seconds'],
       ['X, rapid', 'Ebony & Ivory', 'One shot for every press'],
+      ['hold X, release', 'Charged Volley', 'Both blasters: 2, 4 or 8 bolts'],
     ],
   },
 };

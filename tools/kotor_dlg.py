@@ -3,6 +3,8 @@
 # the words and voices come from your own install, built by setup into
 #   game/assets/kotor/dlg/<dlg>.json   { e: [[speaker tag, text, vo file, [reply ids]]], r: [[text, [entry ids]]] }
 #   game/assets/audio/vo/<vo>.(mp3|wav)
+# An entry the game stages itself has a fifth field: { c: static camera number (.git CameraList), t: seconds
+# it stays up, a: [[participant tag, animation clip, loops]] }
 #
 # Usage:
 #   python kotor_dlg.py dump <dialog.tlk> <file.dlg>                      (read a conversation: node numbers, text)
@@ -11,6 +13,35 @@
 # Personal use only: reads locally extracted game files.
 import json, os, re, shutil, struct, sys
 from kotor_gff import read_gff
+from kotor_module import read_2da
+
+# dialoganimations.2da names -> clips of the human supermodels (seats, beds and the dead left out)
+CLIPS = {'taunt': 'taunt', 'greeting': 'greeting', 'listen': 'listen', 'salute': 'salute', 'bow': 'bow', 'talk_normal': 'tlknorm',
+         'talk_pleading': 'tlkplead', 'talk_forceful': 'tlkforce', 'talk_laughing': 'tlklaugh', 'talk_sad': 'tlksad', 'victory': 'victory',
+         'worship': 'kneel', 'scratch_head': 'pausetrd', 'drunk': 'pausepsn', 'flirt': 'flirt', 'use_computer_lp': 'usecomplp', 'use_computer': 'usecomp', 'horror': 'horror',
+         'persuade': 'persuade', 'activate': 'activate', 'choked': 'choke', 'talk_injured': 'talkinj', 'listen_injured': 'listeninj',
+         'touch_heart': 'touchheart', 'roll_eyes': 'rolleyes', 'nod_yes': 'nodyes', 'nod_no': 'nodno', 'point': 'point', 'point_loop': 'pointloop',
+         'point_down': 'pointdown', 'scanning': 'scanning', 'shrug': 'shrug', 'stand_attention': 'standstill', 'cut_hands': 'cuthand',
+         'l_hand_chop': 'spasm', 'point_raise_arm': 'uppoint', 'point_lower_arm': 'downpoint', 'hood_off': 'offhood', 'hood_on': 'onhood'}
+
+
+def staging(e, anims):
+    s = {}
+    if e.get('CameraAngle') == 6 and e.get('CameraID') not in (None, -1, 4294967295):
+        s['c'] = e['CameraID']
+    d = e.get('Delay')
+    if d not in (None, -1, 4294967295) and 0 < d < 30:
+        s['t'] = d
+    a = []
+    for x in e.get('AnimList', []):
+        n = (x.get('Animation') or 0) - 10000
+        row = anims[n] if 0 <= n < len(anims) else None
+        clip = row and CLIPS.get(row.get('name', '').lower())
+        if clip:
+            a.append([(x.get('Participant') or 'owner').lower(), clip, 1 if row.get('looping') == '1' else 0])
+    if a:
+        s['a'] = a
+    return s
 
 
 class Tlk:
@@ -57,6 +88,8 @@ def dump(tlk_path, dlg_path):
 
 def build(game, ext, campaign_js, assets, pre=''):
     tlk = Tlk(os.path.join(game, 'dialog.tlk'))
+    ap = os.path.join(ext, '2da', 'dialoganimations.2da')
+    anims = read_2da(ap)[1] if os.path.exists(ap) else []
     # (several campaign files: joined with ';')
     src = '\n'.join(open(f, encoding='utf-8').read() for f in campaign_js.split(';'))
     # only the nodes the campaign quotes ({ d: 'name', ..., e: [n, ...] }): the rest stays out
@@ -85,20 +118,52 @@ def build(game, ext, campaign_js, assets, pre=''):
     # voice files by name (streamwaves/<module>/<conversation>/<vo>.wav)
     vo_index = {}
     # (KOTOR 2: StreamVoice/<module>/<conversation>/<vo>.wav)
-    for root, _, files in os.walk(os.path.join(game, 'StreamVoice' if pre else 'streamwaves')):
-        for f in files:
-            vo_index.setdefault(os.path.splitext(f)[0].lower(), os.path.join(root, f))
+    for folder in ('StreamVoice' if pre else 'streamwaves', 'StreamSounds'):
+        for root, _, files in os.walk(os.path.join(game, folder)):
+            for f in files:
+                vo_index.setdefault(os.path.splitext(f)[0].lower(), os.path.join(root, f))
     od, ov = os.path.join(assets, 'kotor', 'dlg', pre), os.path.join(assets, 'audio', 'vo', pre)
     os.makedirs(od, exist_ok=True)
     os.makedirs(ov, exist_ok=True)
+
+    # KOTOR 2's aliens: a line names the race (or the conversation its owner's) and a mood, and the game
+    # plays one of that race's recordings for it (alienvo.2da), numbered 1, 2, 3 ...
+    ap = os.path.join(ext, '2da', 'alienvo.2da')
+    cols, races = read_2da(ap) if pre and os.path.exists(ap) else ([], [])
+    moods = [c for c in cols if c.lower() != 'label']
+
+    def alien(e, owner, k):
+        race = e.get('AlienRaceNode') or (0 if e.get('Speaker') else owner) or 0
+        if not 0 < race < len(races):
+            return ''
+        m = e.get('Emotion')
+        mood = moods[m] if m is not None and 0 <= m < len(moods) else ''
+        if mood.lower() == 'silence':
+            return ''
+        for c in (mood, 'comment_generic_medium', 'comment_generic_long', 'comment_generic_short'):
+            base = (races[race].get(c) or '').lower()
+            if base and base != '****':
+                got = sorted(v for v in vo_index if re.fullmatch(re.escape(base) + r'\d*', v))
+                if got:
+                    return got[k % len(got)]
+        return ''
+
+    def speech(e, owner, k):
+        # the line's own recording, else the stock sound it names (KOTOR's aliens: 'VO_ResRef' is set but has no file)
+        for v in ((e.get('VO_ResRef') or '').lower(), (e.get('Sound') or '').lower(), alien(e, owner, k)):
+            if v in vo_index:
+                return v
+        return ''
 
     def voice(vo):
         p = vo_index.get(vo) if vo else None
         if not p:
             return ''
-        head = open(p, 'rb').read(4)
         # streamwaves .wav files are often raw MP3, or MP3 behind a fake WAV header
         data = open(p, 'rb').read()
+        if data[470:474] == b'RIFF': # a WAV behind a fake MP3 header (streamsounds)
+            data = data[470:]
+        head = data[:4]
         if head[:3] == b'ID3' or head[0] == 0xFF:
             name, body = vo + '.mp3', data
         elif head == b'RIFF' and data.find(b'data', 12, 200) > 0 and data[data.find(b'data', 12, 200) + 8] == 0xFF:
@@ -123,10 +188,13 @@ def build(game, ext, campaign_js, assets, pre=''):
             E = [[sp, clean(t), vo, links] for sp, t, vo, links in E]
             R = [[clean(t), vo, links] for t, vo, links in R]
         u = used[nm]
+        g = read_gff(found[nm])
+        st = [staging(e, anims) for e in g.get('EntryList', [])]
+        sp_ = [speech(e, g.get('AlienRaceOwner', 0), k) for k, e in enumerate(g.get('EntryList', []))]
         # the player's replies under each quoted line (KOTOR's numbered choices; the game shows them
         # with the one leading on preselected): e = [speaker, text, vo, [reply ids]], r = [text, [entry ids]]
         rs = sorted({j for i in u if i < len(E) for j in E[i][3] if j is not None and j < len(R)})
-        out = {'e': [[sp, t, voice(vo), [j for j in links if j is not None and j < len(R)]] if i in u else ['', '', '', []]
+        out = {'e': [[sp, t, voice(sp_[i]), [j for j in links if j is not None and j < len(R)]] + ([st[i]] if st[i] else []) if i in u else ['', '', '', []]
                      for i, (sp, t, vo, links) in enumerate(E)],
                'r': [[R[j][0], [k for k in R[j][2] if k is not None]] if j in rs else ['', []] for j in range(len(R))]}
         json.dump(out, open(os.path.join(od, nm + '.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

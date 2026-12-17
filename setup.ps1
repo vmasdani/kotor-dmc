@@ -8,7 +8,8 @@
 #   ... -Kotor2 <dir>                                  (optional: KOTOR 2, adds its campaigns)
 #   ... -Only kotor,dmc5,kotor2                        (rebuild only some parts)
 #   ... -Auto [-NoVgmstream]                           (no prompts: used by KotorDMC.exe; installs the
-#                                                       pip packages, downloads vgmstream unless -NoVgmstream)
+#                                                       pip packages, downloads vgmstream unless -NoVgmstream;
+#                                                       the release download has both and needs no internet)
 #
 # Order: DMC5 (skeleton + Nero / Dante / Vergil animations, Nero's voice)
 #        -> KOTOR (models, maps, textures, animations, music, sounds, voices).
@@ -135,12 +136,10 @@ if ($Only -contains 'dmc5') {
   Prog 0 'DMC5: file list'
   $D5 = Join-Path $E 'dmc5'; $F = Join-Path $D5 'files'; $J = Join-Path $D5 'json'
   New-Item -ItemType Directory -Force $D5, $F, $J | Out-Null
-  # DMC5's archive stores hashed names: the community file-name list maps them back
-  $L = Join-Path $D5 'DMC5_STM_Release.list'
-  if (-not (Test-Path $L)) {
-    Say '  downloading the DMC5 file-name list (Ekey/REE.PAK.Tool on GitHub, names only)' 'Gray'
-    Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/Ekey/REE.PAK.Tool/HEAD/Projects/DMC5_STM_Release.list' -OutFile $L -ErrorAction Stop
-  }
+  # DMC5's archive stores hashed names: the paths to look up are in tools\dmc5_names.txt (only the files
+  # this setup reads, so nothing is downloaded). A new pattern in $pak needs its paths added there
+  $L = Join-Path $Tools 'dmc5_names.txt'
+  if (-not (Test-Path $L)) { Fail 'tools\dmc5_names.txt is missing: unzip the mod again' }
   $pak = @(
     'animation/player/pl0000/motlist/pl0000_(basic|br|buster|damage|devilarms|move|rq|rq_skill|strafe|special|gt_4|gt_reinf)\.motlist\.85$',
     'pl0000_body/pl0000\.fbxskel\.3$',
@@ -206,7 +205,9 @@ if ($Only -contains 'dmc5') {
 
   Prog 29 'DMC5: voice and sounds'
   # Nero's combat voice (optional: needs vgmstream to decode the Wwise bank)
-  $vg = Join-Path $Tools 'vgmstream\vgmstream-cli.exe'
+  # the release carries it in runtime\vgmstream; a source checkout downloads it once
+  $vg = Join-Path $R 'runtime\vgmstream\vgmstream-cli.exe'
+  if (-not (Test-Path $vg)) { $vg = Join-Path $Tools 'vgmstream\vgmstream-cli.exe' }
   if (-not (Test-Path $vg)) {
     if (Ask '  vgmstream (decodes Nero''s voice lines) is missing. Download the official Windows build from GitHub into tools\vgmstream?' (-not $NoVgmstream)) {
       $zip = Join-Path $T 'vgmstream-win64.zip'
@@ -251,6 +252,7 @@ if ($Only -contains 'kotor') {
     'n_wookiem,n_czerkaoff,comm_a_m,comm_w_m,n_admrlsaulkar,ad_saul,n_rakata,p_carthbb,p_carthh,p_zaalbar,p_missionbb,p_missionh,p_candbb,' +
     'p_candh,p_joleebb,p_joleeh,p_hk47,c_rancor,c_rancors,n_twilekm,twilek_m,n_twilekf,twilek_f02,w_vbroswrd_001,w_vbroshort_001,' +
     'w_blstrpstl_001,w_blstrrfl_001,w_lghtsbr_001,w_dblsbr_001,w_vbrdblswd_001,w_warblade_001,w_qtrstaff_001,w_hvyblstr_001,' +
+    'w_hldoblst_001,w_blstrcrbn_001,w_ionblstr_001,w_ionrfl_001,w_sonicpstl_001,w_sonicrfl_001,w_dsrptpstl_001,w_dsrptrfl_001,w_hvrptbltr_001,' + # blasters per stage (game/js/loadout.js)
     'w_rptnblstr_001,w_bowcstr_001,w_shortswrd_001,w_lngswrd_001,n_sithcomm,n_sithoffmh,n_sithcomf,n_sithofffh,n_sithappren,sith_app,c_drdwar,c_drdassassin,n_duros,n_davikh,n_trandoshan,c_khounda,c_drdmkfour,n_selkath,n_darthband,darthband_h,n_tusken,w_gaffi_001,c_kataarn,c_kinrath,c_terantanak,n_utharh,n_uthurah,c_tukata,comm_b_m,' +
     'c_rakghoul,c_gammorean,c_drdprobe,n_smuggler,rep_soldier,n_jedicounf,pfhc01,n_darthrevanm,c_firixa,c_verkaal,n_xorh,n_jorakh'
   $maps = 'm01aa,m01ab,m03aa,m09aa,m09ab,m10aa,m10ab,m14aa,m45ad,m03af,m14ad,m14ac,m17aa,m18ac,m23ad,m40ad,m42aa,m45aa,m05ab,m41ad,m10ac,m08aa,m27aa,m28aa,m20aa,m24aa,m25aa,m40aa,m40ab,m44aa,m44ac,m45ab,m35aa,m36aa,m39aa,m02af,m02aa,m02ac,m02ab,m04aa,m05aa,m13aa,m14ab,m14ae,m15aa,m16aa,m17ab,m17ac,m17ad,m17ae,m17af,m18aa,m18ab,m22aa,m22ab,m23aa,m26ad,m26ae,m28ab,m28ac,m28ad,m33aa,m33ab,m34aa,m37aa,m38aa,m38ab,m40ac,m45ac,m41aa,m41ab,m41ac,m43aa,m44ab'
@@ -282,6 +284,9 @@ if ($Only -contains 'kotor') {
   foreach ($m in 's_female03', 's_female02', 's_female01') { PS1 'kotor_anim.ps1' @('export', (Join-Path $md "$m.mdl"), (Join-Path $an "$m.json"), $reF) | Select-Object -Last 1 }
   foreach ($m in 's_male02', 's_male01') { PS1 'kotor_anim.ps1' @('export', (Join-Path $md "$m.mdl"), (Join-Path $an "$m.json"), $reM) | Select-Object -Last 1 }
   PY 'kotor_anim_post.py' @('merge', $an, $KA)
+  # the gestures conversations call for (campaign.js _stage)
+  $reTalk = '(?i)^(taunt|greeting|listen|salute|bow|tlk(norm|plead|force|laugh|sad)|victory|kneel|pausetrd|pausepsn|flirt|usecomp(lp)?|horror|persuade|activate|choke|talkinj|listeninj|touchheart|rolleyes|nodyes|nodno|point(loop|down)?|scanning|shrug|standstill|spasm|uppoint|downpoint)$'
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $md 's_male02.mdl'), (Join-Path $KA 'anim_talk.json'), $reTalk) | Select-Object -Last 1
   Prog 88 'KOTOR: creature animations'
   $rr = Join-Path $T 'rancor_raw.json'
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'c_rancor.mdl'), $rr,
@@ -308,7 +313,7 @@ if ($Only -contains 'kotor') {
   # their models and skins, and the KOTOR conversation lines + voice-over the campaigns quote
   Prog 89 'KOTOR: area people, props and dialogue'
   $tbl = Join-Path $K '2da'; $tpl = Join-Path $K 'templates'
-  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $tbl, '^(appearance|heads|placeables|ambientmusic|genericdoors)\.2da$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $tbl, '^(appearance|heads|placeables|ambientmusic|genericdoors|dialoganimations)\.2da$') | Select-Object -Last 1
   PS1 'kotor_extract.ps1' @('extract', $KotorDir, $tpl, '\.(utp|utc|utd)$') | Select-Object -Last 1
   $modDir = Join-Path $KotorDir 'modules'; $md2 = Join-Path $KA 'mod'
   New-Item -ItemType Directory -Force $md2 | Out-Null
@@ -393,7 +398,7 @@ if ($need.kotor2 -and $Kotor2Dir) {
   Prog 97.2 'KOTOR 2: area people, props and doors'
   $tbl2 = Join-Path $K2 '2da'; $tpl2 = Join-Path $K2 'templates'; $md2k = Join-Path $KA 'mod\k2'; $mdl2 = Join-Path $K2 'models'
   New-Item -ItemType Directory -Force $md2k | Out-Null
-  PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $tbl2, '^(appearance|heads|placeables|ambientmusic|genericdoors|baseitems)\.2da$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $tbl2, '^(appearance|heads|placeables|ambientmusic|genericdoors|baseitems|dialoganimations|alienvo)\.2da$') | Select-Object -Last 1
   PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $tpl2, '\.(utp|utc|utd|uti)$') | Select-Object -Last 1
   $n = 0; $all2 = $maps2 -split ','
   foreach ($m in $all2) {
@@ -425,6 +430,13 @@ for s in (m - {'k2/plc_invis'}, t, d, b): print(','.join(sorted(x[3:] for x in s
   foreach ($dm in ($lists[2] -split ',')) {
     PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 "$dm.mdl"), (Join-Path $KA2 "danim_$dm.json"), '^(opening1|closing1)$') | Out-Null
   }
+  # the gestures conversations call for (campaign.js _stage), and Darth Sion's own clips
+  $reTalk = '(?i)^(taunt|greeting|listen|salute|bow|tlk(norm|plead|force|laugh|sad)|victory|kneel|pausetrd|pausepsn|flirt|usecomp(lp)?|horror|persuade|activate|choke|talkinj|listeninj|touchheart|rolleyes|nodyes|nodno|point(loop|down)?|scanning|shrug|standstill|spasm|uppoint|downpoint)$'
+  PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $mdl2, '^s_male02\.(mdl|mdx)$') | Select-Object -Last 1
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 's_male02.mdl'), (Join-Path $KA2 'anim_talk.json'), $reTalk) | Select-Object -Last 1
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 'n_darthsion.mdl'), (Join-Path $KA2 'anim_sion.json'), '^cuthand$') | Select-Object -Last 1
+  # the Harbinger's medical bay: the big kolto tank bursting (game/js/kolto.js)
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $E 'kotor2\152har\152har36.mdl'), (Join-Path $KA2 'ranim_152har36.json'), '(?i)^scriptloop0[13]$') | Out-Null
   # creatures with their own rigs: c_<name>.mdl -> anim_<name>.json (game/js/life.js CREATURE_ANIM)
   foreach ($d in ('mk1_drd,mk2_drd,drdmkone,drdsentry,turret01,turret02,turret03,cannok,tankdroid,gammorean,drdwar,ithorian,drdprot,drdprobe,' +
       'khounda,khoundb,hutt,toydarian,condrdm,maalrass,bomabeast,bomabeastv,zakkeg,drdassassin,kinrath,laigrek,tukata,verkaal,hssiss,drexl,malbeast,malbeastl') -split ',') {
@@ -446,6 +458,8 @@ for s in (m - {'k2/plc_invis'}, t, d, b): print(','.join(sorted(x[3:] for x in s
   }
   PY 'kotor_txi.py' @($E, (Join-Path $KA 'tex\_txi.json'))
   PY 'kotor_dlg.py' @('build', $Kotor2Dir, $K2, $js2, $A, 'k2/')
+  # its combat voices: every alien race, droid, beast and teammate
+  PS1 'kotor_barks.ps1' @($Kotor2Dir, (Join-Path $A 'audio\kvo'), 'k2/')
   if ($lists[3] -ne '-') { PY 'kotor_audio.py' @('tracks', $Kotor2Dir, (Join-Path $A 'audio\bgm\k2'), $lists[3]) }
   PY 'kotor_audio.py' @('tracks', $Kotor2Dir, (Join-Path $A 'audio\bgm\k2'), $bgm2)
 }

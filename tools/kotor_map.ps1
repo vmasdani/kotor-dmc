@@ -121,6 +121,10 @@ $have = (Get-ChildItem $raw -ErrorAction SilentlyContinue | % { $_.BaseName.ToLo
 $missing = $tex.Keys | ? { $have -notcontains $_ }
 if ($missing) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'kotor_extract.ps1') extract $Game $raw ('^(' + (($missing | % { [regex]::Escape($_) }) -join '|') + ')\.(tpc|tga)$') }
 $files = @(Get-ChildItem $raw | % FullName) + @($lms.Keys | % { Join-Path $Src "$_.tga"; Join-Path $Src "$_.tpc" } | ? { Test-Path $_ })  # KOTOR 2 lightmaps are .tpc
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'kotor_tpc.ps1') $texOut @files | Select-String -Pattern 'FAIL'
+$files = @($files)
+for ($k = 0; $k -lt $files.Count; $k += 40) { # in lots: Windows allows 32767 characters on a command line
+  $lot = $files[$k..([Math]::Min($k + 39, $files.Count - 1))]
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'kotor_tpc.ps1') $texOut @lot | Select-String -Pattern 'FAIL'
+}
 $still = $tex.Keys | ? { -not (Test-Path (Join-Path $texOut "$_.png")) }
 "missing textures: $($still -join ', ')"

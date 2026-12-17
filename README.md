@@ -42,8 +42,8 @@ Python, the conversion tools and everything else are inside the download.
    Don't use GitHub's green "Code" button: that's the source code, without the launcher.
 3. Double-click **`KotorDMC.exe`**. It finds your games (or press **Browse...**) and shows how
    many of the required game files it found in each folder.
-4. Press **Build game files**. This takes a while, needs an internet connection and about
-   5 GB of free space.
+4. Press **Build game files**. This takes a while and needs about 5 GB of free space. It works
+   **offline**: nothing is downloaded, everything is converted from your own games.
 5. When the build finishes, the game opens in your browser. Next time, just press **Play**.
    Keep the launcher window open while you play.
 
@@ -63,8 +63,8 @@ Players can skip this. From a source checkout you need Python 3.10+ with
 - `game/`: the web game (three.js). `tools/`: format readers and converters. `launcher/`: the
   Windows launcher (`tools\build_launcher.ps1` builds `KotorDMC.exe`).
 - `make_release.ps1 -Version x.y.z -Exe -Zip` builds the player download: code, the launcher and a
-  bundled Python (`tools\build_runtime.ps1`: python.org embeddable build + numpy / mmh3 /
-  zstandard wheels). It refuses to finish if it finds game data or personal paths.
+  bundled Python and vgmstream (`tools\build_runtime.ps1`: python.org embeddable build + numpy /
+  mmh3 / zstandard wheels, official vgmstream build). It refuses to finish if it finds game data or personal paths.
 - `make_release.ps1` builds `dist/` from an allowlist of code and docs only, and refuses to
   finish if it finds game data, binaries, or personal paths.
 - Never commit anything from `game/assets/` or `extracted/` (see `.gitignore`).
