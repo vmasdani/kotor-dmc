@@ -5,15 +5,17 @@ import { STYLES, styleAt } from './loadout.js';
 import * as THREE from 'three';
 import { Animator } from './anim.js';
 import { StickFigure, NERO_BONES } from './stick.js';
-import { ACTIONS, TUNING, TOMBOY_ACTIONS, SHIICHO_ACTIONS } from './moves.js';
+import { ACTIONS, TUNING, gunStagger, TOMBOY_ACTIONS } from './moves.js';
 import { SABER_COLORS } from './kotor.js';
 import { phantomCuts, lightningVolley, chainLightning, griffonStrike, ForceStorm, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
-import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone } from './specials.js';
+import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone } from './specials.js';
 
 // Blue Rose arm = the weapon arm (32-35 clavicle..hand, fingers 36-51, mount/helper joints
 // 52-55), for shooting on the move
 // Yamato gun button (user): a tap (released before SHIELD_HOLD s) = Summoned Swords, held =
 // the spinning sword shield (specials.js SwordShield) until released
+const PLANT_COOL = [5, 7, 9]; // seconds before the next one can be charged, by the level planted (user: it was too strong)
+const PLANT_HOLD = 1.2; // Nero, hold B: the claw that plants a charge; levels at 1.2 / 2.4 / 3.6 s
 const SHIELD_HOLD = 0.28;
 const GUN_ARM = Array.from({ length: 24 }, (_, i) => 32 + i);
 // Dante aims Ebony & Ivory with both arms (5-28 and 32-55)
@@ -24,16 +26,19 @@ const BOTH_ARMS = [...Array.from({ length: 24 }, (_, i) => 5 + i), ...GUN_ARM];
 const LOWER_BODY = [0, 58, 59, 60, 61, 62, 67, 68, 69, 70];
 // A Jedi's guard (user: no force field on lock-on, a saber block): DMC5's own guard clips on
 // everything above the hips, so the legs keep strafing. `hold`: the pose while lock-on is held.
-// Yamato has none (the hand stays on the sheath) and draws for each bolt instead. `hit`: the parry
+// `all` (Vergil, user): stops bolts from every side (blocks()). `spin` (him too): a quick spin of the blade
+// as each one is stopped, instead of the parry. `hit`: the parry
 // for a bolt from the front; the sides and the back have their own.
 const UPPER_BODY = Array.from({ length: 57 }, (_, i) => i + 1);
 const YG = (clip, endAt) => ({ bank: 'vergil_damage', clip, endAt }), RG = (clip, endAt) => ({ bank: 'dante_royalguard', clip, endAt });
 const PARRY_SIDE = { left: RG(7, 20), right: RG(6, 20), behind: RG(8, 18) }; // RoyalGuard Block_R / _L / _B (banks are mirrored)
-const BLADE_GUARD = { hold: YG(34), hit: [YG(35, 13), YG(39, 18)] };         // YMT_Guard_A loop / end, B end
+// (user: head-banging) YMT_Guard_A is a 0.4 s loop that jumps back at its end, so the hold only sways in its
+// first frames, and the hits throw head and back by 40 degrees, so those stay near the hold pose (parry)
+const BLADE_GUARD = { hold: { ...YG(34), sway: 8 }, hit: [YG(35, 13), YG(39, 18)] };         // YMT_Guard_A loop / end, B end
+const VERGIL_GUARD = { ...BLADE_GUARD, all: true, spin: true };
 const GUARDS = {
-  nero: BLADE_GUARD, dante: BLADE_GUARD,
-  yamato: { hold: null, hit: BLADE_GUARD.hit },
-  forceedge: BLADE_GUARD,
+  nero: BLADE_GUARD, dante: BLADE_GUARD, staff: BLADE_GUARD,
+  yamato: VERGIL_GUARD, forceedge: VERGIL_GUARD,
   balrog: { hold: RG(1), hit: [RG(5, 14)] }, balrogKick: { hold: RG(1), hit: [RG(5, 14)] },
 };
 // Two styles, swapped live on the D-pad (left / right, keys 1 / 2): each moveset fights in a
@@ -68,7 +73,7 @@ export const FORMS = {
 //   down  Vergil Force Edge = Form VII Juyo (max power): +40% damage, +25% damage taken
 // Vergil's gun button = Summoned Swords (Force blades), his Force button = Trick (teleport dash)
 const STYLE_BUTTONS = [['formLeft', 'left'], ['formRight', 'right'], ['formUp', 'up'], ['formDown', 'down']];
-export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', yamato: 'makashi', forceedge: 'juyo', niman: 'niman', balrog: 'tkPunch', balrogKick: 'tkKick' };
+export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', staff: 'shiicho', yamato: 'makashi', forceedge: 'juyo', niman: 'niman', balrog: 'tkPunch', balrogKick: 'tkKick' };
 const TK_FLARE_HITS = 10, TK_FLARE_HOLD = 0.6, TK_FLARE_DUR = 30, TK_FLARE_MUL = 2; // (user) flared hits: x2 damage // Teräs Käsi flare-up (DMC5 Balrog's Flush)
 const NIGHTMARE_CD = 25; // s between Force Storms (Niman, hold B)
 const V_CHARGE = 0.6;    // s held for a charged Niman cast
@@ -76,7 +81,7 @@ const V_CHARGE = 0.6;    // s held for a charged Niman cast
 const SUMMON = { name: 'Summoned Swords', dmg: 1.8, push: 0.2, juggle: 1.2, kind: 'gun', hitSfx: ['hitBlade', 'hitBladeArmor'] };
 
 // banks whose clips animate the weapon mount joints (DMC4 Red Queen / Blue Rose, DMC5 RQ / BR)
-const SWORD_BANKS = new Set(['pl000_04', 'dmc5_rq', 'dmc5_rq_skill', 'dante_rebellion', 'dante_rebellion_skill', 'vergil_yamato', 'vergil_forceedge', 'dmc5_gt_reinf',
+const SWORD_BANKS = new Set(['pl000_04', 'dmc5_rq', 'dmc5_rq_skill', 'dante_rebellion', 'dante_rebellion_skill', 'dante_staff', 'vergil_yamato', 'vergil_forceedge', 'dmc5_gt_reinf',
   'v_battle', 'v_basic', 'v_move', 'v_damage', 'v_special', 'dante_maken_skill']); // V: the cane is always in hand
 const _cmdF = new THREE.Vector3(); // command(): the direction to the lock-on target
 const GUN_BANKS = new Set(['pl000_06', 'dmc5_br', 'dante_ebo_ivo']);
@@ -118,35 +123,22 @@ function makeShield() {
   return g;
 }
 
-// Niman's force field, soldier kit only (user): a band of the same scanline light circling the chest while
-// lock-on is held (Niman guards from every side), turning slowly; bright rims top and bottom
-function makeRingShield() {
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 }, color: { value: new THREE.Color(0x4aa8ff) } },
-    vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `
-      uniform float time; uniform vec3 color; varying vec2 vU;
-      void main() {
-        float edge = min(vU.y, 1.0 - vU.y);
-        float rim = 1.0 - smoothstep(0.0, 0.06, edge);                       // bright top / bottom edges
-        float fade = smoothstep(0.0, 0.25, edge);                            // soft toward the rims inside
-        float lines = 0.5 + 0.5 * sin(vU.y * 90.0 - time * 9.0);             // TV scanlines, rolling
-        float band = smoothstep(0.0, 0.05, abs(fract(vU.x * 3.0 - time * 0.35) - 0.5) - 0.38); // three sweeps going round
-        float flick = 0.9 + 0.1 * sin(time * 37.0);
-        float a = ((0.06 + 0.12 * lines) * fade + 0.22 * (1.0 - band) * fade) * flick + rim * 0.7;
-        gl_FragColor = vec4(color * a + vec3(rim * 0.25), 1.0);
-      }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-  });
-  // chest height only (user: not the whole body)
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.6, 40, 1, true), mat);
-  m.position.y = 1.3;
+// Niman's guard while lock-on is held (user: no force field): see-through sabers in the player's own colour,
+// standing upright, or attack drones before the lightsaber, circling the body. Only the look: blocks() is the guard
+const RING_N = 4;
+function makeGuardRing(saber, color) {
   const g = new THREE.Group();
-  g.add(m);
+  for (let i = 0; i < RING_N; i++) {
+    const a = (i / RING_N) * Math.PI * 2, pivot = new THREE.Group(), b = saber ? makeForceBlade(color) : makeDrone();
+    if (saber) b.rotation.z = Math.PI / 2 - 0.3; // blade (+X) up, leaning into the turn
+    pivot.add(b);
+    pivot.position.set(Math.cos(a), 0, Math.sin(a));
+    pivot.rotation.y = saber ? -a - Math.PI / 2 : Math.PI / 2 - a; // blade along the circle; a drone's eye outward
+    g.add(pivot);
+  }
+  g.position.y = saber ? 1.15 : 1.3;
   g.visible = false;
-  g.userData.pulse = 0;
-  g.userData.mat = mat;
-  g.userData.spin = m;
+  g.userData = { pulse: 0, color, size: saber ? 0.85 : 1.7 };
   return g;
 }
 
@@ -193,8 +185,6 @@ export class Player {
     // attacking; blocks blaster bolts coming from the front and deflects them back
     this.shield = makeShield();
     this.fig.group.add(this.shield);
-    this.ringShield = makeRingShield(); // Niman: circles the body instead of the panel in front
-    this.fig.group.add(this.ringShield);
     this.shieldW = 0;
     this.shielding = false;
     // battle idle fills bones that lower-body-only clips (lock-on strafes) leave out
@@ -389,7 +379,7 @@ export class Player {
     // Ataru (user): Devil Sword Dante's Swordmaster: tap = the summoned-sword strike, hold = Spiral
     // Swords. Shii-Cho (user): the hold too (the drones / flying sabers of Spiral Swords), so its
     // Trickster B goes on release as a tap
-    const ataru = g.moveset === 'dante';
+    const ataru = g.moveset === 'dante' || g.moveset === 'staff';
     const danteB = (ataru || g.moveset === 'niman') && !this.lockHeld;
     if ((ataru || g.moveset === 'niman') && input.down('devil')) {
       const before = this.devilHeld || 0;
@@ -397,8 +387,18 @@ export class Player {
       if (danteB && before < 0.5 && this.devilHeld >= 0.5) {
         if (ataru) this.summonSpiral();
         else if (g.time >= (this.nightmareReadyT || 0) && !this.storm) this.summonNightmare();
-        else g.popup?.('STORM NOT READY');
       }
+    }
+    // Nero, B (user): it acts as the button is let go. A tap: Overture, Soresu's lock-on Snatch. Charged for
+    // PLANT_HOLD s or longer, lock-on or not, the claw: he lunges, plants a charge on an enemy within reach and kicks off
+    const neroB = g.moveset === 'nero';
+    if (input.pressed('devil')) this._plantWant = this._plantT = 0; // _plantT: when this press planted
+    if (neroB && input.down('devil')) {
+      const before = this.devilHeld || 0;
+      // still recovering from the last charge: the hold doesn't build up, and letting go is a plain tap
+      this.devilHeld = g.time < (this._plantReady || 0) ? Math.min(before + dt, 0.1) : before + dt;
+      const lv = chargeLevel(this.devilHeld, PLANT_HOLD);
+      if (lv > chargeLevel(before, PLANT_HOLD)) g.audio.sfx('mineBeep', 0.6, 1 + 0.2 * lv, 0); // a level ready: let go to use it
     }
     // Vergil (Yamato and Force Edge, user), gun button: tap = Summoned Swords (on release), hold =
     // sword shield. Soldier (no Force yet): attack drones fire instead, and the hold spins a
@@ -424,6 +424,10 @@ export class Player {
       const mk = () => ({ n, t: g.time, cmd: cmdNow, lock: this.lockHeld, act: this.action, pr: this.action ? this.anim.progress : -1 });
       if (n === 'devil' && danteB) {
         if (input.released(n) && (this.devilHeld || 0) < 0.35) this.buffer = mk();
+        continue;
+      }
+      if (n === 'devil' && neroB) {
+        if (input.released(n)) { if ((this.devilHeld || 0) < PLANT_HOLD) this.buffer = mk(); else { this._plantWant = g.time; this._plantLv = chargeLevel(this.devilHeld, PLANT_HOLD); } }
         continue;
       }
       // the blaster fires as the button is let go (user): a tap = a shot, a hold = the charge shot only,
@@ -455,7 +459,16 @@ export class Player {
       if (lv > 0) this.buffer = { n: 'charge', t: g.time, cmd: null, level: lv };
       this.gunHeld = 0;
     }
-    g.chargeHud(this.gunHeld, step);
+    // let go when charged, the claw is asked for until it has been used, for 0.8 s at most: a swing still playing, more
+    // attack presses or a blow taken don't swallow it. A jump or a dodge goes first
+    if (this._plantWant && !this._plantT && g.moveset === 'nero' && g.time - this._plantWant < 0.8 && !/^claw/.test(this.action || '')
+      && !(this.buffer && this.buffer.n === 'jump')) {
+      this.buffer = { n: 'devil', t: g.time, cmd: null, lock: this.lockHeld, plant: true, act: this.action, pr: this.action ? this.anim.progress : -1 };
+    }
+    // the bomb has recharged: a blip, in any style (user: sound only)
+    if (this._plantWait && g.time >= this._plantReady) { this._plantWait = false; if (!this.dead) g.audio.sfx('mineBeep', 0.7, 1.7, 0); }
+    g.chargeHud(g.moveset === 'nero' || this.rapidGuns ? this.gunHeld : null, step, g.moveset === 'nero' ? this.devilHeld || 0 : null, PLANT_HOLD,
+      Math.max(0, (this._plantReady || 0) - g.time), this._plantCool);
     // charging: the gun hand glows, brighter per charge level
     // charge shot hand glow: blue while charging to level 1, then purple at 2, red at 3 (user)
     const clv = chargeLevel(this.gunHeld || 0, step);
@@ -463,6 +476,15 @@ export class Player {
 
     if (this.action) this.updateAction(dt);
     else this.updateFree(dt);
+    // Buster (user): the grabbing hand shines blue through the whole move
+    const bust = /^buster/.test(this.action || '') ? (this.grabbed ? 1.6 : 1) : 0;
+    if (bust || this._bust) this.fig.setGunGlow?.(bust, 0x4fa8ff);
+    this._bust = bust;
+    // holding B: the hand glows as for the charge shot, blue, purple at level 2, red at 3; it throbs once a level is ready
+    const pk = g.moveset === 'nero' && !bust && (this.devilHeld || 0) > 0.25 ? Math.min(1, this.devilHeld / PLANT_HOLD) : 0;
+    const plv = pk ? chargeLevel(this.devilHeld, PLANT_HOLD) : 0;
+    if (pk || this._pk) this.fig.setGunGlow?.(plv ? 0.6 + 0.2 * plv + 0.2 * Math.sin(g.time * 30) : pk * 0.5, [0x7fc8ff, 0x7fc8ff, 0xb05aff, 0xff3a3a][plv]);
+    this._pk = pk;
     this.fig.forceMove = !!(this.action && this.def && this.def.exceed);
     if (this.action && this.def && this.def.kind === 'melee' && !this.def.through) this.keepInFront(dt);
     this.updateDash(dt);
@@ -479,7 +501,7 @@ export class Player {
     const cutting = !!(this.action && this.def && this.def.kind === 'melee');
     this.fig.swordOnBack = g.moveset === 'forceedge' ? !cutting // soldier pair: sheathed again right after each attack
       // saber mode (user): a lightsaber isn't sheathed on the back, it stays in the hand
-      : (g.moveset === 'nero' || g.moveset === 'dante') && g.weapon !== 'saber' && !this.lockHeld && !cutting && !guard && !this.inCombat();
+      : (g.moveset === 'nero' || g.moveset === 'dante' || g.moveset === 'staff') && g.weapon !== 'saber' && !this.lockHeld && !cutting && !guard && !this.inCombat();
     // out of a fight and not cutting: Nero / Dante switch the saber off (or sheathe the sword on
     // the back) as they drop to the plain walk / run, not COMBAT_HOLD later (stick.js)
     this.fig.combatOff = !cutting && !guard && !this.lockHeld && !this.inCombat();
@@ -489,11 +511,14 @@ export class Player {
     // combos, battle idle, strafes, follow-throughs; Blue Rose bank: shooting). Common-bank
     // locomotion leaves them meaningless, so the KOTOR hand grip is used there.
     this.fig.swordActive = !!guard || SWORD_BANKS.has(this.curBank);
-    this.fig.guardStill = guard === 'hold'; // no swing trail off a blade that is only held up
+    this._spinLeft = guard ? Math.max(0, (this._spinLeft || 0) - dt * Math.PI * 2 / 0.28) : 0; // a turn in 0.28 s
+    this.fig.guardSpin = this._spinLeft;
+    this.fig.guardStill = guard === 'hold' && !this._spinLeft; // no swing trail off a blade that is only held up
     // in a melee move's hit window (a little either side): gauntlet / kick trails (stick.js)
     const hw = this.action && this.def && this.def.kind === 'melee' && this.def.hits, hp = this.anim.progress;
     this.fig.strikeActive = !!hw && (this.def.dive || hw.some(([a, b]) => hp >= a - 0.05 && hp <= b + 0.05));
-    this.fig.gunActive = GUN_BANKS.has(this.curBank) || !!this.ovShot || this.aimStance || g.time < (this.vAimT || 0);
+    this.fig.gunActive = GUN_BANKS.has(this.curBank) || !!this.ovShot || this.aimStance || this.gunLoose || g.time < (this.vAimT || 0);
+    this.fig.gunLoose = !!this.gunLoose;
     this.fig.offhandSword = !!(this.def && this.def.offhand) && this.fig.swordActive; // Yamato A1-2 backhand
     this.fig.noOffTrail = !!(this.def && this.def.noOffTrail); // Force Edge Combo A: the Yamato hand doesn't swing (user)
     // weapon-drawn walk / run (not a cut): Yamato stays sheathed (saber off) while walking
@@ -520,7 +545,7 @@ export class Player {
     const g = this.game, S = STYLES[id];
     if (S.moveset === 'balrog' && g.moveset === 'balrogKick') return; // Teräs Käsi already, Kick mode
     if (g.moveset !== S.moveset) g.setMoveset(S.moveset);
-    if (S.moveset !== 'nero' && S.moveset !== 'dante') return; // one form each
+    if (S.moveset !== 'nero') return; // one form each
     if (this.form === S.form) return;
     this.setForm(S.form, true);
     if (id === 'djemso' && !this.action) this.startAction('tomboyStart');
@@ -533,7 +558,7 @@ export class Player {
     this.game.dpad?.update(this.form);
     this.fig?.setTomboy?.(!!F.tomboy); // Djem So = Tomboy: the blade's scanline heat glow
     this.game.hudExceed?.(F.tomboy ? 0 : this.exceed || 0); // gauge hidden in Djem So (no Force Charge)
-    if (announce) { this.game.popup(F.name.toUpperCase()); this.game.audio.sfx('sabClash', 0.4, 1.2, 0); }
+    if (announce) { this.game.audio.sfx('sabClash', 0.4, 1.2, 0); }
   }
   get formDef() { return FORMS[this.form] || FORMS.soresu; }
   // damage multiplier for the current form (air hits get Ataru's bonus)
@@ -543,7 +568,7 @@ export class Player {
     return F.dealt * (def && def.air ? F.air : 1) * flare;
   }
   // Dante's body with Ebony & Ivory: Rebellion and Teräs Käsi
-  get rapidGuns() { const m = this.game.moveset; return (m === 'dante' || m === 'balrog' || m === 'balrogKick') && !this.fig.noGun; }
+  get rapidGuns() { const m = this.game.moveset; return (m === 'dante' || m === 'staff' || m === 'balrog' || m === 'balrogKick') && !this.fig.noGun; }
 
   // the blade guard and its parries need a lightsaber (user): Revan has one from Dantooine on, Meetra from
   // the one she builds aboard the Ebon Hawk. Before that both hold the energy shield and the drawn blaster
@@ -553,17 +578,25 @@ export class Player {
     // alwaysGuard (Niman, user): the force field stays up the whole time lock-on is held, even mid-move
     this.shielding = !!this.lockHeld && !this.dead && !this.game.story?.fists /* a bare-handed duel */ && (this.formDef.alwaysGuard || (!this.action && !this.ovShot));
     this.shieldW += ((this.shielding ? 1 : 0) - this.shieldW) * Math.min(1, dt * 14);
-    // Niman (user): the field circles round the chest instead of a panel in front
-    // (with a lightsaber neither: updateGuard)
-    const jedi = this.saberGuard, ring = this.game.moveset === 'niman' && !jedi;
-    const r = this.ringShield;
-    r.visible = ring && this.shieldW > 0.02;
-    if (r.visible) {
-      const pu = Math.max(0, r.userData.pulse);
-      r.scale.set(this.shieldW * (1 + pu * 0.15), 0.3 + 0.7 * this.shieldW, this.shieldW * (1 + pu * 0.15));
-      r.userData.pulse = Math.max(0, pu - dt * 4);
-      r.userData.mat.uniforms.time.value += dt;
-      r.userData.spin.rotation.y += dt * 0.8;
+    // with a lightsaber the blade is the guard (updateGuard), without one a panel of light in front.
+    // Niman: the ring of sabers or drones
+    const jedi = this.saberGuard, ring = this.game.moveset === 'niman', want = ring && this.shieldW > 0.02;
+    const col = jedi ? SABER_COLORS[this.game.saberColor] || SABER_COLORS.blue : 'drones';
+    let q = this.guardRing;
+    if (want && (!q || q.userData.color !== col)) {
+      if (q) { q.removeFromParent(); q.traverse((o) => { if (!o.isSprite) o.geometry?.dispose(); o.material?.dispose(); }); }
+      q = this.guardRing = makeGuardRing(jedi, col);
+      this.fig.group.add(q);
+    }
+    if (q) q.visible = want;
+    if (want) {
+      const pu = q.userData.pulse = Math.max(0, q.userData.pulse - dt * 4), w = this.shieldW;
+      q.rotation.y -= dt * (2.6 + 5 * pu);
+      for (const p of q.children) {
+        const a = Math.atan2(p.position.z, p.position.x), R = 0.35 + 0.5 * w;
+        p.position.set(Math.cos(a) * R, 0, Math.sin(a) * R);
+        p.children[0].scale.setScalar(q.userData.size * w * (1 + 0.25 * pu));
+      }
     }
     const s = this.shield;
     s.visible = !ring && !jedi && this.shieldW > 0.02;
@@ -585,12 +618,12 @@ export class Player {
   // at: where the bolt is (a Jedi's parry sparks there)
   blocks(dir, at) {
     // Yamato sword shield up: bolts are cut down from every side
-    if (this.swordShield && this.swordShield.up) { this.swordShield.pulse(); return true; }
+    if (this.swordShield && this.swordShield.up) { this.swordShield.pulse(); if (this.saberGuard && this.shielding) this.parry(dir, at); return true; }
     const f = this.facing();
     const front = dir.x * f.x + dir.z * f.z <= -0.3; // bolt coming at the player's front
     const guard = this.shielding && this.shieldW >= 0.5;
     let ok = false;
-    if (guard && (front || this.formDef.guardAll)) ok = true;
+    if (guard && (front || this.formDef.guardAll || (this.saberGuard && GUARDS[this.game.moveset]?.all))) ok = true;
     // Shii-Cho (user): bolts are blocked from every side, lock-on or not, unless he is reeling
     else if (this.formDef.autoBlock && !this.dead && this.action !== 'hurt' && this.action !== 'knockdown' && !this.fig.swordThrown) {
       const hp = this.fig.handPos?.('sword') || this.pos.clone().setY(this.pos.y + 1.2);
@@ -602,7 +635,7 @@ export class Player {
     }
     else if (this.form === 'shien' && front && this.action && this.def.kind === 'melee') ok = true;
     if (!ok) return false;
-    if (guard) { this.shield.userData.pulse = 1; this.ringShield.userData.pulse = 1; }
+    if (guard) { this.shield.userData.pulse = 1; if (this.guardRing) this.guardRing.userData.pulse = 1; }
     if (this.saberGuard) this.parry(dir, at);
     return true;
   }
@@ -612,7 +645,7 @@ export class Player {
   parry(dir, at) {
     const g = this.game, f = this.facing();
     const p = at ? at.clone() : this.pos.clone().setY(this.pos.y + 1.2);
-    const col = g.moveset === 'niman' ? 0xb79cff : this.fig.k?.sword?.userData.blades?.length ? (SABER_COLORS[g.saberColor] || SABER_COLORS.blue) : 0xfff0c0;
+    const col = g.moveset === 'niman' ? (SABER_COLORS[g.saberColor] || SABER_COLORS.blue) : this.fig.k?.sword?.userData.blades?.length ? (SABER_COLORS[g.saberColor] || SABER_COLORS.blue) : 0xfff0c0;
     g.fx.flash(p, col, 0.22);
     g.fx.sparks?.(p, col, 6, 3, 0.1);
     if (g.moveset === 'niman') {
@@ -620,17 +653,24 @@ export class Player {
       const a = p.clone(), b = p.clone();
       a.x += dir.z * 0.8 * s; a.z -= dir.x * 0.8 * s; a.y += 0.6;
       b.x -= dir.z * 0.8 * s; b.z += dir.x * 0.8 * s; b.y -= 0.5;
-      g.fx.spectralBlade(a, b, 0xb79cff);
+      g.fx.spectralBlade(a, b, col);
       return;
     }
     const G = GUARDS[g.moveset];
     if (!G || this.action || this.ovShot) return; // mid-move: the move goes on
+    if (G.spin) { // Vergil: one quick turn of the blade out of the guard, whichever side the bolt came from
+      if ((this._spinLeft || 0) < Math.PI) { this._spinLeft = (this._spinLeft || 0) + Math.PI * 2; g.audio.sfx('sabSwing', 0.4, 1.5); }
+      return;
+    }
     const a = wrapAngle(Math.atan2(-dir.x, -dir.z) - Math.atan2(f.x, f.z));
     const c = Math.abs(a) < 0.95 ? G.hit[(this._parryN = (this._parryN || 0) + 1) % G.hit.length]
       : Math.abs(a) > 2.3 ? PARRY_SIDE.behind : a > 0 ? PARRY_SIDE.left : PARRY_SIDE.right;
     const clip = g.lib.get(c.bank, c.clip);
     if (!clip || !this.anim.crossOverlay(clip, UPPER_BODY, 0.06, false)) return;
     this.anim.ov.guard = 'hit';
+    this.anim.ov.stay = true; // straight back into the hold, no dip into the pose underneath (updateGuard)
+    const H = G === BLADE_GUARD && g.lib.get(G.hold.bank, G.hold.clip); // the arms parry, the body hardly moves
+    if (H) this.anim.ov.trunk = { clip: H, k: 0.8 };
     this.anim.ov.endAt = c.endAt;
   }
   // the saber guard while lock-on is held (only with a lightsaber: saberGuard; without one he keeps the energy shield and the drawn
@@ -640,13 +680,13 @@ export class Player {
     if (!this.saberGuard) return null;
     const free = !this.action && !this.ovShot && !this.dead && !this.fig.bare;
     const c = GUARDS[g.moveset]?.hold;
-    if (ov?.guard === 'hit' && !ov.ending) { if (!free) a.releaseOverlay(); }
+    if (ov?.guard === 'hit' && !ov.ending && !ov.done) { if (!free) a.releaseOverlay(); }
     else if (free && c && this.lockHeld && this.onGround && !this.aimStance && !(this.thrown && !this.thrown.dead)) {
       if (ov?.guard !== 'hold' || ov.ending) {
         const clip = g.lib.get(c.bank, c.clip);
-        if (clip && a.crossOverlay(clip, UPPER_BODY, 0.12, true)) a.ov.guard = 'hold';
+        if (clip && a.crossOverlay(clip, UPPER_BODY, 0.12, true)) { a.ov.guard = 'hold'; a.ov.sway = c.sway; }
       }
-    } else if (ov?.guard === 'hold' && !ov.ending) a.releaseOverlay();
+    } else if (ov?.guard && !ov.ending) a.releaseOverlay();
     return a.ov?.guard && !this.action ? a.ov.guard : null;
   }
 
@@ -783,7 +823,7 @@ export class Player {
         // lock-on + B = Air Trick; Ataru / Teräs Käsi neutral lock-on + B = the plain B move; Djem So
         // and the rest = the plain B. Without lock-on: Dante Trickster, Vergil Trick (dashes, no
         // Force needed), Nero Force Lightning, Force Edge Force Push.
-        const trickStyle = (g.moveset === 'dante' && this.formDef.shiicho) || g.moveset === 'yamato';
+        const trickStyle = g.moveset === 'staff' || g.moveset === 'yamato';
         // Dante, lock-on + B: back, forward = Dance Macabre (user: DMC's motion; plain forward
         // no longer does it), else Ground Trick (in the air: Air Trick). b.cmd, not cmd: cmd
         // turns back-forward into forward for every button but melee
@@ -800,7 +840,6 @@ export class Player {
           // input does the plain B move, with a hint
           const flared = (this.tkFlareT || 0) > g.time;
           const needFlare = () => {
-            if ((this._flareHintT || 0) < g.time) { g.popup?.('FLARE UP FIRST'); this._flareHintT = g.time + 1.5; }
             return this.startAction(kick ? 'tkSpiral' : 'tkWeave');
           };
           if (air) return this.startAction(kick ? 'air1' : 'payline');
@@ -810,7 +849,7 @@ export class Player {
         }
         // Dante, Shii-Cho = Trickster, DMC5's inputs: lock-on + forward + B = Air Trick, lock-on
         // back, forward + B = Ground Trick (air: Air Trick); other lock-on + B = the dash
-        if (b.lock && g.moveset === 'dante' && this.formDef.shiicho && this.locked) {
+        if (b.lock && g.moveset === 'staff' && this.locked) {
           if (b.cmd === 'backFwd') return this.startAction(air ? 'airTrick' : 'groundTrick');
           if (cmd === 'fwd') return this.startAction('airTrick');
         }
@@ -822,7 +861,7 @@ export class Player {
         // Dante, Ataru = Devil Sword Dante's Swordmaster (user): no Trickster. Lock-on back, forward
         // + B = Dance Macabre, lock-on + forward + B = the summoned-sword lunge, lock-on back + B =
         // Round Trip; plain B (air too) = the summoned-sword strike; hold B = Spiral Swords
-        if (g.moveset === 'dante' && !this.formDef.shiicho) {
+        if (g.moveset === 'dante') {
           if (b.lock && b.cmd === 'backFwd' && !air && this.startAction('danceM1')) return true;
           if (b.lock && cmd === 'fwd') return this.summonLunge();
           if (b.lock && b.cmd === 'back' && !air) return this.startAction('smRoundTrip');
@@ -831,7 +870,7 @@ export class Player {
           return this.summonLunge();
         }
         // Snatch: Nero's Soresu only
-        if (b.lock && g.moveset === 'nero' && !this.formDef.tomboy) {
+        if (b.lock && g.moveset === 'nero' && !this.formDef.tomboy && !b.plant) {
           if (this.startAction('snatch')) return true;
           console.warn('Snatch clip missing: instant snatch');
           this.snatchNow();
@@ -855,9 +894,14 @@ export class Player {
         // stages before Dantooine: not a Jedi yet, no Force powers
         // Nero as a soldier (no Force yet, user): B deploys a drone that throws the electric strike,
         // the same Overture move (devilUpdate: the lightning comes from the drone)
-        if (!g.powers && g.moveset === 'nero') return !!((air && this.startAction('overtureAir')) || this.startAction('overture'));
+        if (g.moveset === 'nero') {
+          if (b.plant) { // held: the claw (devilUpdate)
+            if (this.locked && this.locked.hittable) this.faceToward(this.locked.pos);
+            return !!((air && this.startAction('clawAir')) || this.startAction('claw'));
+          }
+          return !!((air && this.startAction('overtureAir')) || this.startAction('overture'));
+        }
         if (!g.powers) return false;
-        if (g.moveset === 'nero') return !!((air && this.startAction('overtureAir')) || this.startAction('overture'));
         return !!((air && this.startAction('forcePushAir')) || this.startAction('forcePush'));
       }
       case 'buster': // RT: Nero only (either form); ground slam or air slam
@@ -872,7 +916,6 @@ export class Player {
             this.playAnim('jump', { blend: 0.05, start: 6 });
             this.loco = 'air';
             g.addStyle(45, 'Enemy Step');
-            g.popup('ENEMY STEP');
             return true;
           }
           return false;
@@ -914,14 +957,19 @@ export class Player {
   // gunActive moves the blaster into the weapon hand and the blade to the other hand.
   updateAimStance() {
     // a Jedi holds the blade up instead (updateGuard), also while charging a shot (user)
-    const want = !!this.locked && !this.action && !this.ovShot && this.onGround && !this.fig.noGun
-      && !this.saberGuard;
+    // the whole time lock-on is held, target or not, jumping too (user: after a shot the sword came back
+    // into the hand). Yamato keeps the sheathed blade in hand and walks like Vergil (user)
+    const gunGuard = this.lockHeld && !this.dead && !this.fig.noGun && !this.fig.bare && !this.saberGuard
+      && this.game.moveset !== 'yamato' && this.game.moveset !== 'niman' && !this.game.story?.fists;
+    const want = gunGuard && !this.action && !this.ovShot;
+    // a roll or dodge: the blaster stays in the hand, unaimed
+    this.gunLoose = gunGuard && this.def?.kind === 'evade';
     const a = this.anim;
     if (want) {
       if (!a.ov || !a.ov.aim) {
         const b = this.game.bindings.lockAim || this.game.bindings.shoot;
         const clip = b && this.game.lib.get(b.bank, b.clip);
-        if (clip && a.playOverlay(clip, this.rapidGuns ? BOTH_ARMS : GUN_ARM, 0.12, true)) a.ov.aim = a.ov.steady = true;
+        if (clip && a.crossOverlay(clip, this.rapidGuns ? BOTH_ARMS : GUN_ARM, 0.12, true)) a.ov.aim = a.ov.steady = true;
       }
     } else if (a.ov && a.ov.aim && !a.ov.ending) a.releaseOverlay();
     this.aimStance = want;
@@ -943,7 +991,7 @@ export class Player {
   updateOverlayShot() {
     const s = this.ovShot;
     if (!s) return;
-    if (!this.anim.ov) { this.ovShot = null; return; }
+    if (!this.anim.ov || (this.anim.ov.ending && s.fired >= s.def.shots.length)) { this.ovShot = null; return; } // (ending: the aim pose takes over from the shot's, the arm never drops)
     const pr = this.anim.overlayProgress;
     while (s.fired < s.def.shots.length && pr >= s.def.shots[s.fired]) { this.fireGun(s.def, !!this.locked); s.fired++; }
     // another shot can be queued once the first two are out
@@ -955,9 +1003,7 @@ export class Player {
 
   startAction(name) {
     // Djem So form = the Tomboy moveset: its clips and timings over Nero's defs
-    // Shii-Cho form = Dante's crowd moves (Prop, Shredder, saber throw) over his defs
-    const tb = this.formDef.tomboy && this.game.moveset === 'nero' ? TOMBOY_ACTIONS[name]
-      : this.formDef.shiicho && this.game.moveset === 'dante' ? SHIICHO_ACTIONS[name] : null;
+    const tb = this.formDef.tomboy && this.game.moveset === 'nero' ? TOMBOY_ACTIONS[name] : null;
     const base = tb ? { ...(ACTIONS[name] || {}), ...tb } : ACTIONS[name];
     if (!base) return false;
     // Middle Break (def.barrage): not while its barrage runs, nor for 1 s after it ends (user)
@@ -1019,7 +1065,7 @@ export class Player {
     } else {
       // def.from: start partway into the clip (a fraction; its timings stay fractions of the whole clip)
       const c = def.from && this.game.bindings[def.anim] && this.game.lib.get(this.game.bindings[def.anim].bank, this.game.bindings[def.anim].clip);
-      ok = this.playAnim(def.anim, { loop: false, blend: def.blend ?? 0.06, start: c ? def.from * c.last : 0 }); // def.blend: longer cross-fade (Dance Macabre pieces)
+      ok = this.playAnim(def.anim, { loop: !!def.loopClip, blend: def.blend ?? 0.06, start: c ? def.from * c.last : 0 }); // def.blend: longer cross-fade (Dance Macabre pieces)
     }
     if (!ok) {
       console.warn('No clip bound for', name);
@@ -1484,7 +1530,6 @@ export class Player {
       // outright; a boss takes x3 instead
       if (def.execute && !(e.shield > 0) && e.maxHp && e.hp <= e.maxHp * def.execute) {
         dmg = 'poise' in e ? dmg * 3 : e.hp + 1; // duelists / bosses (boss.js Fighter): x3
-        g.popup?.('FINISH');
         g.addStyle(60, 'Final Attack');
         g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()), 0x9a7cff);
         g.shake(0.35);
@@ -1529,8 +1574,8 @@ export class Player {
   fireWave(def, size = 1) {
     const g = this.game, f = this.facing();
     const from = new THREE.Vector3(this.pos.x + f.x * 0.8, this.pos.y, this.pos.z + f.z * 0.8);
-    const color = g.moveset === 'dante' ? 0xff4a30 : 0x6fb0ff;
-    if ((g.moveset === 'dante' && !this.formDef.shiicho) || def.chargeWave) size *= 1 + 0.3 * (this.driveLv || 0); // (Shii-Cho's Drive has no readied charge) // readied Drive: bigger waves
+    const color = g.moveset === 'dante' || g.moveset === 'staff' ? 0xff4a30 : 0x6fb0ff;
+    if (g.moveset === 'dante' || def.chargeWave) size *= 1 + 0.3 * (this.driveLv || 0); // (Shii-Cho's Drive has no readied charge) // readied Drive: bigger waves
     const dmg = (def.waveDmg || 12) * size * this.dmgMul(def) * (def.exceed ? TUNING.exceedDmgMul : 1);
     (this.waves ||= []).push(new DriveWave(g, from, f, { dmg, size, color, name: def.name, push: 3 + 2 * size }));
     g.audio.sfx('swingBig', 0.7, 1.15 - 0.1 * size);
@@ -1654,7 +1699,6 @@ export class Player {
       const hp = this.fig.handPos?.(w);
       if (hp) { g.fx.flash(hp, col, 0.7); g.fx.sparks?.(hp, col, 16, 5, 0.18); g.fx.exceedBurst?.(hp, 1.2, 2, !g.powers); }
     }
-    g.popup?.('FLARE UP');
     g.audio.sfx('blastPower', 0.7, 0.8);
     g.shake?.(0.15);
   }
@@ -1703,8 +1747,7 @@ export class Player {
     g.addStyle(10, 'Disarm');
   }
   // ---- Niman (V's animations): Y / X cast at once on release, never stopping him (user) -------
-  // The gesture plays on the arms only (anim overlay, cut short at endAt), so walking, running and
-  // strafing go on. Hold the button V_CHARGE s for the charged version. Effects: familiars.js
+  // No gesture at all (user): walking, running, strafing and standing go on as they are. Hold the button V_CHARGE s for the charged version. Effects: familiars.js
   // (unseen saber cuts, Force lightning; no familiars shown, user).
   vLater(delay, fn) { (this.vEvents ||= []).push({ at: this.game.time + delay, fn }); }
   updateNimanInput(input, cmd) {
@@ -1722,7 +1765,6 @@ export class Player {
           const hp = this.vHand(n);
           const r = 0.25 + 0.5 * k, end = hp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * r, (Math.random() - 0.3) * 2 * r, (Math.random() - 0.5) * 2 * r));
           if (g.powers) g.fx.lightning(hp, end); else g.fx.sparks?.(hp, 0xff8a50, 3, 2 + 3 * k, 0.08); // soldier: the gun / droid heats up
-          if (!g.powers && n === 'gun') this.vAimT = g.time + 0.2; // blaster raised while charging
         }
         if (k >= 1 && !h[n + 'Cue']) { // charged: a shock burst at the hand and a ping
           h[n + 'Cue'] = true;
@@ -1751,7 +1793,7 @@ export class Player {
     // soldier Y (user): a passive drone: the player doesn't turn, hop or animate; only the drone goes
     const droneOnly = n === 'melee' && !g.powers;
     if (t && this.moveDir.length() < 0.15 && !this.action && !droneOnly) this.faceToward(t.pos); // standing: turn to it
-    let key, move;
+    let move;
     if (n === 'melee') {
       if (charged) move = 'charged';
       else if (air) move = 'air';
@@ -1765,19 +1807,15 @@ export class Player {
       }
       this.vComboT = g.time;
       if (cmd === 'back' || cmd === 'backFwd') { this._backT = -9; this._backUsed = true; }
-      key = { charged: 'combo3', air: 'vAirCmd', pierce: 'vSpike', hedgehog: 'combo3', launch: 'vLaunch', slash: 'combo1', slash2: 'combo2', spin: 'combo3' }[move];
       this.vBusyT = g.time + phantomCuts(g, this, t, move);
       g.onPlayerAction('vCut', { name: CUTS[move].name });
     } else {
-      key = air ? 'vGriffonAir' : 'vGriffon';
       const hand = () => this.vHand('gun');
       // lock-on + forward + X: Griffon's strike, a lightning line through the target (user)
       const strike = !charged && this.lockHeld && (cmd === 'fwd' || cmd === 'backFwd');
       if (!g.powers) {
-        // soldier: the blaster comes up in the gun hand (Nero's shot pose on the arm) and fires
+        // soldier: the droid fires, the body does nothing (user)
         const fn = charged ? chargedBolt : strike ? piercingBolt : blasterBurst;
-        this.vAimT = g.time + (charged ? 0.6 : 0.5);
-        this.vShotPose();
         this.vLater(0.06, () => fn(g, this, t, hand));
         this.vGunBusyT = g.time + (charged ? 0.7 : strike ? 0.6 : 0.36);
         g.onPlayerAction('vBolt', { name: charged ? 'Charged Shot' : strike ? 'Piercing Bolt' : 'Blaster Burst' });
@@ -1791,31 +1829,11 @@ export class Player {
     }
     if (droneOnly) return;
     if (air) this.vel.y = Math.max(this.vel.y, 2.5); // a little hang time, like an aerial rave
-    this.vGesture(key);
   }
-  // where V's attacks come from: Force = the left hand; soldier X = the blaster's muzzle, Y = the droid
+  // where V's attacks come from: Force = the left hand; soldier = the droid
   vHand(n) {
-    if (!this.game.powers && n === 'gun') return this.fig.bonePos(NERO_BONES.gunMount, new THREE.Vector3());
-    if (!this.game.powers && n === 'melee' && this.droid) return this.droid.pos.clone();
+    if (!this.game.powers && this.droid) return this.droid.pos.clone();
     return this.fig.bonePos(NERO_BONES.lHand, new THREE.Vector3());
-  }
-  // soldier V firing: Blue Rose's shot on the gun arm (the blaster is out while vAimT runs)
-  vShotPose() {
-    if (this.action) return;
-    const b = this.game.bindings.shoot;
-    const clip = b && this.game.lib.get(b.bank, b.clip);
-    if (clip) this.anim.playOverlay(clip, GUN_ARM, 0.06);
-  }
-  // V's command gesture on the arms only: just its pointing part (0.35 of the clip), sped up
-  vGesture(key) {
-    if (this.action) return; // a full-body move (Final Attack) owns the arms
-    if (!this.game.powers) return; // soldier: Nero's clips have no command gestures; the drone just goes
-    const nero = this.game.nimanNero; // Nero's clips: the reach of his Snatch is the casting gesture
-    const b = this.game.bindings[nero ? 'snatch' : key];
-    const clip = b && this.game.lib.get(b.bank, b.clip);
-    if (!clip || !this.anim.playOverlay(clip, BOTH_ARMS, 0.1)) return;
-    this.anim.ov.endAt = clip.last * (nero ? 0.5 : 0.35);
-    this.anim.ov.speed = 1.5;
   }
   // hold B: Force Storm (no Nightmare shown): slam + lightning strikes around the target
   summonNightmare() {
@@ -1824,7 +1842,6 @@ export class Player {
     const at = t ? t.pos.clone() : this.pos.clone().addScaledVector(f, 4);
     this.storm = new ForceStorm(g, this, at);
     this.nightmareReadyT = g.time + NIGHTMARE_CD;
-    this.vGesture('vNightmare');
     g.onPlayerAction('nightmare', { name: g.powers ? 'Force Storm' : 'Orbital Strike' });
   }
   updateSpecials(dt) {
@@ -2001,8 +2018,66 @@ export class Player {
     this.zapDrone = null;
   }
 
+  // Overture's Break Age, Nero's held B (user: like DMC5's). `claw`: the lunge; whoever is within arm's reach as
+  // the hand comes out gets the charge, nobody there = it fails. Then the kick: the enemy is kicked away, or
+  // he kicks himself off one too big to move (bosses, bolted-down turrets) and in the air
+  clawUpdate(def, pr) {
+    const g = this.game, f = this.facing();
+    if (def.claw === 'grab') {
+      if (def.air) this.vel.y = Math.max(this.vel.y, 0);
+      if (this.devilStage !== 0 || pr < def.from0) return;
+      this._plantT = g.time; // this press is spent, hit or miss
+      let t = null, bd = TUNING.clawReach;
+      for (const e of g.enemies) {
+        if (!e.hittable || e.dead || (e.cfg && e.cfg.ally)) continue;
+        _v.subVectors(e.pos, this.pos);
+        if (Math.abs(_v.y) > 2) continue;
+        const c = _v.setY(0).length(), r = Math.max(0, c - Math.max(0, (e.cfg?.radius || 0.5) - 0.5)); // to the edge of a big one
+        if (c > 0.6 && _v.dot(f) / c < 0.4) continue;
+        if (r < bd) { bd = r; t = e; }
+      }
+      if (!t) { if (pr > def.to0) { this.devilStage = 1; g.audio.sfx('swing', 0.5, 0.8); } return; }
+      this.devilStage = 1;
+      const big = !!(t.cfg && (t.cfg.boss || t.cfg.fixed || (t.cfg.radius || 0) > 1.2));
+      this.faceToward(t.pos);
+      const cd = ACTIONS.chargeShot, at = t.chestPos(new THREE.Vector3());
+      t.takeHit({ dmg: def.dmg, dir: f.clone(), push: 0, stun: 1 }); // no style bonus on any of it, as for the tap (user)
+      g.plantCharge(t, { ...cd, blast: def.bomb }, this._plantLv || 1);
+      this._plantCool = PLANT_COOL[(this._plantLv || 1) - 1];
+      this._plantReady = g.time + this._plantCool;
+      this._plantWait = true;
+      g.fx.flash(at, 0xff5a3a, 0.5);
+      g.audio.sfx('slam', 0.5, 1.4);
+      g.hitstop = Math.max(g.hitstop, 0.08);
+      g.shake(0.2);
+      if (!this.startAction(def.air ? 'clawKickAir' : big ? 'clawKickOff' : 'clawKick')) return;
+      this.iframes = Math.max(this.iframes, 0.9);
+      this.clawed = { e: t, big };
+      return;
+    }
+    const c = this.clawed;
+    if (!c || this.devilStage !== 0) return;
+    if (def.air) { this.vel.x = this.vel.z = 0; this.vel.y = Math.max(this.vel.y, 0); }
+    const e = c.e, ok = !e.removed && e.hittable;
+    if (pr < def.kickAt) { // held at arm's length till the foot comes
+      if (ok && !c.big) { e.vel?.set(0, 0, 0); e.pos.x = this.pos.x + f.x * 1.05; e.pos.z = this.pos.z + f.z * 1.05; if (def.air) e.pos.y = this.pos.y; }
+      return;
+    }
+    this.devilStage = 1;
+    this.clawed = null;
+    if (ok) {
+      e.takeHit({ dmg: def.dmg, dir: f.clone(), push: def.push, launch: c.big ? 0 : def.launch, stun: 1.4 });
+      this.lastHitTime = g.time;
+      g.onHit(e, { ...def, kind: 'melee', hitSfx: ['slam'] }, false);
+      g.shake(0.35);
+      g.addStyle(30, 'Overture');
+    }
+    if (def.air) { this.vel.set(-f.x * 5, 4.5, -f.z * 5); } // thrown back off the enemy
+  }
+
   devilUpdate(def, pr) {
     const g = this.game, f = this.facing();
+    if (def.claw) { this.clawUpdate(def, pr); return; }
     if (this.action === 'overture' || this.action === 'overtureAir') {
       // soldier: the strike comes from a drone out in front of the raised hand
       if (!g.powers && !this.zapDrone) {
@@ -2078,10 +2153,18 @@ export class Player {
           // the Force takes hold (user): a burst on the grabbed enemy
           const c = t.chestPos(new THREE.Vector3());
           if (g.powers) g.fx.forceSnatch(this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3()), c);
-          g.fx.flash(c, g.powers ? 0x8fd0ff : 0xffc080, 0.6);
+          g.fx.flash(c, 0x8fd0ff, 0.6);
         }
-        else { this.endAction(); return; }
+        // nobody there: the arm still reaches out and closes on nothing (user: the move was just cut off)
+        else { if (!this.startAction(def.air ? 'busterAirMiss' : 'busterMiss')) this.endAction(); return; }
+        // a short freeze as the hand closes, blue light on the hand and round the enemy till the slam,
+        // and no hit in the meantime knocks him out of it (user)
+        this.iframes = Math.max(this.iframes, 1.7);
+        g.hitstop = Math.max(g.hitstop, 0.12);
+        g.fx.gripGlow(() => t.chestPos(new THREE.Vector3()), () => this.grabbed === t);
       }
+      // in the air: held up until the arm has followed through, then down
+      if (def.air && pr < def.hangTo) this.vel.y = Math.max(this.vel.y, 0);
       if (this.devilStage === 1 && pr >= def.slamAt) {
         this.devilStage = 2;
         const e = this.grabbed;
@@ -2092,8 +2175,9 @@ export class Player {
           e.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: this.facing().clone(), push: def.push, launch: def.slamDown ? 0 : def.launch, juggle: def.slamDown ? -24 : undefined, stun: 1.4 });
           this.lastHitTime = g.time;
           g.onHit(e, def, false, true);
-          // Force shockwave where the enemy hits the floor (soldier: a plain dust ring, orange)
-          const col = g.powers ? 0x8fd0ff : 0xffa860;
+          g.hitstop = Math.max(g.hitstop, 0.22); // the slam lands: a longer freeze (user)
+          // blue shockwave where the enemy hits the floor
+          const col = 0x8fd0ff;
           const at = e.pos.clone(); at.y = e.groundY ?? this.groundY;
           g.fx.groundQuake(at, col, 3.2, 0.6);
           g.fx.flash(at.clone().setY(at.y + 0.6), col, 1.1);
@@ -2134,8 +2218,8 @@ export class Player {
     const def = this.def;
     // back on the floor before looking for it: a step past an edge must not start a fall
     this.game.world.constrain(this.pos, this.prev);
-    const gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
-    if (gy !== null) this.groundY = gy;
+    const gy = this.game.world.floorAt(this.pos.x, this.pos.z, this.pos.y);
+    if (gy !== null) { this.groundY = gy; if (this.pos.y < gy - 0.7) this.pos.y = this.prev.y = gy; }
     if (this._fellOff(dt, gy)) return;
     if (!this.onGround) {
       let grav = TUNING.gravity;
@@ -2172,9 +2256,9 @@ export class Player {
   // on its level there (a ledge, a wall)
   _trickSpot(t, dir, d) {
     const w = this.game.world, base = t.groundY ?? t.pos.y, x = t.pos.x + dir.x * d, z = t.pos.z + dir.z * d;
-    const y = w.groundAt(x, z, base);
+    const y = w.floorAt(x, z, base);
     if (y !== null && base - y <= 1) return { x, z, y };
-    return { x: t.pos.x, z: t.pos.z, y: w.groundAt(t.pos.x, t.pos.z, base) ?? base };
+    return { x: t.pos.x, z: t.pos.z, y: w.floorAt(t.pos.x, t.pos.z, base) ?? base };
   }
 
   land() {
@@ -2228,7 +2312,7 @@ export class Player {
     this.loco = '';
   }
 
-  hurt(dmg, dir) {
+  hurt(dmg, dir, gun = false) { // gun: a blaster bolt
     const g = this.game;
     if (this.iframes > 0 || this.dead) return false;
     // Yamato sword shield up: blows mostly turned aside by the ring (still a hit, smaller)
@@ -2236,6 +2320,7 @@ export class Player {
     dmg = Math.round(dmg * this.formDef.taken);
     this.hp -= dmg;
     g.onPlayerHurt(dmg);
+    if (gun && this.hp > 0 && !gunStagger(this, g.time)) { this.iframes = Math.max(this.iframes, 0.5); return true; } // hurt, not stopped
     if (this.grabbed) { this.grabbed.release(); this.grabbed = null; }
     this.yaw = Math.atan2(-dir.x, -dir.z);
     if (this.hp <= 0) {

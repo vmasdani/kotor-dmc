@@ -1,5 +1,6 @@
 // Energy shields on some enemies (user): a second, light blue bar over the health bar and KOTOR's force
-// field round the body. While it holds, no hit hurts, staggers or launches. Every hit wears it down;
+// field round the body. While it holds, no hit hurts or launches, and only
+// Djem So staggers. Every hit wears it down;
 // Djem So, the form that batters through a guard, is the answer to it: a few solid hits, where anything
 // else takes some forty (user). When it breaks, the enemy reels and is open to everything.
 import * as THREE from 'three';
@@ -10,14 +11,13 @@ const HITS = 5, HEAVY = 7, BOSS = 11;    // HEAVY: from HEAVY_HP health up
 const HEAVY_HP = 220;
 const SOLID = 34;                         // the damage of one solid Djem So hit (its own x2.4 included)
 const OTHER = 0.22;                       // the other styles, against Djem So
-const LOCKED = 0.6;                       // the same while the story hasn't unlocked Djem So yet
 const GUN_MUL = 0.5;                      // blasters and teammates are poorer still
 
 // how much of a shield one hit takes: no single blow breaks it, and weak ones still count
 function wear(g, h) {
   const c = THREE.MathUtils.clamp(h.dmg / SOLID, 0.4, 1.4);
   if (!h.gun && !h.ally && g.player.form === 'djemso') return c;
-  return c * (g.hasStyle('djemso') ? OTHER : LOCKED) * (h.gun || h.ally ? GUN_MUL : 1);
+  return c * OTHER * (h.gun || h.ally ? GUN_MUL : 1);
 }
 
 // who can carry one: soldiers with kit and the heavier droids, not beasts, thugs or Force users
@@ -116,7 +116,12 @@ export function giveShield(g, e, max) {
     U.pulse.value = 1;
     const at = e.chestPos(new THREE.Vector3());
     g.fx.sparks?.(at, BLUE, djem ? 12 : 5, djem ? 5 : 3, 0.1);
-    if (e.shield > 0) { g.audio.sfx('parryBlast', 0.35, 1.35); return; }
+    if (e.shield > 0) {
+      g.audio.sfx('parryBlast', 0.35, 1.35);
+      // Djem So shakes whoever is behind the field: they reel, even out of an armoured swing (user)
+      if (djem) takeHit({ dmg: 0, dir: h.dir || g.player.facing().clone().setY(0), push: 1, stun: e.state === 'attack' ? 1.2 : 0.9 });
+      return;
+    }
     // broken: the field bursts outwards and the enemy reels
     e.shield = 0;
     hide();
@@ -132,7 +137,6 @@ export function giveShield(g, e, max) {
     g.audio.sfx('blastPower', 0.7, 1.4);
     g.shake(0.3);
     g.addStyle(djem ? 70 : 40, 'Shield Break');
-    g.popup('SHIELD BROKEN');
     takeHit({ dmg: 0, dir: h.dir, push: 3, stun: 2 });
   };
   e.update = (dt, player) => {
@@ -166,9 +170,10 @@ export function giveShield(g, e, max) {
   return e;
 }
 
+// none while the story has Djem So locked: nothing else is a fair answer to them (user)
 // as an enemy spawns: the second carrier of each stage part has a shield, then every third
 export function maybeShield(g, e, kind) {
-  if (!CARRIERS.has(kind) || NONE_IN.has(g.campaignId) || g.dummies) return e;
+  if (!CARRIERS.has(kind) || NONE_IN.has(g.campaignId) || g.dummies || !g.hasStyle('djemso')) return e;
   const part = g.campaignId + ':' + g.campaign?.partIdx;
   if (g._carrierPart !== part) { g._carrierPart = part; g._carriers = 0; }
   const n = ++g._carriers;
@@ -176,5 +181,5 @@ export function maybeShield(g, e, kind) {
   return giveShield(g, e, e.maxHp >= HEAVY_HP ? HEAVY : HITS);
 }
 export function bossShield(g, e, kind) {
-  return BOSSES.has(kind) ? giveShield(g, e, BOSS) : e;
+  return BOSSES.has(kind) && g.hasStyle('djemso') ? giveShield(g, e, BOSS) : e;
 }

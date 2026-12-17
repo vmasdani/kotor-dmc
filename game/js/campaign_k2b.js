@@ -126,7 +126,7 @@ const K2J = { ...K2, outfit: ROBE };
 // from here on she has the lightsaber Bao-Dur helped her build (user: after the first look at Nar Shaddaa)
 export const K2S = { ...K2J, weapon: 'saber' };
 // parts played as a teammate (user), with a few styles that fit them and no Force
-export const PLAY_MIRA = { hero: MI, tag: 'mira', outfit: 'k2/p_mirabb', head: 'k2/p_mirah', weapon: 'vibro', powers: false, styles: ['ataru', 'juyo'] };
+export const PLAY_MIRA = { hero: MI, tag: 'mira', outfit: 'k2/p_mirabb', head: 'k2/p_mirah', weapon: 'vibro', powers: false, styles: ['soresu', 'ataru'] };
 export const PLAY_ATTON = { hero: AT, tag: 'atton', outfit: 'k2/p_attonbb', head: 'k2/p_attonh', weapon: 'vibro', powers: false, styles: ['ataru', 'teraskasi'] };
 
 export const K2B_CAMPAIGNS = {
@@ -199,7 +199,7 @@ export const K2B_CAMPAIGNS = {
           { type: 'scene', obj: 'Find Bao-Dur in the garage', trigger: [61.6, 33.4, 2.6],
             actions: [['face', 'baodur', 'player'], ['say', [{ d: 'k2/baosaber', who: BD, e: [0, 1, 2, 4, 6, 7, 8, 9, 10, 11] }]]] },
           { type: 'interact', obj: 'Build the lightsaber at the workbench', at: [60.9, 35.2], r: 1.8, label: 'WORKBENCH' },
-          { type: 'scene', obj: 'Take up the lightsaber again', exit: true, actions: [['popup', 'A NEW LIGHTSABER'], ['wait', 2.4]] },
+          { type: 'scene', obj: 'Take up the lightsaber again', exit: true, actions: [['wait', 2.4]] },
         ],
       },
       {
@@ -282,7 +282,7 @@ export const K2B_CAMPAIGNS = {
             actions: [['spawn', 'recapt'], ['face', 'recapt', 'player'], ['say', [{ d: 'k2/004ebo.ratrin', who: 'Red Eclipse Captain', e: [16] }]]] },
           { type: 'boss', obj: 'Beat the captain of the Red Eclipse', boss: 'slaverCapt', fromNpc: 'recapt', at: [55.2, 62.5],
             spawn: [['slaverGun', 49, 64], ['weequay', 48.2, 62]] },
-          { type: 'scene', obj: 'The ship is yours again', exit: true, actions: [['popup', 'EBON HAWK RETAKEN'], ['wait', 2.4]] },
+          { type: 'scene', obj: 'The ship is yours again', exit: true, actions: [['wait', 2.4]] },
         ],
       },
     ],
@@ -315,7 +315,7 @@ export const K2B_CAMPAIGNS = {
           { type: 'boss', obj: 'Beat Azanti Zhug and his brothers', boss: 'azanti', fromNpc: 'azanti', at: [-97.7, 26.5], from: [['zhug', 'zhug_c1'], ['zhug', 'zhug_c2']] },
           { type: 'clear', obj: 'Hold the landing pad', spawn: [['zhug', -88, 24], ['zhug', -88, 29], ['thugRodian', -86, 26.5], ['gand', -84, 25]] },
           { type: 'clear', obj: 'Drive off the last of the hunters', trigger: [-80, 26.4, 7], spawn: [['trandoshanB', -70, 24], ['zhug', -68, 28], ['zhug', -66, 25], ['weequay', -72, 30]] },
-          { type: 'scene', obj: 'The ship is safe', exit: true, actions: [['popup', 'CREW SAFE'], ['wait', 2]] },
+          { type: 'scene', obj: 'The ship is safe', exit: true, actions: [['wait', 2]] },
         ],
       },
       {
@@ -329,7 +329,7 @@ export const K2B_CAMPAIGNS = {
             spawn: [['trandoshan', 18.4, 3.6], ['weequay', 11, 0.8], ['weequay', 15.8, 16.4], ['thugRodian', 11.6, 22.6]] },
           { type: 'boss', obj: 'Beat the captain of the hunters', boss: 'weequayCaptain', at: [36, 10], trigger: [26, 11, 6],
             spawn: [['weequay', 36.1, 15.8]] },
-          { type: 'scene', obj: 'Go to Visquis’s private rooms', trigger: [-60, 46, 5], exit: true, actions: [['popup', 'IT’S A TRAP'], ['wait', 2.4]] },
+          { type: 'scene', obj: 'Go to Visquis’s private rooms', trigger: [-60, 46, 5], exit: true, actions: [['wait', 2.4]] },
         ],
       },
       {
@@ -370,7 +370,7 @@ export const K2B_CAMPAIGNS = {
             actions: [['spawn', 'hanharr'], ['spawn', 'visquis'], ['face', 'visquis', 'player'], ['face', 'hanharr', 'player'],
               ['say', [{ d: 'k2/305han2', e: [13, 14, 16, 17, 18, 20, 21, 22, 23, 24] }]], ['remove', 'visquis']] },
           { type: 'boss', obj: 'Beat Hanharr', boss: 'hanharr', fromNpc: 'hanharr', at: [-39.8, -7.3] },
-          { type: 'scene', obj: 'Wait for the Exile', exit: true, actions: [['popup', 'HANHARR DEFEATED'], ['wait', 2.4]] },
+          { type: 'scene', obj: 'Wait for the Exile', exit: true, actions: [['wait', 2.4]] },
         ],
       },
       {
@@ -378,7 +378,7 @@ export const K2B_CAMPAIGNS = {
         cast: [person('visquis_c', 'n_quarren', [-39.9, 5.8], [0, -1])],
         steps: [
           { type: 'scene', obj: 'Find Mira', trigger: [-39.8, -10, 4.5],
-            actions: [['face', 'mira', 'player'], ['say', [{ d: 'k2/305nar.305mira', who: MI, e: [3, 4, 6, 7] }]], ['popup', 'IT’S A TRAP']] },
+            actions: [['face', 'mira', 'player'], ['say', [{ d: 'k2/305nar.305mira', who: MI, e: [3, 4, 6, 7] }]]] },
           { type: 'clear', obj: 'Survive the pit', trigger: [-39.8, -10, 60],
             spawn: [['kathHound', -38.3, 8], ['kathHound', -41.1, 8], ['kathHoundB', -39.8, 10]] },
           { type: 'clear', obj: 'Finish the pack',
@@ -517,7 +517,7 @@ export const K2B_CAMPAIGNS = {
           { type: 'clear', obj: 'Fight through the bomas’ ground', trigger: [86, 78, 7], spawn: [['boma', 86, 66], ['boma', 92, 60], ['cannok', 77.4, 66.8]] },
           { type: 'clear', obj: 'Close in on the zakkeg’s territory', trigger: [106, -30, 8], spawn: [['boma', 117.5, -44.5], ['boma', 115, -40.2]] },
           { type: 'boss', obj: 'Kill the zakkeg', boss: 'zakkeg', at: [105.6, -92], trigger: [92, -84, 7] },
-          { type: 'scene', obj: 'Take the news back to the camp', exit: true, actions: [['popup', 'ZAKKEG SLAIN'], ['wait', 2.4]] },
+          { type: 'scene', obj: 'Take the news back to the camp', exit: true, actions: [['wait', 2.4]] },
         ],
       },
       {

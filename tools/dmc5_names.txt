@@ -14,6 +14,8 @@ natives/x64/animation/player/pl0100/motlist/pl0100_balrog_common.motlist.85
 natives/x64/animation/player/pl0100/motlist/pl0100_balrog_kick.motlist.85
 natives/x64/animation/player/pl0100/motlist/pl0100_balrog_punch.motlist.85
 natives/x64/animation/player/pl0100/motlist/pl0100_basic.motlist.85
+natives/x64/animation/player/pl0100/motlist/pl0100_cerberus.motlist.85
+natives/x64/animation/player/pl0100/motlist/pl0100_cerberus_skill.motlist.85
 natives/x64/animation/player/pl0100/motlist/pl0100_damage.motlist.85
 natives/x64/animation/player/pl0100/motlist/pl0100_ebo_ivo.motlist.85
 natives/x64/animation/player/pl0100/motlist/pl0100_maken_skill.motlist.85

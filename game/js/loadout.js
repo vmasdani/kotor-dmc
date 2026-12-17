@@ -15,7 +15,7 @@ export const STYLES = {
   soresu: { dir: 'left', name: 'Soresu', who: 'Nero', form: 'soresu', moveset: 'nero', color: '#5fa8ff' },
   djemso: { dir: 'left', dbl: true, name: 'Djem So', who: 'Nero · Tomboy', form: 'djemso', moveset: 'nero', color: '#ff8a30' },
   ataru: { dir: 'right', name: 'Ataru', who: 'Dante', form: 'ataru', moveset: 'dante', color: '#ff5a4a' },
-  shiicho: { dir: 'right', dbl: true, name: 'Shii-Cho', who: 'Dante · Round Trip', form: 'shiicho', moveset: 'dante', color: '#ffd166' },
+  shiicho: { dir: 'right', dbl: true, name: 'Shii-Cho', who: 'Dante · King Cerberus', form: 'shiicho', moveset: 'staff', color: '#ffd166' },
   makashi: { dir: 'up', name: 'Makashi', who: 'Vergil · Yamato', form: 'makashi', moveset: 'yamato', color: '#8fd0ff' },
   niman: { dir: 'up', dbl: true, name: 'Niman', who: 'V', form: 'niman', moveset: 'niman', color: '#9a7cff' },
   juyo: { dir: 'down', name: 'Juyo', who: 'Vergil · Force Edge', form: 'juyo', moveset: 'forceedge', color: '#ff3a6a' },
@@ -55,14 +55,14 @@ const CHAPTERS = [
   ['kashyyyk', { at: { niman: [0, 6, 'A camp full of rifles, with Jolee beside you. Let the Force do the cutting.'] }, ...ROBE }], ['kasChuundar', ROBE],
   ['korDreshdae', { at: { juyo: [0, 5, 'Sith students looking for blood. Show them what fury looks like.'] }, ...DARK }],
   ['korShyrack', DARK], ['korTombs', DARK], ['korriban', DARK],
-  ['leviathan', { ...ROBE, parts: { 0: { outfit: 'pmbam', bare: true } } }],
+  ['leviathan', { ...ROBE, parts: { 1: { outfit: 'pmbam', bare: true } } }],
   ['lehonBeaches', KNIGHT], ['lehonOne', KNIGHT], ['lehonTemple', KNIGHT],
   ['starforge', { outfit: 'pmbjm', tex: 'pmbj02' }],
 ];
 // KOTOR 2: the Exile wakes up in underwear and finds the miner's uniform with the emergency supplies
 // (`gear: true` in campaign_k2.js). Station clothes on Citadel Station, where the security force takes
 // the weapons (`fists`: the cell is fought bare-handed, `only` with these styles); a Jedi robe
-// from the surface on. No armor, and the Force from the start (user: she is a Jedi)
+// from the surface on. No armor, and the Force from her talk with Kreia in the morgue on (user; campaign_k2.js `force`)
 const MINER = { outfit: 'k2/pfbcm', tex: 'k2/pfbc09' }, CIVIL = { outfit: 'k2/n_commf' }, robe = (n) => ({ outfit: 'k2/pfbim', tex: 'k2/pfbi' + n }), knight = (n) => ({ outfit: 'k2/pfbnm', tex: 'k2/pfbn' + n });
 // KOTOR 2's robes, another one per stage (user): skins by the TextureVar of its robe items
 const PADAWAN = robe('01'), NORRIS = robe('09'), BARAN_DO = robe('07'), BARAN_DO_SAGE = robe('10'), OSSUS = robe('08'), DARK2 = robe('06'),
@@ -169,11 +169,16 @@ export class DpadView {
 const TUTORIALS = {
   soresu: {
     trait: 'Balanced. You take 25% less damage, and holding lock-on stops blaster bolts from every side.',
+    hint: ['CHARGE: three presses of T fill a bar, or one press just as a slash lands. Store up to three, then try every sword move. A normal slash spends one bar, Streak and High Roller spend them all, and change with two or more.',
+      'Charge Shot: let X go at level 1, 2 and 3. From level 2 it leaves a bomb on the target.',
+      'Charge Bomb: hold B, get close, let go. Each level is a bigger blast, so see who else you can catch in it.',
+      'Mix them: the two rings at the bottom left show both charges, and a second bomb on the same enemy makes the first one bigger.'],
     rows: [
       ['Y Y Y Y', 'Red Queen combos', 'Pause between presses for other combos'],
       ['L + forward + Y', 'Streak', 'Dash in with a cut'],
       ['L + back + Y', 'High Roller', 'Launch the enemy; hold the button to go up with it'],
-      ['hold X, release', 'Charge Shot', 'A big bolt that bursts. Three charge levels'],
+      ['hold X, release', 'Charge Shot', 'A big bolt that bursts. Three charge levels; from the second a charge sticks to the target, blinks red, then blows up'],
+      ['hold B, release', 'Plant a charge', 'Let go close to an enemy: plants the same charge by hand and kicks off. Three charge levels. Then it needs 5 to 9 seconds to recharge'],
     ],
     soldier: [['T', 'Overcharge', 'Rev the blade: the next move hits harder'], ['B', 'Shock drone', 'A drone throws an electric strike'],
       ['L + B', 'Snatch', 'A grappling hook pulls the enemy to you']],
@@ -204,16 +209,17 @@ const TUTORIALS = {
     jedi: [['B', 'Summoned swords', 'They strike from behind you, on the ground or in the air'], ['hold B', 'Spiral Swords', 'Force swords circle you for 10 seconds']],
   },
   shiicho: {
-    trait: 'For crowds. Wide swings that disarm troopers, and bolts are blocked without lock-on.',
+    trait: 'For crowds. A double blade that sweeps all around you and disarms troopers. Bolts are blocked without lock-on.',
     rows: [
-      ['L + forward + Y', 'Saber Throw', 'The blade grinds through the target and flies back'],
-      ['Y Y, pause, Y', 'Shredder', 'A spinning grind; keep pressing to hold it'],
+      ['Y Y Y', 'Combo A', 'Both ends of the staff strike'],
+      ['Y, pause, Y', 'Pole Spin', 'Swing round the planted staff; keep pressing to stay up'],
+      ['Y Y, pause, Y Y Y Y', 'Combo B', 'Spinning cuts with a heavy finish'],
+      ['L, back then forward + Y', 'Whirlwind', 'The staff spins around you; keep pressing'],
+      ['L + forward + Y', 'Rush Vault', 'Charge in and vault through the enemy'],
+      ['in the air: Y Y', 'Revolver', 'Spin with the staff, then slam down; keep pressing to stay up longer'],
       ['X, rapid', 'Ebony & Ivory', 'One shot for every press'],
-      ['hold X, release', 'Charged Volley', 'Both blasters: 2, 4 or 8 bolts'],
       ['B', 'Trickster', 'Dash in the direction you push'],
-      ['L + forward + B', 'Air Trick', 'Appear at the target'],
       ['hold B', 'Spiral Swords', 'Force swords circle you for 10 seconds'],
-      ['L, back then forward + Y', 'Drive', 'One cutting wave'],
     ],
   },
   makashi: {
@@ -267,6 +273,11 @@ const DIRS = { left: ['◀', '1'], right: ['▶', '2'], up: ['▲', '3'], down: 
 const seenId = (id, jedi) => (jedi && TUTORIALS[id].jedi ? id + '.jedi' : id);
 const loadSeen = () => { try { return JSON.parse(localStorage.getItem(TUTOR_SEEN_KEY) || '[]'); } catch { return []; } };
 
+// Pad buttons in a text as coloured circles, the pad's own colours (user): Y yellow, B red, X blue, A green.
+// keys: what to show for a letter (keyboard, other layouts). 'Combo B' and the like are names, not buttons
+export const btnTag = (n, show = n) => `<kbd class="pb pb${n}">${show}</kbd>`;
+export const btnTags = (s, keys = {}) => s.replace(/(?<!Combos? )\b[YXB]\b(?!')/gi, (m) => (/[YXB]/.test(m) ? btnTag(m, keys[m]) : m));
+
 export class StyleTutor {
   constructor(game) {
     this.g = game;
@@ -280,7 +291,9 @@ export class StyleTutor {
   // show the tutorials of these styles one after another (the seen ones are skipped unless the
   // "Always show tutorials" setting is on), then call done. again false: the same unlock as a moment
   // ago (a later part of the chapter, a restart from its checkpoint), so only what was never seen
-  run(ids, done = () => {}, again = true) {
+  // force: the style in hand again, now with the Force
+  run(ids, done = () => {}, again = true, force = false) {
+    this.force = force;
     const always = again && isTutorAlways(), seen = loadSeen();
     this.queue = ids.filter((id) => this.g.hasStyle(id) && (always || !seen.includes(seenId(id, this.g.powers))));
     this.done = done;
@@ -307,13 +320,14 @@ export class StyleTutor {
   _render() {
     const g = this.g, S = STYLES[this.id], T = TUTORIALS[this.id], pad = !!g.input.padName;
     const keys = pad ? { Y: 'Y', X: g.input.layout === 'B' ? 'LB' : 'X', B: 'B', L: 'RB', T: 'LT' } : { Y: 'J', X: 'K', B: 'L', L: 'Shift', T: 'E' };
-    const inp = (s) => s.replace(/\b[YXBLT]\b/g, (m) => `<kbd>${keys[m]}</kbd>`);
+    const inp = (s) => s.replace(/\b[YXBLT]\b/g, (m) => ('LT'.includes(m) ? `<kbd>${keys[m]}</kbd>` : btnTag(m, keys[m])));
     const key = DIRS[S.dir][pad ? 0 : 1];
     const rows = [...T.rows, ...((g.powers ? T.jedi : T.soldier) || [])];
     this.el.style.setProperty('--c', S.color);
-    this.el.innerHTML = `<div class="box"><small>NEW STYLE</small><h2>${S.name}</h2><h3>${S.who}</h3>
-      <p>${pad ? 'D-pad ' : ''}<kbd>${key}</kbd>${S.dbl ? ` <kbd>${key}</kbd> quickly` : ''} to switch to it</p>${g.story?.why?.[this.id] ? `<p><i>${g.story.why[this.id]}</i></p>` : ''}<p>${T.trait}</p>
-      <table>${rows.map(([i, n, d]) => `<tr><td>${inp(i)}</td><td><b>${n}</b>${d}</td></tr>`).join('')}</table>
-      <small>${pad ? 'A' : 'Space / click'}: continue</small></div>`;
+    this.el.innerHTML = `<div class="box${T.hint ? ' wide' : ''}"><small>${this.force ? 'THE FORCE RETURNS' : 'NEW STYLE'}</small><h2>${S.name}</h2><h3>${S.who}</h3>
+      <p>${pad ? 'D-pad ' : ''}<kbd>${key}</kbd>${S.dbl ? ` <kbd>${key}</kbd> quickly` : ''} to switch to it</p>${!this.force && g.story?.why?.[this.id] ? `<p><i>${g.story.why[this.id]}</i></p>` : ''}<p>${T.trait}</p>
+      <div class="cols"><table>${rows.map(([i, n, d]) => `<tr><td>${inp(i)}</td><td><b>${n}</b>${btnTags(d, keys)}</td></tr>`).join('')}</table>
+      ${T.hint ? `<div class="try"><b>Experiment</b><ul>${T.hint.map((h) => `<li>${inp(h.replaceAll('CHARGE', g.powers ? 'Force Charge' : 'Overcharge'))}</li>`).join('')}</ul></div>` : ''}</div>
+      <small>${pad ? btnTag('A') : 'Space / click'}: continue</small></div>`;
   }
 }

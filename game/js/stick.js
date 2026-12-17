@@ -244,7 +244,7 @@ export class StickFigure {
     this._style = style; this._powers = powers;
     const tk = style === 'balrog' || style === 'balrogKick'; // Teräs Käsi: gauntlets, no blade
     this.gauntlets = tk;
-    this.dualGuns = style === 'dante' || tk;
+    this.dualGuns = style === 'dante' || style === 'staff' || tk;
     // (user) Yamato with Force powers: no blaster, the gun button summons swords; Yamato without
     // powers and Force Edge: the blaster rifle (three-round burst)
     this.noGun = (style === 'yamato' || style === 'niman') && powers; // V with powers: the gun button casts lightning; soldier V shoots the blaster
@@ -259,7 +259,7 @@ export class StickFigure {
     if (!k) return;
     // Nero's Djem So as a soldier: the long sword (setTomboy re-runs this)
     const main = this.tomboy && style === 'nero' && k.swordLong ? k.swordLong : k.swordMain;
-    const use = (style === 'forceedge' && k.sword2) || ((style === 'yamato' || style === 'niman') && k.swordY) || main;
+    const use = (style === 'forceedge' && k.sword2) || ((style === 'yamato' || style === 'niman' || (style === 'staff' && this.staffClips) /* Shii-Cho: the double blade */) && k.swordY) || main;
     if (k.sword !== use) {
       k.sword.visible = false;
       use.visible = true;
@@ -319,7 +319,10 @@ export class StickFigure {
     const low = feSaber && !this.swordActive && !shooting;
     this._lowW = (this._lowW || 0) + ((low ? 1 : 0) - (this._lowW || 0)) * 0.2;
     if (this._lowW > 0.01) levelBlade(k.sword, this._lowW, LOW_DIR, swSide);
-    placeWeapon(k.gun, shooting ? k.swordHook : k.gunHook, this.world[NERO_BONES.gunMount], this.gunGrip, shooting ? 1 : 0);
+    // Vergil's guard turning a bolt (player.js parry): the blade whirls once in front of him, round the grip
+    if (this.guardSpin > 0 && !shooting) k.sword.quaternion.premultiply(_gsQ.setFromAxisAngle(_gsZ, this.guardSpin * swSide));
+    const aimed = shooting && !this.gunLoose ? 1 : 0; // gunLoose (a dodge, lock-on held): in the hand's own grip
+    placeWeapon(k.gun, shooting ? k.swordHook : k.gunHook, this.world[NERO_BONES.gunMount], this.gunGrip, aimed);
     // Vergil: no blaster; Yamato's blade is lit only while slashing (the hilt is the sheath)
     // the blaster only shows while aiming / shooting (not carried while running or idle)
     k.gun.visible = !this.noGun && shooting;
@@ -346,7 +349,7 @@ export class StickFigure {
       if (shooting) {
         const g = this.gunGrip;
         _g2.rx = g.rx; _g2.ry = -g.ry; _g2.rz = -g.rz; _g2.x = -g.x; _g2.y = g.y; _g2.z = g.z;
-        placeWeapon(k.gun2, k.gunHook, this.world[NERO_BONES.offMount], _g2, 1);
+        placeWeapon(k.gun2, k.gunHook, this.world[NERO_BONES.offMount], _g2, aimed);
       }
     }
     // Shii-Cho saber throw: the blade is out of the hand (specials.js ThrownSaber draws it)
@@ -880,6 +883,7 @@ function sheathOnBack(obj, bk, hand, flip = 1) {
 const _bd = new THREE.Vector3(), _bt = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bI = new THREE.Quaternion();
 // dir (optional): [out, up, forward] target instead of level-backward; "out" follows the hand's side
 const LOW_DIR = [0.2, -0.75, 0.6]; // Force Edge sabers held low: tips down-forward, a little out
+const _gsQ = new THREE.Quaternion(), _gsZ = new THREE.Vector3(0, 0, 1);
 function levelBlade(obj, w, dir = null, side = 0) {
   const ax = bladeAxis(obj);
   if (!ax) return;

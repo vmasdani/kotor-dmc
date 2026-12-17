@@ -128,6 +128,15 @@ export class AnimLib {
 const _pv = new Float32Array(4);
 const _ra = new Float32Array(3), _rb = new Float32Array(3);
 
+// spine, neck and head (bones 1-4) of an overlay pulled toward the first frame of another clip, by k
+const _tk = new Float32Array(4);
+function trunkTo(t, i, q) {
+  const r = i >= 1 && i <= 4 && t.clip._p.rot[i];
+  if (!r) return;
+  sampleQuat(r, 0, _tk, 0);
+  nlerpInto(q, 0, q[0], q[1], q[2], q[3], _tk[0], _tk[1], _tk[2], _tk[3], t.k);
+}
+
 export class Animator {
   constructor(lib) {
     this.lib = lib;
@@ -168,7 +177,7 @@ export class Animator {
   crossOverlay(clip, mask, fade, hold) {
     const was = this.ov;
     if (!this.playOverlay(clip, mask, fade, hold)) return false;
-    if (was && was.w > 0.3) { this.ov.prev = { clip: was.clip, time: was.time }; this.ov.x = 0; }
+    if (was && was.w > 0.3) { this.ov.prev = { clip: was.clip, time: was.time, trunk: was.trunk }; this.ov.x = 0; }
     return true;
   }
   releaseOverlay() { if (this.ov) { this.ov.hold = false; this.ov.ending = true; } }
@@ -204,12 +213,14 @@ export class Animator {
     if (this.base) this.baseTime = (this.baseTime + dt * FPS) % this.base.last;
     const ov = this.ov;
     if (ov) {
-      if (ov.hold) ov.time = (ov.time + dt * FPS) % Math.max(1, ov.clip.last);
+      // ov.sway: a held pose breathing slowly to and fro in the first frames of its clip, instead of looping it
+      if (ov.hold && ov.sway) { ov.t = (ov.t || 0) + dt; ov.time = ov.sway * (0.5 - 0.5 * Math.cos(ov.t * 1.8)); }
+      else if (ov.hold) ov.time = (ov.time + dt * FPS) % Math.max(1, ov.clip.last);
       else {
         // ov.endAt (frame): stop early (V's gestures: only the pointing part); ov.speed: playback rate
         const lim = Math.min(ov.clip.last, ov.endAt ?? ov.clip.last);
         ov.time = Math.min(lim, ov.time + dt * FPS * (ov.speed || 1));
-        if (ov.time >= lim) ov.ending = true;
+        if (ov.time >= lim) { if (ov.stay) ov.done = true; else ov.ending = true; } // stay: keeps its last pose until replaced or released
       }
       if (ov.prev && (ov.x += dt / ov.fade) >= 1) ov.prev = null;
       ov.w = ov.ending ? ov.w - dt / ov.fade : Math.min(1, ov.w + dt / ov.fade);
@@ -298,8 +309,10 @@ export class Animator {
       for (const i of ov.mask) {
         if (!op.rot[i]) continue;
         sampleQuat(op.rot[i], ov.time, T, 0);
+        if (ov.trunk) trunkTo(ov.trunk, i, T);
         if (ov.prev && ov.prev.clip._p.rot[i]) {
           sampleQuat(ov.prev.clip._p.rot[i], ov.prev.time, _pv, 0);
+          if (ov.prev.trunk) trunkTo(ov.prev.trunk, i, _pv);
           nlerpInto(T, 0, _pv[0], _pv[1], _pv[2], _pv[3], T[0], T[1], T[2], T[3], ov.x);
         }
         const o = i * 4;

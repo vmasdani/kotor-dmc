@@ -36,7 +36,7 @@ in the middle of a chapter, right before the fight they suit (next section).
 | Lehon (all parts) | all | Jedi robe (Knight, texture 3) |
 | Star Forge | all | Star Forge Robes (`pmbjm`, texture 2) |
 
-**Jedi change:** training starts over with a lightsaber. Shii-Cho is the first form, Soresu and
+**Jedi change:** training starts over with a lightsaber. Shii-Cho (a double-bladed staff, King Cerberus moves) is the first form, Soresu and
 Teräs Käsi carry over (Soresu from the first raiders on), the rest return one planet at a time.
 
 ## When a style unlocks
@@ -75,7 +75,7 @@ and the first two bouts against the handmaidens, whose rule in KOTOR 2 is hands 
 against all five is free.
 
 ## Styles and outfits, KOTOR 2
-The hero is Meetra Surik, the Exile. She is a Jedi from the start, so she has her Force powers in every chapter. She never wears armor: it
+The hero is Meetra Surik, the Exile. She wakes up without the Force: the first steps of Peragus use the soldier kit (Overcharge, drones). Her Force powers come with the talk with Kreia in the morgue, before the first droids, and stay from then on; Soresu's tutorial is shown again with its Force moves. She never wears armor: it
 would get in the way of the Force. She has no lightsaber until Bao-Dur helps her build one, right after the first look at Nar Shaddaa.
 
 | Chapter | New style | Outfit |
@@ -111,13 +111,13 @@ everything is unlocked.
 | Part | Teammate | Styles |
 |---|---|---|
 | Jekk'Jekk Tarr: the hunters at the Ebon Hawk | Atton | Ataru, Teräs Käsi |
-| Jekk'Jekk Tarr: the cantina, the duel with Hanharr | Mira | Ataru, Juyo |
+| Jekk'Jekk Tarr: the cantina, the duel with Hanharr | Mira | Soresu, Ataru |
 | Goto's Yacht: the rescue | Atton | Ataru, Teräs Käsi |
 | Dantooine: the lost clan | Mandalore | Djem So, Ataru |
 | Dxun: the Sith camp | Mandalore | Djem So, Ataru |
 | Dxun: Freedon Nadd's tomb | Visas Marr (with the Force) | Makashi, Niman |
 | Siege of the Palace: east wing | Atton | Ataru, Teräs Käsi |
-| Malachor V: the fight with Hanharr | Mira | Ataru, Juyo |
+| Malachor V: the fight with Hanharr | Mira | Soresu, Ataru |
 | Trayus Academy: the first fight with Sion | Atton | Ataru, Teräs Käsi |
 
 ## Blasters by chapter
@@ -187,10 +187,10 @@ bare-handed duel has neither.
 ## Enemy energy shields
 
 Soldiers with kit and the heavier droids sometimes wear an energy shield (`game/js/eshield.js`): a second,
-light blue bar and a force field. While it holds, hits do no damage and cause no stagger. Its strength is
+light blue bar and a force field. While it holds, hits do no damage, and only Djem So staggers. Its strength is
 counted in solid Djem So hits: 5, 7 on the heavy ones, 11 on bosses. Any other style takes about ten times as
-many, blasters and teammates twice that; while Djem So is still locked the others need about four times as
-many. The second carrier of each stage part has one, then every third; none in the first chapter of each
+many, blasters and teammates twice that. Nobody wears one while the story has Djem So locked (before the
+Taris sewers, from Dantooine to the Tatooine dunes, before the Peragus dormitories). The second carrier of each stage part has one, then every third; none in the first chapter of each
 game. A few bosses have one too.
 
 ## Cutscenes
@@ -201,6 +201,11 @@ camera numbers: the kolto tank, Kreia going back to Sion, and the hand.
 
 KOTOR 2's aliens have no recorded lines: the game picks a stock recording by race and mood (`alienvo.2da`), and
 the build does the same.
+
+KOTOR's prerendered movies play where the games' scripts play them (`game/js/movies.js`: before or after a part,
+or after a step; `['movie', name]` inside a scene, `{ movie: name }` between two lines). A / Space skips one.
+`tools/kotor_movies.ps1` converts them with the games' own Bink library and Windows' H.264 encoder. A missing
+one is passed over.
 
 ## Styles on screen
 - Top left, under the name: a D-pad with two pads per direction, inner = tap, outer = double tap.

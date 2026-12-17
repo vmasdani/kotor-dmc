@@ -65,7 +65,7 @@ export class DriveWave {
 
 // a lightsaber blade (Spiral Swords, Yamato's sword shield): bright core + KOTOR bolt glow,
 // blade along local +X, hilt at -X. Spectral (user): see-through, blade and hilt alike
-function makeForceBlade(color = 0x4a9cff) {
+export function makeForceBlade(color = 0x4a9cff) {
   const o = new THREE.Group();
   const core = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.05, 6).rotateZ(Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -156,9 +156,10 @@ export class SwordShield {
       const a = spin + (i / SHIELD_N) * Math.PI * 2;
       const R = SHIELD_R * (0.4 + 0.6 * this.w);
       pivot.position.set(Math.cos(a) * R, 0, Math.sin(a) * R);
-      // flat, along the circle (tangent), tip leading the turn: blade = local +X
+      // along the circle (tangent): blade = local +X
       pivot.rotation.set(0, -a - Math.PI / 2, 0);
       b.scale.setScalar(this.base * this.w);
+      if (this.mode !== 'drone') b.rotation.z = Math.PI / 2 - 0.3; // standing up, leaning into the turn, like Niman's ring (user)
       if (this.mode === 'drone') b.rotation.y = this.t * 14 + i; // each drone spins too
     });
     // a soft whirr while up

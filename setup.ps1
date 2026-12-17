@@ -144,6 +144,7 @@ if ($Only -contains 'dmc5') {
     'animation/player/pl0000/motlist/pl0000_(basic|br|buster|damage|devilarms|move|rq|rq_skill|strafe|special|gt_4|gt_reinf)\.motlist\.85$',
     'pl0000_body/pl0000\.fbxskel\.3$',
     'pl0100/motlist/pl0100_(rebellion|rebellion_skill|ebo_ivo|trickster|royalguard|basic|move|damage|maken_skill|balrog_common|balrog_punch|balrog_kick)\.motlist\.85$',
+    'pl0100/motlist/pl0100_(cerberus|cerberus_skill)\.motlist\.85$', # Shii-Cho's staff
     'pl0100_body/pl0100\.fbxskel\.3$',
     'pl0800/motlist/pl0800_(basic|move|yamato|forceedge|damage|special|strafe)\.motlist\.85$',
     'pl0800_body/pl0800\.fbxskel\.3$',
@@ -171,6 +172,7 @@ if ($Only -contains 'dmc5') {
     pl0800 = 'basic', 'move', 'yamato', 'forceedge', 'damage', 'special', 'strafe'
     pl0200 = 'basic', 'battle', 'move', 'special', 'strafe', 'damage'
   }
+  $staff = 'cerberus', 'cerberus_skill' # read apart from $sets.pl0100: those are Dante's banks in order
   $nSets = ($sets.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum; $i = 0
   foreach ($c in $sets.Keys) {
     foreach ($n in $sets[$c]) {
@@ -179,6 +181,11 @@ if ($Only -contains 'dmc5') {
       if (-not $ml) { Fail "${c}_$n motlist missing" }
       PY 'dmc5_mot.py' @('dump', $ml.FullName, (Join-Path $J "${c}_$n.json")) | Select-Object -Last 1
     }
+  }
+  foreach ($n in $staff) {
+    $ml = Get-ChildItem $F -Recurse -Filter "pl0100_$n.motlist.85" | Select-Object -First 1
+    if (-not $ml) { Fail "pl0100_$n motlist missing" }
+    PY 'dmc5_mot.py' @('dump', $ml.FullName, (Join-Path $J "pl0100_$n.json")) | Select-Object -Last 1
   }
   # the game's skeleton: DMC5 Nero's bind pose in the game's bone layout
   $na = Join-Path $A 'nero_base.json'
@@ -191,6 +198,9 @@ if ($Only -contains 'dmc5') {
   Prog 23 'DMC5: Dante animations'
   $dante = $sets.pl0100 | ForEach-Object { Join-Path $J "pl0100_$_.json" }
   PY 'dmc5_retarget.py' (@('build', (Join-Path $J 'pl0100_skel.json'), $na, (Join-Path $A 'dante_dmc5.json'), '--mirror') + $dante) | Select-Object -Last 1
+  $ss = Join-Path $T 'staff_src'
+  PY 'dmc5_staff_filter.py' @($J, $ss) | Select-Object -Last 1
+  PY 'dmc5_retarget.py' @('build', (Join-Path $J 'pl0100_skel.json'), $na, (Join-Path $A 'dante_staff_dmc5.json'), '--mirror', (Join-Path $ss 'pl0100_staff.json')) | Select-Object -Last 1
   Prog 25 'DMC5: Vergil animations'
   $vs = Join-Path $T 'vergil_src'
   PY 'dmc5_vergil_filter.py' @($J, $vs) | Select-Object -Last 1
@@ -254,8 +264,9 @@ if ($Only -contains 'kotor') {
     'w_blstrpstl_001,w_blstrrfl_001,w_lghtsbr_001,w_dblsbr_001,w_vbrdblswd_001,w_warblade_001,w_qtrstaff_001,w_hvyblstr_001,' +
     'w_hldoblst_001,w_blstrcrbn_001,w_ionblstr_001,w_ionrfl_001,w_sonicpstl_001,w_sonicrfl_001,w_dsrptpstl_001,w_dsrptrfl_001,w_hvrptbltr_001,' + # blasters per stage (game/js/loadout.js)
     'w_rptnblstr_001,w_bowcstr_001,w_shortswrd_001,w_lngswrd_001,n_sithcomm,n_sithoffmh,n_sithcomf,n_sithofffh,n_sithappren,sith_app,c_drdwar,c_drdassassin,n_duros,n_davikh,n_trandoshan,c_khounda,c_drdmkfour,n_selkath,n_darthband,darthband_h,n_tusken,w_gaffi_001,c_kataarn,c_kinrath,c_terantanak,n_utharh,n_uthurah,c_tukata,comm_b_m,' +
-    'c_rakghoul,c_gammorean,c_drdprobe,n_smuggler,rep_soldier,n_jedicounf,pfhc01,n_darthrevanm,c_firixa,c_verkaal,n_xorh,n_jorakh'
-  $maps = 'm01aa,m01ab,m03aa,m09aa,m09ab,m10aa,m10ab,m14aa,m45ad,m03af,m14ad,m14ac,m17aa,m18ac,m23ad,m40ad,m42aa,m45aa,m05ab,m41ad,m10ac,m08aa,m27aa,m28aa,m20aa,m24aa,m25aa,m40aa,m40ab,m44aa,m44ac,m45ab,m35aa,m36aa,m39aa,m02af,m02aa,m02ac,m02ab,m04aa,m05aa,m13aa,m14ab,m14ae,m15aa,m16aa,m17ab,m17ac,m17ad,m17ae,m17af,m18aa,m18ab,m22aa,m22ab,m23aa,m26ad,m26ae,m28ab,m28ac,m28ad,m33aa,m33ab,m34aa,m37aa,m38aa,m38ab,m40ac,m45ac,m41aa,m41ab,m41ac,m43aa,m44ab'
+    'c_rakghoul,c_gammorean,c_drdprobe,n_smuggler,rep_soldier,n_jedicounf,pfhc01,n_darthrevanm,c_firixa,c_verkaal,n_xorh,n_jorakh,' +
+    'p_t3m3,n_dodonna,n_dodonnah,n_yoda,n_twilekm,twilek_m' # people of the added story scenes
+  $maps = 'm01aa,m01ab,m03aa,m09aa,m09ab,m10aa,m10ab,m14aa,m45ad,m03af,m14ad,m14ac,m17aa,m18ac,m23ad,m40ad,m42aa,m45aa,m05ab,m41ad,m10ac,m08aa,m27aa,m28aa,m20aa,m24aa,m25aa,m40aa,m40ab,m44aa,m44ac,m45ab,m35aa,m36aa,m39aa,m02af,m02aa,m02ac,m02ab,m04aa,m05aa,m13aa,m14ab,m14ae,m15aa,m16aa,m17ab,m17ac,m17ad,m17ae,m17af,m18aa,m18ab,m22aa,m22ab,m23aa,m26ad,m26ae,m28ab,m28ac,m28ad,m33aa,m33ab,m34aa,m37aa,m38aa,m38ab,m40ac,m45ac,m41aa,m41ab,m41ac,m43aa,m44ab,m03ae,m11aa,m12aa'
   Slice 30 40 'KOTOR: characters and weapons'
   PS1 'stage_assets.ps1' @('-Models', $models, '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 3
   Slice 40 80 'KOTOR: areas'
@@ -269,7 +280,7 @@ if ($Only -contains 'kotor') {
   # animations (supermodels hold the shared human clips)
   $md = Join-Path $K 'models'
   Prog 81 'KOTOR: animations'
-  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $md, '^(s_male0\d|s_female0\d|n_darthmalak|c_rancor|c_drdwar|c_drdassassin|c_khounda|c_drdmkfour|n_selkath|c_kataarn|c_kinrath|c_terantanak|c_tukata|c_rakghoul|c_gammorean|c_drdprobe|c_drdprot|c_ithorian|c_drdmktwo|c_tach|c_jawa|c_ronto|c_dewback|c_kraytdragon|c_bantha|c_drdmkone|c_gizka|c_drdspyder|c_firixa|c_verkaal)\.(mdl|mdx)$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $md, '^(s_male0\d|s_female0\d|n_darthmalak|c_rancor|c_drdwar|c_drdassassin|c_khounda|c_drdmkfour|n_selkath|c_kataarn|c_kinrath|c_terantanak|c_tukata|c_rakghoul|c_gammorean|c_drdprobe|c_drdprot|c_ithorian|c_drdmktwo|c_tach|c_jawa|c_ronto|c_dewback|c_kraytdragon|c_bantha|c_drdmkone|c_gizka|c_drdspyder|c_firixa|c_verkaal|c_twohead|p_t3m3)\.(mdl|mdx)$') | Select-Object -Last 1
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 's_male02.mdl'), (Join-Path $KA 'anim_trooper.json'),
     '^(pause1|walk|run|g7r1|g7w1|g7g1|b7a1|b7a2|b7a3|g7d1|die|dead|die1|dead1|getupdead|spasm|prone|walkrf|runrf|hturnr|hturnl|turnleft|turnright|walkst|runst)$') | Select-Object -Last 1
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'n_darthmalak.mdl'), (Join-Path $KA 'anim_malak.json'),
@@ -277,6 +288,9 @@ if ($Only -contains 'kotor') {
   # HK-47 (Tatooine ally): his model has no supermodel, his own human-named clips
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'p_hk47.mdl'), (Join-Path $KA 'anim_hk47.json'),
     '^(pause1|pause2|walk|run|b5a[1-4]|g5r1|g5d1|g1y1|g1z1|spasm|die|dead|hturnl|hturnr|victory)$') | Select-Object -Last 1
+  # astromechs: KOTOR 1 keeps T3's clips in its display model
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'p_t3m3.mdl'), (Join-Path $KA 'anim_drdastro.json'),
+    '^(pause1|pause2|walk|run|hturnl|hturnr|tlknorm|victory|die|dead|b5a1|g5r1|spasm)$') | Select-Object -Last 1
   Prog 84 'KOTOR: player animations'
   $an = Join-Path $T 'anims'; New-Item -ItemType Directory -Force $an | Out-Null
   $reF = '^(pause1|pause2|walk|run|c2a[1-5]|f2a[1-4]|g1y1|g1z1|kd|die|dead|c2d2|f2d1|g2r1)$'
@@ -300,7 +314,7 @@ if ($Only -contains 'kotor') {
       @('c_rakghoul', 'rakghoul'), @('c_gammorean', 'gammorean'), @('c_drdprobe', 'drdprobe'),
       @('c_drdprot', 'drdprot'), @('c_ithorian', 'ithorian'), @('c_drdmktwo', 'drdmktwo'), @('c_tach', 'tach'),
       @('c_jawa', 'jawa'), @('c_ronto', 'ronto'), @('c_dewback', 'dewback'), @('c_kraytdragon', 'kraytdragon'), @('c_bantha', 'bantha'),
-      @('c_drdmkone', 'drdmkone'), @('c_gizka', 'gizka'), @('c_drdspyder', 'drdspyder'),
+      @('c_drdmkone', 'drdmkone'), @('c_gizka', 'gizka'), @('c_drdspyder', 'drdspyder'), @('c_twohead', 'twohead'),
       # Manaan firaxa sharks; Korriban shyracks (KOTOR draws them with the c_verkaal rig + c_shyrack01 / 02 skins)
       @('c_firixa', 'firixa'), @('c_verkaal', 'verkaal'))) {
     $dr = Join-Path $T "$($d[1])_raw.json"
@@ -343,6 +357,14 @@ if ($Only -contains 'kotor') {
     }
     if (Test-Path (Join-Path $mo "$m.git")) { PY 'kotor_module.py' @($mo, $tpl, $tbl, (Join-Path $md2 "$m.json")) | Out-Null }
   }
+  # conversations of KOTOR's cutscene modules and of the Ebon Hawk before the Leviathan (campaign.js: 'st03a.' / 'ebo40.')
+  foreach ($c in @(@('STUNT_03a', 'st03a'), @('STUNT_12', 'st12'), @('STUNT_14', 'st14'), @('STUNT_16', 'st16'), @('STUNT_18', 'st18'),
+      @('STUNT_42', 'st42'), @('STUNT_57', 'st57'), @('ebo_m40aa', 'ebo40'))) {
+    foreach ($s in '', '_s') {
+      $rim = Join-Path $modDir "$($c[0])$s.rim"
+      if (Test-Path $rim) { PS1 'kotor_extract.ps1' @('extract', $rim, (Join-Path $K "$($c[1])_mod"), '\.dlg$') | Out-Null }
+    }
+  }
   # models and skins the areas use (plus the campaign fighters' skin variants)
   $lifeList = & $Py -c @"
 import json, os, sys
@@ -371,7 +393,7 @@ print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_s
   # music + combat sound effects
   Prog 93 'KOTOR: music and sounds'
   $sfx = Join-Path $K 'sfx'
-  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $sfx, '^cb_(sw_blade1|sw_bldlrg1|ht_bladeleth1|ht_bladearm1|ht_blademetal|sh_blast1|sh_pwrblast1|ht_blastarm1|ht_blastleth1|pa_blast1|pa_blade1|ls_clash1|bu_metalmed)\.wav$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $sfx, '^cb_(sw_blade1|sw_bldlrg1|ht_bladeleth1|ht_bladearm1|ht_blademetal|sh_blast1|sh_pwrblast1|ht_blastarm1|ht_blastleth1|pa_blast1|pa_blade1|ls_clash1|bu_metalmed|gr_fragment)\.wav$', '^pl_minebeep\.wav$') | Select-Object -Last 1
   PS1 'kotor_extract.ps1' @('extract', $KotorDir, $sfx, '^cb_ls_(swinglong1|swinglong2|swingshrt1|swingshrt2|hithard1|hitsoft1|humgood|powerup|clash2)\.wav$') | Select-Object -Last 1
   PY 'kotor_audio.py' @($KotorDir, $sfx, (Join-Path $A 'audio')) | Select-Object -Last 2
   # party / enemy combat voice lines
@@ -464,10 +486,29 @@ for s in (m - {'k2/plc_invis'}, t, d, b): print(','.join(sorted(x[3:] for x in s
   PY 'kotor_audio.py' @('tracks', $Kotor2Dir, (Join-Path $A 'audio\bgm\k2'), $bgm2)
 }
 
+# ---------------------------------------------------------------- KOTOR's prerendered movies
+# Only those the campaigns play (movies.js, and 'k1/..' or 'k2/..' after 'movie' in the campaign files).
+# Optional: without them the story goes on without the movies.
+$js = (Get-ChildItem (Join-Path $R 'game\js\*.js') | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })
+$mvNames = @()
+$mvNames += [regex]::Matches(($js | Where-Object { $_ -match 'export const MOVIES' }), "'(k[12]/\w+)'") | ForEach-Object { $_.Groups[1].Value }
+$mvNames += [regex]::Matches(($js -join "`n"), "movie'?[:,]\s*'(k[12]/\w+)'") | ForEach-Object { $_.Groups[1].Value }
+$mvVg = Join-Path $R 'runtime\vgmstream\vgmstream-cli.exe'
+if (-not (Test-Path $mvVg)) { $mvVg = Join-Path $Tools 'vgmstream\vgmstream-cli.exe' }
+foreach ($mv in @(@('k1', 'kotor', $KotorDir, 99.2, 'KOTOR: movies'), @('k2', 'kotor2', $Kotor2Dir, 99.3, 'KOTOR 2: movies'))) {
+  if (-not $need[$mv[1]] -or -not $mv[2]) { continue }
+  Prog $mv[3] $mv[4]
+  $names = @($mvNames | Where-Object { $_ -like "$($mv[0])/*" } | ForEach-Object { $_.Substring(3) } | Sort-Object -Unique) -join ','
+  $mvOut = Join-Path $A "movies\$($mv[0])"
+  New-Item -ItemType Directory -Force $mvOut | Out-Null
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_movies.ps1') $mv[2] $mvOut $mvVg $names
+  if ($LASTEXITCODE) { Say "  some of $($mv[4]) could not be converted: the story goes on without them" 'Yellow' }
+}
+
 # ---------------------------------------------------------------- check
 Prog 99.5 'Checking'
 Say "`n== Checking"
-$must = 'nero_base.json', 'nero_dmc5.json', 'nero_dmc5_gt.json', 'dante_dmc5.json', 'vergil_dmc5.json', 'v_dmc5.json',
+$must = 'nero_base.json', 'nero_dmc5.json', 'nero_dmc5_gt.json', 'dante_dmc5.json', 'dante_staff_dmc5.json', 'vergil_dmc5.json', 'v_dmc5.json',
   'kotor\pmbim.json', 'kotor\anim_male.json', 'kotor\anim_rancor.json', 'kotor\map\m14aa.json', 'audio\bgm.json', 'audio\kvo\kvo.json'
 $missing = @($must | Where-Object { -not (Test-Path (Join-Path $A $_)) })
 if ($missing.Count) { Say ('  missing: ' + ($missing -join ', ')) 'Yellow' } else { Say '  all core files present' 'Green' }

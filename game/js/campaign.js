@@ -33,21 +33,40 @@
 // (NPCs not placed at the start: scene actors, party members, the ones a step turns hostile),
 // play { hero, tag, outfit, head, weapon, powers, styles } (the part is played as a teammate with those
 // styles only; tag: whose conversation lines are the player's),
-// outfit (forced player body, e.g. the Sith armour disguise: n_sithsoldier, no head).
+// outfit (forced player body, e.g. the Sith armour disguise: n_sithsoldier, no head),
+// meanwhile: true (a scene somewhere else, e.g. Malak on his bridge: you and the party are not shown).
 // Campaign field game: 'k2' = KOTOR 2 (default KOTOR 1): own menu and own save. Its files come from the
 // KOTOR 2 install and are all named k2/... (setup.ps1, kotor2 step). Part fields for it: cast (extra
 // digest records: people the module's scripts spawn, who are not in its .git).
 // Death: back to the last checkpoint (the start of the current step), its enemies reset.
 // Save (localStorage, saveKey: one per game): written at every checkpoint and part change; ?resume=1 picks it up.
+import { styleOfForm } from './loadout.js';
+import { MOVIES, partMovies, MoviePlayer } from './movies.js';
 import * as THREE from 'three';
 import { bossShield } from './eshield.js';
 import { Fighter, FIGHTERS } from './boss.js';
 import { Minimap } from './minimap.js';
 import { Life, fetchSome } from './life.js';
+import { fetchRetry } from './kotor.js';
 import { KoltoTank } from './kolto.js';
 import { K2_CAMPAIGNS, K2_SPEAKERS } from './campaign_k2.js';
 import { K2B_CAMPAIGNS, K2B_SPEAKERS } from './campaign_k2b.js';
 import { K2C_CAMPAIGNS, K2C_SPEAKERS } from './campaign_k2c.js';
+
+// people the modules' scripts place (part field `cast`), KOTOR 1. No height: life.js puts them on the floor
+const one = (tag, model, pos, face, more = {}) => ({ resref: tag, tag, fac: 2, model, female: false, creature: false, mode: 'idle', pos, face, ...more });
+const CARTH = (pos, face) => one('carth', 'p_carthbb', pos, face, { head: 'p_carthh' });
+const BASTILA = (pos, face) => one('bastila', 'p_bastilabb', pos, face, { head: 'p_bastilah', female: true });
+const MISSION = (pos, face) => one('mission', 'p_missionbb', pos, face, { head: 'p_missionh', female: true });
+const ZAALBAR = (pos, face) => one('zaalbar', 'p_zaalbar', pos, face);
+const CANDEROUS = (pos, face) => one('cand', 'p_candbb', pos, face, { head: 'p_candh' });
+const JUHANI = (pos, face) => one('juhani', 'p_juhanibb', pos, face, { head: 'p_juhanih', female: true });
+const JOLEE = (pos, face) => one('jolee', 'p_joleebb', pos, face, { head: 'p_joleeh' });
+const HK47 = (pos, face) => one('hk47', 'p_hk47', pos, face, { anim: 'anim_hk47' });
+const T3M4 = (pos, face) => one('t3m4', 'p_t3m3', pos, face, { creature: true });
+const MALAK = (tag, pos, face) => one(tag, 'n_darthmalak', pos, face, { anim: 'anim_malak' });
+const SAUL = (tag, pos, face) => one(tag, 'n_admrlsaulkar', pos, face, { head: 'ad_saul' });
+const OFFICER = (tag, pos, face) => one(tag, 'n_sithcomm', pos, face, { head: 'n_sithoffmh' });
 
 const FORCE_FIELDS = false; // red force fields on locked doors / gates (doors + opens data kept)
 
@@ -158,6 +177,8 @@ FIGHTERS.firaxaBull = { ...FIGHTERS.firaxa, name: 'Firaxa Bull', scale: 1.4, hp:
 // Czerka at the landing port afterwards (kas22_wookfht_01: "Death to all slavers!")
 FIGHTERS.freyyr = { ...FIGHTERS.wookie, name: 'Freyyr', ally: true,
   walk: 2.3, allyDmg: 16, cool: 0.6 };
+// met in the Shadowlands, he takes you for slavers first (kas25_freyyr_01 E82-86)
+FIGHTERS.freyyrWild = { ...FIGHTERS.wookie, name: 'FREYYR', hp: 480, boss: true, armor: true, dmgMul: 0.85, cool: 0.6, walk: 2.5 };
 FIGHTERS.wookieAlly = { ...FIGHTERS.wookie, name: 'Wookiee Warrior', ally: true,
   walk: 2.4, allyDmg: 10, cool: 0.7 };
 
@@ -244,7 +265,11 @@ const SPEAKERS = {
   dan13_vandar: 'Vandar Tokare', dan13_dorak: 'Dorak', dan13_vrook: 'Vrook Lamar', dan13_zhar: 'Zhar Lestin',
   dan14ab_mand01: 'Mandalorian Raider', dan14_victim: 'Settler', dan14_ahlan: 'Ahlan Matale', juhani: 'Juhani',
   dan16_rahasia: 'Rahasia Sandral', dan16_nurik: 'Nurik Sandral', dan16_shen: 'Shen Matale',
-  hk47: 'HK-47', tat17_darkjedi01: 'Dark Jedi' };
+  hk47: 'HK-47', tat17_darkjedi01: 'Dark Jedi',
+  tar05_zaalbar: 'Zaalbar', gadonthek112: 'Gadon Thek', zaerdra111: 'Zaerdra', t3m4: 'T3-M4',
+  admrlsaulkar: 'Saul Karath', darthmalak: 'Darth Malak', stunt12_saul: 'Saul Karath', stunt12_malak: 'Darth Malak', stunt12_calonord: 'Calo Nord',
+  stunt14_malak: 'Darth Malak', stunt14_saul: 'Saul Karath', stunt14_bandon: 'Darth Bandon',
+  admiraldodonna: 'Admiral Dodonna', dodonna: 'Admiral Dodonna', yoda: 'Vandar Tokare', sta_carth: 'Carth Onasi' };
 
 const T = 'Trask Ulgo', C = 'Carth Onasi', CC = 'Carth Onasi (comm)', M = 'Mission Vao', B = 'Bastila Shan',
   K = 'Canderous Ordo', DK = 'Davik Kang', CN = 'Calo Nord';
@@ -316,7 +341,7 @@ export const CAMPAIGNS = {
               ['door', 'd6', 'open'], ['wait', 0.8], ['walk', 'end_bandon', 42.22, 104.8, 1.1],
               ['say', [{ d: 'end_cut01', who: T, e: [3] }]],
               ['swap', 'trask', 'trask_actor'], ['walk', 'trask_actor', 42.22, 107.2, 4.5], ['seal', 'd6'],
-              ['remove', 'trask_actor'], ['remove', 'end_bandon'], ['popup', 'TRASK HOLDS THE CORRIDOR'], ['wait', 0.6]],
+              ['remove', 'trask_actor'], ['remove', 'end_bandon'], ['wait', 0.6]],
             opens: ['d8', 'd10'] },
           { type: 'exit', obj: 'Through the airlock', at: [48.6, 120.13], r: 1.6 },
         ],
@@ -417,7 +442,19 @@ export const CAMPAIGNS = {
           { type: 'clear', obj: 'Head for the Undercity elevator', trigger: [314, 218, 9],
             say: [{ d: 'tar03_vulkar031', who: 'Black Vulkar', e: [0] }],
             from: [['vulkar', 'tar03_blackv034'], ['vulkarGun', 'tar03_blackv035']], spawn: [['vulkar', 300, 222]] },
-          { type: 'exit', obj: 'Take the elevator to the Undercity', at: [192.5, 221.2], r: 2 },
+          { type: 'exit', obj: 'Ask the Hidden Beks about Bastila', at: [357.5, 198.3], r: 2 },
+        ],
+      },
+      {
+        // tar_m11aa, the Hidden Bek base: Gadon Thek (tar11_gadon112) and his guard Zaerdra. Bastila is
+        // the prize of the swoop race; his terms are the stolen accelerator, and Mission knows the way in
+        map: 'm11aa', title: 'Taris: Hidden Bek Base', at: [70.6, 31], face: [0, 1], allies: ['carth'], people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Speak with Gadon Thek', trigger: [64, 74.5, 4],
+            actions: [['face', 'zaerdra111', 'player'], ['face', 'gadonthek112', 'player'],
+              ['say', [{ d: 'tar11_gadon112', e: [22, 23, 42, 43, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 57, 58, 59, 61, 62, 63, 64, 66, 67, 68, 69, 70, 71] }]]] },
+          { type: 'exit', obj: 'Head down to the Undercity', at: [70.6, 29.5], r: 2 },
         ],
       },
       {
@@ -467,7 +504,13 @@ export const CAMPAIGNS = {
             spawn: [['rakghoulA', 200.51, 171.74], ['rakghoul', 202.59, 166.97], ['rakghoul', 202.34, 177.1], ['rakghoul', 201.85, 174.02], ['rakghoul', 199.85, 168.84]] },
           { type: 'clear', obj: "Break the slavers' camp", trigger: [233, 180, 9],
             spawn: [['gamorreanBoss', 245.34, 191.29], ['gamorrean', 237.86, 192.55], ['gamorreanB', 237.75, 182.18], ['gamorreanB', 245.29, 180.71], ['gamorreanB', 230.44, 172.11]] },
-          { type: 'interact', obj: 'Free Zaalbar', at: [228, 192.5], r: 2, label: 'CELL' },
+          // Mission and the old lock, then Zaalbar, his lifedebt and the way on (missdoor_dlg, which KOTOR hangs on the cell door)
+          { type: 'interact', obj: 'Free Zaalbar', at: [237, 190.2], r: 2, label: 'CELL DOOR',
+            then: [{ d: 'missdoor_dlg', e: [2, 3] }] },
+          { type: 'scene', obj: 'Meet Zaalbar', trigger: [231, 191.5, 4.5],
+            actions: [['spawn', 'tar05_zaalbar'], ['face', 'tar05_zaalbar', 'player'],
+              ['say', [{ d: 'missdoor_dlg', e: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 21, 23, 24, 25, 27, 28, 29] }]],
+              ['remove', 'tar05_zaalbar']] },
           { type: 'exit', obj: 'Head for the upper sewers', at: [281.76, 130.82], r: 2, join: [['zaalbar', 226, 191]] },
         ],
       },
@@ -590,7 +633,7 @@ export const CAMPAIGNS = {
     parts: [
       {
         // tar_m03aa: out of the Black Vulkar base door (its two guards, tar03_vulkguard: "This is Black
-        // Vulkar turf!"), east to the Hidden Bek base, then west to the swoop track. The Lower City
+        // Vulkar turf!"), east to the Hidden Bek base, where the Beks take you on to the race. The Lower City
         // has no other fights (KOTOR: the gangs only shoot it out in the cutscene)
         map: 'm03aa', title: 'Taris Lower City', at: [452, 150], face: [-1, 0], allies: ['carth', 'mission'], people: true,
         doors: {
@@ -603,9 +646,18 @@ export const CAMPAIGNS = {
           { type: 'clear', obj: 'Deal with the Vulkars at the base door',
             say: [{ d: 'tar03_vulkar031', who: 'Black Vulkar', e: [0] }],
             from: [['vulkar', 'tar03_vulkguard'], ['vulkarGun', 'tar03_vulkguard']] },
-          { type: 'interact', obj: 'Bring the accelerator to the Hidden Bek base', at: [357.5, 198.3], r: 2.5, label: 'HIDDEN BEK BASE',
+          { type: 'interact', obj: 'Bring the accelerator to the Hidden Bek base', at: [357.5, 198.3], r: 2.5, label: 'HIDDEN BEK BASE', exit: true,
             then: [{ d: 'tar03_hidbek031', who: 'Hidden Bek', e: [2] }] },
-          { type: 'exit', obj: 'Head to the swoop track', at: [203, 221], r: 1.5 },
+        ],
+      },
+      {
+        // the accelerator handed over (tar11_gadon112 from E81): you ride, on the prototype itself
+        map: 'm11aa', title: 'Taris: Hidden Bek Base', at: [70.6, 31], face: [0, 1], allies: ['carth', 'mission'], people: true,
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Give Gadon the accelerator', trigger: [64, 74.5, 4], exit: true,
+            actions: [['face', 'zaerdra111', 'player'], ['face', 'gadonthek112', 'player'],
+              ['say', [{ d: 'tar11_gadon112', own: 'Gadon Thek', e: [81, 6, 9, 10, 11, 12, 13, 14, 16, 17] }]]] },
         ],
       },
       {
@@ -627,6 +679,45 @@ export const CAMPAIGNS = {
             spawn: [['vulkar', 232.73, 218], ['vulkarGun', 242.71, 219.22]],
             then: [{ d: 'tar03_bastila', who: B, e: [1, 2, 5, 6, 7, 8, 9, 11, 12, 15] }] },
           { type: 'exit', obj: 'Leave the platform with Bastila', at: [242.71, 219.22], r: 1.5 },
+        ],
+      },
+      {
+        // back in the hideout: Carth and Bastila over who leads (tar02_carbast), then a runner with word
+        // from Canderous Ordo (tar02_messenger: in the corridor outside in KOTOR)
+        map: 'm02af', title: 'Taris: Back at the Hideout', at: [83.5, 141.5], face: [0.85, 0.5], allies: ['carth', 'bastila'],
+        cast: [one('tar02_messenger', 'n_twilekm', [88.4, 137.4], [-0.6, 0.8], { head: 'twilek_m' })], skip: ['tar02_messenger'],
+        steps: [
+          { type: 'scene', obj: 'Work out a way off Taris',
+            actions: [['say', [{ d: 'tar02_carbast', e: [0, 1, 3, 4, 5, 6, 7, 10, 11, 12, 13] }]]] },
+          { type: 'scene', obj: 'See who is at the door', trigger: [87, 139, 3],
+            actions: [['spawn', 'tar02_messenger'], ['face', 'tar02_messenger', 'player'],
+              ['say', [{ d: 'tar02_messenger', who: "Twi'lek Runner", e: [1, 4, 7, 5] }]]] },
+          { type: 'exit', obj: 'Go and meet Canderous Ordo', at: [89.6, 135.4], r: 1.6 },
+        ],
+      },
+      {
+        // tar_m03ae, Javyar's cantina: Canderous wants off Taris too (tar03_cand031). He has the ship, you
+        // get the Sith launch codes. The earlier scenes there (Calo Nord, Mission) are over
+        map: 'm03ae', title: "Taris: Javyar's Cantina", at: [137.5, 109.7], face: [-1, 0], allies: ['carth', 'bastila'], people: true,
+        skip: ['calo031', 'mission031', 'zaalbar031', 'rodian033', 'rodian034'],
+        cast: [one('canderous031', 'p_candbb', [91, 105.7], [1, 0], { head: 'p_candh' })],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: "Find Canderous Ordo in Javyar's cantina", trigger: [94, 106, 3.5],
+            actions: [['face', 'canderous031', 'player'],
+              ['say', [{ d: 'tar03_cand031', own: K, e: [13, 15, 16, 17, 48, 49, 18, 19, 20, 24, 25, 26, 27, 29] }]]] },
+          { type: 'exit', obj: 'Leave the cantina', at: [139.6, 109.7], r: 2 },
+        ],
+      },
+      {
+        // tar_m02ab: Janice Nall's droid shop (tar02_janice021) and the droid made for Davik, T3-M4
+        // (storet3m4). He opens the door of the Sith base at the north end (tar02_sithdoor)
+        map: 'm02ab', title: "Taris: Janice Nall's Droids", at: [126.5, 128.5], face: [-0.3, -1], allies: ['carth', 'bastila'], people: true,
+        steps: [
+          { type: 'scene', obj: 'Buy the droid from Janice Nall', trigger: [99, 62.6, 4],
+            actions: [['face', 'janice021', 'player'], ['say', [{ d: 'tar02_janice021', who: 'Janice Nall', e: [8, 9, 27, 36] }]],
+              ['face', 'storet3m4', 'player'], ['wait', 0.6], ['walk', 'storet3m4', 110.5, 66, 2, false]] },
+          { type: 'exit', obj: 'Take T3-M4 to the Sith base', at: [112.5, 225.4], r: 2.5 },
         ],
       },
     ],
@@ -681,6 +772,27 @@ export const CAMPAIGNS = {
           { type: 'boss', obj: 'Defeat the Dark Jedi', boss: 'darkJediAp', fromNpc: 'darkjediap091', at: [66.6, 3.9], face: [0, -1], trigger: [66.6, 0, 4],
             say: [{ d: 'tar09_darkjedi91', e: [0, 1, 5] }] },
           { type: 'interact', obj: 'Take the launch codes', at: [66.59, 8], r: 2, label: 'DATAPAD', exit: true },
+        ],
+      },
+      {
+        // with the launch codes back to Canderous (tar03_cand031 from E10): how you get into Davik's estate
+        map: 'm03ae', title: "Taris: Javyar's Cantina", at: [137.5, 109.7], face: [-1, 0], allies: ['carth', 'bastila'], people: true,
+        skip: ['calo031', 'mission031', 'zaalbar031', 'rodian033', 'rodian034'],
+        cast: [one('canderous031', 'p_candbb', [91, 105.7], [1, 0], { head: 'p_candh' })],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Bring Canderous the launch codes', trigger: [94, 106, 3.5], exit: true,
+            actions: [['face', 'canderous031', 'player'],
+              ['say', [{ d: 'tar03_cand031', own: K, e: [10, 11, 37, 38, 42, 43, 44, 45, 39] }]]] },
+        ],
+      },
+      {
+        // meanwhile, on the Leviathan's bridge (STUNT_03a, m40ab_c01): Malak has waited long enough
+        map: 'm40ad', title: 'Meanwhile, aboard the Leviathan', at: [175, 55.1], face: [1, 0], allies: [], meanwhile: true,
+        cast: [MALAK('darthmalak', [261.4, 56], [-0.4, -1]), SAUL('admrlsaulkar', [260.9, 53.8], [0.3, 1]), OFFICER('officer1', [267.8, 45.6], [0, 1]), OFFICER('officer2', [269.2, 64.7], [0, -1])],
+        steps: [
+          { type: 'scene', obj: 'Meanwhile, aboard the Leviathan', exit: true,
+            actions: [['wait', 0.2], ['say', [{ d: 'st03a.m40ab_c01', shots: true, e: [2, 3, 4, 5, 6, 7, 8] }]]] },
         ],
       },
     ],
@@ -903,6 +1015,19 @@ export const CAMPAIGNS = {
             then: [{ d: 'dan_crystal01', who: 'Crystal Cave', e: [0] }] },
         ],
       },
+      {
+        // before the Council again: the saber is built, Juhani is back, the training is done (dan13_zhar
+        // E64 / E20, dan13_vandar E117). Then what you and Bastila dreamed of: the ruins (E6-15)
+        map: 'm13aa', title: 'Dantooine: Before the Council', at: [94.1, 43.7], face: [0.6, -0.8], allies: ['bastila', 'carth'], people: true,
+        doors: { h0: [215.92, 46.31, -3.14], h1: [243.03, 75.49, -1.57], h2: [215.92, 104.67, 0] },
+        locked: ['h0', 'h1', 'h2'],
+        steps: [
+          { type: 'scene', obj: 'Return to the Jedi Council', trigger: [98, 38, 5],
+            actions: [['face', 'dan13_vandar', 'player'], ['face', 'dan13_vrook', 'player'], ['face', 'dan13_zhar', 'player'], ['face', 'dan13_dorak', 'player'],
+              ['say', [{ d: 'dan13_zhar', who: 'Zhar Lestin', e: [64, 20] }, { d: 'dan13_vandar', who: 'Vandar Tokare', e: [117, 6, 7, 8, 9, 10, 15] }]]] },
+          { type: 'exit', obj: 'Set out for the ruins', at: [82.1, 123.8], r: 2 },
+        ],
+      },
     ],
   },
   dantRuins: {
@@ -937,6 +1062,21 @@ export const CAMPAIGNS = {
           { type: 'boss', obj: 'Dark Jedi! Fight your way out', boss: 'darkJediBoss', at: [147.5, 112], face: [0, 1], trigger: [147.5, 150, 4],
             spawn: [['darkJedi', 144.5, 110], ['darkJediF', 150.5, 110]] },
           { type: 'exit', obj: 'Leave the ruins', at: [147.5, 97.5], r: 2 },
+        ],
+      },
+      {
+        // the Council hears about the Star Map (dan13_vandar E54-61), confers, and sends you after the
+        // other four (E63-83). Juhani asks to come along
+        map: 'm13aa', title: "Dantooine: The Council's Mission", at: [94.1, 43.7], face: [0.6, -0.8], allies: ['bastila', 'carth'], people: true,
+        cast: [JUHANI([100.2, 34.2], [0.9, -0.4])],
+        doors: { h0: [215.92, 46.31, -3.14], h1: [243.03, 75.49, -1.57], h2: [215.92, 104.67, 0] },
+        locked: ['h0', 'h1', 'h2'],
+        steps: [
+          { type: 'scene', obj: 'Tell the Council about the Star Map', trigger: [98, 38, 5],
+            actions: [['face', 'dan13_vandar', 'player'], ['face', 'dan13_vrook', 'player'], ['face', 'dan13_zhar', 'player'], ['face', 'dan13_dorak', 'player'],
+              ['say', [{ d: 'dan13_vandar', own: 'Vandar Tokare', e: [54, 59, 60, 61] }]], ['wait', 1.2],
+              ['say', [{ d: 'dan13_vandar', own: 'Vandar Tokare', e: [63, 64, 65, 66, 67, 68, 71, 72, 73, 74, 76, 77, 78, 79, 80, 82, 83, 1] }]]] },
+          { type: 'exit', obj: 'Board the Ebon Hawk', at: [82.1, 123.8], r: 2 },
         ],
       },
     ],
@@ -983,6 +1123,17 @@ export const CAMPAIGNS = {
             spawn: [['sithAgent', 407.0, 164.0], ['sithAgent', 416.3, 149.2], ['sithAgent', 402.8, 151.9], ['sithAgent', 434.7, 154.4]] },
           { type: 'interact', obj: 'Take the speeder to the Sith base', at: [424.9, 146.5], r: 2.5, label: 'SPEEDER', exit: true,
             then: [{ d: 'man26_speed', who: 'Speeder', e: [0, 2] }] },
+        ],
+      },
+      {
+        // meanwhile (STUNT_14): Malak sends his apprentice after Bastila. KOTOR plays it once Calo Nord is
+        // dead; here Bandon comes first, so only Bandon's orders
+        map: 'm40ad', title: 'Meanwhile, aboard the Leviathan', at: [175, 55.1], face: [1, 0], allies: [], meanwhile: true,
+        cast: [MALAK('stunt14_malak', [284.1, 55], [-1, 0.2]), SAUL('stunt14_saul', [281.6, 57.6], [0.6, -0.6]),
+          one('stunt14_bandon', 'n_darthband', [280.9, 54.6], [1, 0], { head: 'darthband_h' }), OFFICER('officer1', [293.5, 49.7], [0, 1]), OFFICER('officer2', [282.9, 60.9], [0, -1])],
+        steps: [
+          { type: 'scene', obj: 'Meanwhile, aboard the Leviathan', exit: true,
+            actions: [['wait', 0.2], ['say', [{ d: 'stunt14', shots: true, e: [9, 14, 15] }]]] },
         ],
       },
     ],
@@ -1125,7 +1276,7 @@ export const CAMPAIGNS = {
             then: [{ d: 'man28_airlock', who: 'Airlock Control', e: [2, 4, 5] }],
             opens: ['d20'] },
           // the dive itself is the next module (man_m28ab, the sea floor and the Star Map): not played here
-          { type: 'scene', obj: 'Return to the station', actions: [['popup', 'BACK FROM THE SEA FLOOR'], ['wait', 1.2]] },
+          { type: 'scene', obj: 'Return to the station', actions: [['wait', 1.2]] },
           { type: 'clear', obj: 'Head back to the sub', trigger: [165, 87, 4],
             spawn: [['warDroid', 178.5, 87.6], ['warDroid', 186.72, 97.58]] },
           { type: 'boss', obj: 'Defeat Darth Bandon', boss: 'bandon', at: [180.66, 173.29], face: [1, -0.5], trigger: [188.6, 165, 4],
@@ -1216,6 +1367,16 @@ export const CAMPAIGNS = {
           { type: 'exit', obj: 'Return to Hrakert Station', at: [74.0, 119.0], r: 2.5 },
         ],
       },
+      {
+        // meanwhile (STUNT_12): Saul Karath brings Malak the bounty hunter who saw you leave Taris
+        map: 'm40ad', title: 'Meanwhile, aboard the Leviathan', at: [175, 55.1], face: [1, 0], allies: [], meanwhile: true,
+        cast: [SAUL('stunt12_saul', [283.6, 56.8], [0.6, -0.8]), MALAK('stunt12_malak', [285.6, 54.8], [-1, 0.2]),
+          one('stunt12_calonord', 'n_calonord', [282.7, 53.6], [1, 0.2]), OFFICER('officer1', [293.2, 49.6], [0, 1]), OFFICER('officer2', [282.8, 60.9], [0, -1])],
+        steps: [
+          { type: 'scene', obj: 'Meanwhile, aboard the Leviathan', exit: true,
+            actions: [['wait', 0.2], ['say', [{ d: 'stunt12', shots: true, e: [6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21] }]]] },
+        ],
+      },
     ],
   },
   tatAnchorhead: {
@@ -1246,7 +1407,6 @@ export const CAMPAIGNS = {
           { type: 'scene', obj: 'Talk to Yuka Laka', trigger: [3, 1.5, 3],
             actions: [['face', 'tat17_08yuka_01', 'player'], ['say', [{ d: 'tat17_08yuka_01', who: 'Yuka Laka', e: [8, 17, 18] }]],
               ['face', 'tat17_08hk47_01', 'player'], ['say', [{ d: 'tat17_08hk47_01', who: 'HK-47', e: [0, 1, 18] }]],
-              ['popup', 'HK-47 bought: he joins the party'],
               ['say', [{ d: 'tat17_08yuka_01', who: 'Yuka Laka', e: [3] }, { d: 'tat17_08yuka_01', e: [4] }, { d: 'tat17_08yuka_01', who: 'Yuka Laka', e: [5] },
                 { d: 'tat17_08yuka_01', e: [6] }, { d: 'tat17_08yuka_01', who: 'Yuka Laka', e: [7] }, { d: 'tat17_08yuka_01', e: [11, 14] }]],
               ['remove', 'tat17_08hk47_01']] },
@@ -1378,7 +1538,8 @@ export const CAMPAIGNS = {
         doors: {}, locked: [],
         steps: [
           { type: 'scene', obj: 'Speak with the Czerka representative',
-            actions: [['face', 'kas22_janos_01', 'player'],
+            // Zaalbar first: his home, and why he left it (22aa_zaalb01_01)
+            actions: [['say', [{ d: '22aa_zaalb01_01', e: [23, 25, 26, 28, 29, 30, 33, 34, 35, 31, 32] }]], ['face', 'kas22_janos_01', 'player'],
               ['say', [{ d: 'kas22_janos_01', who: 'Janos Vaal', e: [62, 63] },
                 { d: 'kas22_janos_01', who: 'Janos Vaal', e: [71, 84, 86] }]]] },
           { type: 'scene', obj: 'Head for the walkway gate', trigger: [158, 136, 5],
@@ -1397,6 +1558,8 @@ export const CAMPAIGNS = {
         people: true,
         doors: {}, locked: [],
         steps: [
+          { type: 'scene', obj: 'Walk out under the great trees',
+            actions: [['wait', 0.6], ['say', [{ d: '22aa_zaalb02_01', e: [7, 8, 17, 10, 11, 14, 15] }]]] },
           { type: 'clear', obj: 'Fight off the kinrath by the port', trigger: [55, 278, 5],
             spawn: [['kinrath', 61.9, 285.5], ['kinrath', 57.9, 283.9], ['kinrath', 58.7, 287.0]] },
           { type: 'scene', obj: 'See what the Czerka patrol is up to', trigger: [71, 291, 5],
@@ -1486,7 +1649,7 @@ export const CAMPAIGNS = {
         // kas24_jolee_01), his camp under the log (kas24_joleehome, kas24_jolee_02: get the Czerka
         // poachers out). Commander Dern won't go (kas24_poffice_01) and his camp turns on you; then
         // Jolee opens the Czerka repulsor field to the lower Shadowlands (kas24_force_01)
-        map: 'm24aa', title: 'Kashyyyk: Upper Shadowlands', at: [69.38, 148.72], face: [0, 1], allies: ['zaalbar', 'canderous'],
+        map: 'm24aa', title: 'Kashyyyk: Upper Shadowlands', at: [69.38, 148.72], face: [0, 1], allies: ['mission', 'canderous'],
         people: true,
         doors: { ff: [340.73, 163.48, -2.85] }, locked: [],
         steps: [
@@ -1523,7 +1686,7 @@ export const CAMPAIGNS = {
         // at the Star Map tests you, and failing it sets the defense droids on you (kas25_comp_01,
         // kas25_defense*). Hanging a viper kinrath on the kshyy vine calls the Ritual Beast
         // (kas25_ritualvine, kas25_wraid: a terentatek), then back up the way you came
-        map: 'm25aa', title: 'Kashyyyk: Lower Shadowlands', at: [184.83, 241.5], face: [-1, -1], allies: ['zaalbar', 'jolee'],
+        map: 'm25aa', title: 'Kashyyyk: Lower Shadowlands', at: [184.83, 241.5], face: [-1, -1], allies: ['mission', 'jolee'],
         people: true,
         doors: {}, locked: [],
         steps: [
@@ -1552,10 +1715,20 @@ export const CAMPAIGNS = {
             then: [{ d: 'kas25_comp_01', who: 'Computer', e: [123, 124, 125, 53, 54, 55] }] },
           { type: 'interact', obj: 'Access the Star Map', at: [83.4, 22.9], r: 2.5, label: 'STAR MAP',
             then: [{ d: 'kas25_starspeak', e: [23, 24, 3, 4] }] },
+          // Freyyr, Zaalbar's father (kas25_freyyr_01): mad with grief, then the truth about his sons and
+          // the blade that can bring Chuundar down, in the Great Beast's hide
+          { type: 'boss', obj: 'Find out what prowls the old paths', boss: 'freyyrWild', fromNpc: 'kas25_freyyr_01', at: [185.51, 156.66], face: [-0.38, -0.92], trigger: [181, 147, 7],
+            say: [{ d: 'kas25_freyyr_01', own: 'Freyyr', e: [82, 84, 85, 86, 83] }] },
+          { type: 'scene', obj: 'Hear Freyyr out',
+            actions: [['wait', 2.2], ['clearDead'], ['spawn', 'kas25_freyyr_01'], ['face', 'kas25_freyyr_01', 'player'],
+              ['say', [{ d: 'kas25_freyyr_01', own: 'Freyyr', e: [26, 30, 32, 33, 36, 38, 40, 41, 42, 43, 44, 45, 51, 52, 53, 54, 55, 56, 58, 59, 60, 61, 63, 64, 65] }]]] },
           { type: 'interact', obj: 'Hang a viper kinrath on the kshyy vine', at: [188.2, 44.3], r: 2, label: 'KSHYYY VINE',
             then: [{ d: 'kas25_ritualvine', e: [8, 9, 15, 17] }] },
           { type: 'boss', obj: 'Slay the Ritual Beast', boss: 'terentatek', at: [174.2, 72.6], face: [0.45, -0.9],
             say: [{ d: 'kas25_wraid_attk', e: [1] }] },
+          { type: 'scene', obj: "Bring Freyyr the blade of Bacca's sword", trigger: [183, 150, 6],
+            actions: [['spawn', 'kas25_freyyr_01'], ['face', 'kas25_freyyr_01', 'player'],
+              ['say', [{ d: 'kas25_freyyr_01', own: 'Freyyr', e: [7, 10, 11, 12, 13, 14] }]], ['walk', 'kas25_freyyr_01', 189.5, 168.9, 2.4, false]] },
           { type: 'exit', obj: 'Return to the upper Shadowlands', at: [185.5, 244], r: 2.5 },
         ],
       },
@@ -1934,6 +2107,17 @@ export const CAMPAIGNS = {
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_sithbs.mp3', par: 720,
     parts: [
       {
+        // the Ebon Hawk, caught in the Leviathan's tractor beam (STUNT_16 sc16_converse), and the plan
+        // (ebo_m40aa lev40_carth): Juhani will hide from the search and come for the others
+        map: 'm12aa', space: true, title: "Ebon Hawk: The Leviathan's Grip", at: [50.6, 49.5], face: [0, -1], allies: [],
+        cast: [CARTH([48.2, 48.9], [1, 0.2]), BASTILA([53, 49.2], [-1, 0.1]), JUHANI([54.6, 47.8], [-1, 0.4]), MISSION([47, 50.8], [1, -0.4]), ZAALBAR([46, 46.2], [1, 0.6]),
+          CANDEROUS([56, 46.2], [-1, 0.6]), JOLEE([50.4, 43.6], [0, 1])],
+        steps: [
+          { type: 'scene', obj: 'Plan for the Sith boarding party', exit: true,
+            actions: [['wait', 0.5], ['say', [{ d: 'sc16_converse', e: [1, 2, 3, 4] }, { d: 'ebo40.lev40_carth', e: [1, 2, 4, 5, 6, 7, 8, 9, 14, 15, 34] }]]] },
+        ],
+      },
+      {
         // lev_m40aa, the detention block, as KOTOR plays it: the commander hears the boarding report
         // (lev40_sithcomman), Saul Karath interrogates you through the torture room door while Carth
         // and Bastila hang in the torture cages (lev40_saul403), then the three of you come round
@@ -2083,7 +2267,7 @@ export const CAMPAIGNS = {
           // Bastila's confession E13-15, the Council's programming E16, master versus apprentice E19-20),
           // then Bastila and Carth stand with you (lev40_carth E2-4)
           { type: 'boss', obj: 'Face Darth Malak', boss: 'malakLev', at: [199, 155], face: [-1, 0], trigger: [188, 155, 4],
-            say: [{ d: 'lev40_darthmalak', e: [40] }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [43, 44, 46, 47, 48, 0, 1, 2, 13] },
+            say: [{ d: 'lev40_darthmalak', e: [40] }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [43, 44, 46, 47, 48] }, { movie: 'k1/31a' }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [0, 1, 2, 13] },
               { d: 'lev40_darthmalak', e: [14, 15] }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [16, 19, 20] },
               { d: 'lev40_carth', e: [2, 3, 4] }],
             // Bastila stays behind the sealed door (lev40_carth E6-12)
@@ -2094,12 +2278,44 @@ export const CAMPAIGNS = {
           { type: 'exit', obj: 'Get to the Ebon Hawk', at: [257, 155], r: 2.5 },
         ],
       },
+      {
+        // away on the Ebon Hawk: Carth tells the others who you were, and each of them answers (ebo_carth;
+        // the lines for a man). HK-47 gets his memory back
+        map: 'm12aa', space: true, title: 'Ebon Hawk: Who You Were', at: [50.6, 49.5], face: [0, -1], allies: [],
+        cast: [CARTH([48.2, 48.9], [1, 0.2]), JUHANI([54.6, 47.8], [-1, 0.4]), MISSION([47, 50.8], [1, -0.4]), ZAALBAR([46, 46.2], [1, 0.6]),
+          CANDEROUS([56, 46.2], [-1, 0.6]), JOLEE([53.2, 49.6], [-1, 0]), HK47([50.6, 43.6], [0, 1]), T3M4([47.6, 44.4], [0.5, 1])],
+        steps: [
+          { type: 'scene', obj: 'Face the crew', exit: true,
+            actions: [['wait', 0.5], ['say', [{ d: 'ebo_carth', own: C,
+              e: [2, 4, 5, 7, 9, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 26, 27, 30, 59, 60, 61, 62, 63, 41, 42, 43, 44, 46, 47, 48, 49, 50, 32, 34, 35] }]]] },
+        ],
+      },
+      {
+        // meanwhile (STUNT_18, m44aa_c02): Bastila in Malak's hands
+        map: 'm44aa', title: "Meanwhile, in Malak's hands", at: [95.31, 39.21], face: [1, 0], allies: [], meanwhile: true,
+        cast: [MALAK('darthmalak', [119.4, 41.4], [0.2, 1]), BASTILA([119.9, 43.6], [-0.2, -1]), one('guard1', 'c_drdwar', [118, 47], [0, -1], { creature: true }),
+          one('guard2', 'c_drdwar', [121.6, 47], [0, -1], { creature: true })],
+        steps: [
+          { type: 'scene', obj: "Meanwhile, in Malak's hands", exit: true,
+            actions: [['wait', 0.2], ['say', [{ d: 'm44aa_c02', shots: true, e: [5, 6, 8, 9, 11, 12] }]]] },
+        ],
+      },
     ],
   },
   lehonBeaches: {
     name: 'Lehon: The Rakatan Beaches', blurb: "The crash site, the One's raiders and war beasts, the temple shield, the Elders' hidden enclave",
     outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_ruins.mp3', par: 540,
     parts: [
+      {
+        // the Star Forge at last (ebo_starforge): Carth sends word to the Republic, the Sith come, and the
+        // ship falls toward the only planet there
+        map: 'm12aa', space: true, title: 'Ebon Hawk: The Star Forge', at: [52.6, 74.2], face: [0, 1], allies: [],
+        cast: [CARTH([51.3, 77.6], [0.4, -1]), JOLEE([54.2, 76.4], [-0.6, -1])],
+        steps: [
+          { type: 'scene', obj: 'Look upon the Star Forge', exit: true,
+            actions: [['wait', 0.5], ['say', [{ d: 'ebo_starforge', e: [3, 4, 5, 6, 7] }]], ['wait', 1.4], ['say', [{ d: 'ebo_starforge', e: [0, 1, 2] }]]] },
+        ],
+      },
       {
         // unk_m41aa, Central Beach, where the Ebon Hawk came down: the One's raiding parties with
         // their rancor war beasts (the module's raid spots rak21-24 / r21-22 and b1-2 / r1-2), then
@@ -2239,7 +2455,7 @@ export const CAMPAIGNS = {
           { type: 'scene', obj: "Meet the Elders' guide at the shield", trigger: [214.9, 130.4, 4],
             actions: [['say', [{ d: 'unk41_guide_dlg', who: 'Elder Guide', e: [1, 2, 6] }]]] },
           { type: 'scene', obj: "Meet the Elders' guide at the shield", join: [['jolee', 214.5, 147.2], ['juhaniAlly', 211.0, 145.1]],
-            actions: [['say', [{ d: 'unk41_guide_dlg', e: [7, 8, 9, 10] }]], ['popup', 'THE SHIELD IS DOWN']] },
+            actions: [['say', [{ d: 'unk41_guide_dlg', e: [7, 8, 9, 10] }]]] },
           { type: 'exit', obj: 'Enter the Temple of the Ancients', at: [255.4, 131.3], r: 2.5 },
         ],
       },
@@ -2310,7 +2526,7 @@ export const CAMPAIGNS = {
         doors: { star: [95.39, 44.98, 0], lock: [78.75, 67.5, -3.14], armory: [78.75, 56.25, -3.14] },
         locked: ['armory'],
         steps: [
-          { type: 'scene', obj: 'Back up from the catacombs', actions: [['popup', 'THE STAR DOOR IS OPEN'], ['wait', 0.8]], opens: ['star'] },
+          { type: 'scene', obj: 'Back up from the catacombs', actions: [['wait', 0.8]], opens: ['star'] },
           { type: 'clear', obj: 'Fight back round the east corridor', trigger: [128, 106, 6],
             spawn: [['mkFour', 142.71, 104.47]] },
           { type: 'clear', obj: 'Clear the rest of the east corridor', trigger: [142.4, 72, 6],
@@ -2339,6 +2555,41 @@ export const CAMPAIGNS = {
             say: [{ d: 'unk44_exittrig', e: [0, 1] }],
             then: [{ d: 'unk44_comp', who: 'Rakatan Computer', e: [0, 2, 3] }] },
           { type: 'exit', obj: 'Head back down to the Ebon Hawk', at: [58.16, 54.11], r: 2.5 },
+        ],
+      },
+      {
+        // unk_m41aa, back at the ship: Carth asks after Bastila (unk41_carth)
+        map: 'm41aa', title: 'Lehon: Back at the Ebon Hawk', at: [128.5, 154], face: [-0.5, -1], allies: ['jolee', 'juhaniAlly'],
+        cast: [CARTH([111.3, 141.3], [0.8, 0.5])],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Tell Carth what happened to Bastila', trigger: [115, 144, 4.5], exit: true,
+            actions: [['face', 'carth', 'player'], ['say', [{ d: 'unk41_carth', own: C, e: [38, 43, 44, 45, 46, 48, 49, 50, 52] }]]] },
+        ],
+      },
+      {
+        // the Republic fleet has come (STUNT_42, m12aa_c05): Admiral Dodonna and Master Vandar on the comm
+        map: 'm12aa', space: true, title: 'Ebon Hawk: The Republic Fleet', at: [52.6, 74.2], face: [0, 1], allies: [],
+        cast: [CARTH([51.3, 77.6], [0.4, -1]), JOLEE([54.2, 76.4], [-0.6, -1])],
+        steps: [
+          { type: 'scene', obj: 'Answer the Republic fleet', exit: true,
+            actions: [['wait', 0.5], ['say', [
+              { d: 'm12aa_c05', e: [0] },
+              { d: 'm12aa_c05', who: 'Admiral Dodonna (comm)', e: [1] },
+              { d: 'm12aa_c05', e: [2] },
+              { d: 'm12aa_c05', who: 'Admiral Dodonna (comm)', e: [3] },
+              { d: 'm12aa_c05', e: [4] },
+              { d: 'm12aa_c05', who: 'Admiral Dodonna (comm)', e: [5] },
+              { d: 'm12aa_c05', e: [6] },
+              { d: 'm12aa_c05', who: 'Admiral Dodonna (comm)', e: [8] },
+              { d: 'm12aa_c05', e: [11] },
+              { d: 'm12aa_c05', who: 'Admiral Dodonna (comm)', e: [15] },
+              { d: 'm12aa_c05', who: 'Vandar Tokare (comm)', e: [16] },
+              { d: 'm12aa_c05', who: 'Admiral Dodonna (comm)', e: [17] },
+              { d: 'm12aa_c05', who: 'Vandar Tokare (comm)', e: [18, 19] },
+              { d: 'm12aa_c05', who: 'Admiral Dodonna (comm)', e: [21] },
+              { d: 'm12aa_c05', e: [22] },
+              { d: 'm12aa_c05', who: 'Vandar Tokare (comm)', e: [23] }]]] },
         ],
       },
     ],
@@ -2480,13 +2731,31 @@ export const CAMPAIGNS = {
         // (k_sta_darthmalak): the greeting with light side answers, and his last words when he falls.
         // Then out by the lift (k45_door_end, k45d_map_elevato)
         map: 'm45ad', title: 'Star Forge: Darth Malak', at: [202.16, 257], face: [0, -1], allies: [], music: 'mus_bat_malak.mp3',
-        people: ['sta_45darthmalak'],
+        people: ['sta_45darthmalak'], skip: ['sta_carth', 'sta_bastila'],
+        cast: [one('sta_carth', 'p_carthbb', [229, 283.6], [-0.7, -0.7], { head: 'p_carthh' }), one('sta_bastila', 'p_bastilabb', [227.4, 285.2], [-0.5, -0.9], { head: 'p_bastilah', female: true })],
         doors: { end: [231.44, 287.05, -0.79] }, locked: [],
         steps: [
           { type: 'boss', obj: 'Defeat Darth Malak', boss: 'malak', fromNpc: 'sta_45darthmalak', at: [202.18, 247.61], face: [0, 1],
             say: [{ d: 'k_sta_darthmalak', who: 'Darth Malak', e: [20, 21, 34, 36, 37, 38, 31, 24] }],
             then: [{ d: 'k_sta_darthmalak', who: 'Darth Malak', e: [8, 9, 10, 11, 12, 13] }], opens: ['end'] },
+          // Carth and Bastila at the lift (k_sta_carth): the fleet is through, time to go
+          { type: 'scene', obj: 'Find Carth and Bastila', trigger: [226, 281.5, 6],
+            actions: [['spawn', 'sta_carth'], ['spawn', 'sta_bastila'], ['face', 'sta_carth', 'player'], ['face', 'sta_bastila', 'player'],
+              ['say', [{ d: 'k_sta_carth', e: [30, 42, 38] }]]] },
           { type: 'exit', obj: 'Escape the Star Forge', at: [238.4, 293.7], r: 2.5 },
+        ],
+      },
+      {
+        // unk_m41ad, the temple steps (STUNT_57, m41ad_c01): the Republic and the Jedi honour the crew
+        map: 'm41ad', title: 'Lehon: The Saviors of the Republic', at: [256, 132], face: [1, 0], allies: [],
+        cast: [one('yoda', 'n_yoda', [259, 131.2], [-1, 0]), one('dodonna', 'n_dodonna', [259, 132.8], [-1, 0], { head: 'n_dodonnah', female: true }),
+          one('jedi1', 'n_jedicounf', [260.6, 131.9], [-1, 0], { head: 'pfhc01', female: true }),
+          BASTILA([254.6, 130.7], [1, 0]), CARTH([254.6, 133.3], [1, 0]), JOLEE([253.2, 130.5], [1, 0]), JUHANI([253.2, 133.5], [1, 0]), MISSION([251.8, 130.9], [1, 0]),
+          ZAALBAR([251.6, 132], [1, 0]), CANDEROUS([251.8, 133.2], [1, 0]), HK47([250.2, 130.8], [1, 0]), T3M4([250.2, 133], [1, 0])],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'scene', obj: 'Stand with your crew', exit: true,
+            actions: [['wait', 0.8], ['say', [{ d: 'm41ad_c01', e: [2, 5, 8, 14] }]]] },
         ],
       },
     ],
@@ -2495,12 +2764,24 @@ export const CAMPAIGNS = {
 
 // KOTOR 2: campaign_k2.js, campaign_k2b.js, campaign_k2c.js
 Object.assign(CAMPAIGNS, K2_CAMPAIGNS, K2B_CAMPAIGNS, K2C_CAMPAIGNS);
+const K1_SPEAKERS = { ...SPEAKERS }; // the two games share tags (KOTOR 2's 'carth' is the Admiral)
 Object.assign(SPEAKERS, K2_SPEAKERS, K2B_SPEAKERS, K2C_SPEAKERS);
+// who stands in the area from the start: a KOTOR 1 part that only names a cast shows that cast
+const partPeople = (def, p) => p.people || (def.game !== 'k2' && p.cast ? p.cast.map((c) => c.tag) : false);
 
 // KOTOR 1 and KOTOR 2 are separate stories with a save each
 export const gameOf = (id) => CAMPAIGNS[id]?.game || 'k1';
 const saveKey = (game) => (game === 'k2' ? 'kotordmc.save.k2.v1' : 'kotordmc.save.v1');
-export const loadSave = (game = 'k1') => { try { return JSON.parse(localStorage.getItem(saveKey(game)) || 'null'); } catch { return null; } };
+// parts added in the middle of a chapter: saves from before count the old way. { chapter: [first part moved, by how many] }
+const MOVED = { tarisLower: [1, 1], swoop: [1, 1], leviathan: [0, 1], lehonBeaches: [0, 1] };
+export const loadSave = (game = 'k1') => {
+  try {
+    const s = JSON.parse(localStorage.getItem(saveKey(game)) || 'null'), m = s && !s.v && MOVED[s.campaign];
+    if (m && s.part >= m[0]) s.part += m[1];
+    if (s) s.v = 2;
+    return s;
+  } catch { return null; }
+};
 export const BEST_KEY = 'kotordmc.campaignBest.';
 const GRADES = ['D', 'C', 'B', 'A', 'S'];
 
@@ -2513,7 +2794,7 @@ function partActors(p) {
     for (const [, id] of s.from || []) actors.add(id);
     if (s.fromNpc) actors.add(s.fromNpc);
     for (const a of s.actions || []) {
-      if (['spawn', 'walk', 'face', 'arm', 'remove', 'die', 'shoot', 'strike', 'duel', 'place', 'inTank'].includes(a[0]) && a[1] !== 'player') actors.add(a[1]);
+      if (['spawn', 'walk', 'face', 'arm', 'remove', 'die', 'shoot', 'strike', 'duel', 'place', 'inTank', 'enlist'].includes(a[0]) && a[1] !== 'player') actors.add(a[1]);
       if (['shoot', 'strike', 'duel'].includes(a[0]) || (a[0] === 'face' && a[2] !== 'player')) actors.add(a[2]);
     }
   }
@@ -2531,13 +2812,14 @@ export function campaignStage(id, partIdx) {
     for (const [k] of s.spawn || []) kinds.add(k);
     if (s.boss) fighters.add(s.boss);
     for (const [f] of s.join || []) fighters.add(f);
+    for (const a of s.actions || []) if (a[0] === 'enlist') fighters.add(a[2]);
   }
   for (const s of p.steps) for (const [k] of s.from || []) kinds.add(k);
   const actors = partActors(p);
   return { name: c.name + ': ' + p.title.replace(/^.*?: /, ''), map: p.map, outfit: p.outfit || c.outfit, forceOutfit: p.outfit || p.play?.outfit || null, play: p.play || null,
     game: c.game || null,
-    weapon: p.weapon || c.weapon, powers: c.powers, allies: p.allies || [], music: p.music || c.music, at: p.at,
-    waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: p.people || false, actors: [...actors], models: p.models || [], hideRooms: p.hideRooms || null,
+    weapon: p.weapon || c.weapon, powers: c.powers, forceAt: p.steps.findIndex((s) => s.force) + 1 /* no Force before this step */, allies: p.allies || [], music: p.music || c.music, at: p.at,
+    waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: partPeople(def, p), actors: [...actors], models: p.models || [], hideRooms: p.hideRooms || null, space: !!p.space,
     cast: p.cast || [], head: c.head || null, hero: c.hero || 'Revan', sword: c.sword || null };
 }
 
@@ -2620,7 +2902,7 @@ export class Campaign {
     const names = new Set();
     const scan = (lines) => { for (const l of lines || []) if (l && l.d) names.add(l.d); };
     for (const s of P.steps) { scan(s.say); scan(s.then); for (const a of s.actions || []) if (a[0] === 'say') scan(a[1]); }
-    this.dlgReady = Promise.all([...names].map((n) => fetch('assets/kotor/dlg/' + n + '.json').then((r) => (r.ok ? r.json() : null))
+    this.dlgReady = Promise.all([...names].map((n) => fetchRetry('assets/kotor/dlg/' + n + '.json').then((r) => (r.ok ? r.json() : null))
       .then((j) => { if (j) this.dlg[n] = j; }).catch(() => {})));
     // the gestures KOTOR's conversations ask for (_stage), and extra clips a part's actors need
     const k2 = gameOf(this.id) === 2 || P.map.startsWith('k2/');
@@ -2633,7 +2915,7 @@ export class Campaign {
     this.musicBattle = mus.battle ? mus.battle + '.mp3' : (P.music || this.def.music || '');
     if (!g.lifeDigest) this.musicDay = this.musicBattle; // no area data: the old single track
     this._music(false);
-    if (g.lifeDigest && g.kotor) this.life = new Life(g, g.lifeDigest, g.kotor, { skip: P.skip, people: P.people || false, hold: [...partActors(P)], hideProps: P.hideProps,
+    if (g.lifeDigest && g.kotor) this.life = new Life(g, g.lifeDigest, g.kotor, { skip: P.skip, people: partPeople(this.def, P), hold: [...partActors(P)], hideProps: P.hideProps,
       props: !location.search.includes('noprops'), pass: P.pass }); // &noprops: area props off (diagnostics)
     // the part's door keys on KOTOR's own door models (life.js): locked ones stay shut
     this.kdoors = {};
@@ -2648,12 +2930,10 @@ export class Campaign {
       for (const t of P.open || []) this.life.propOff(t);
       for (const k of P.locked || []) if (this.kdoors[k]) this.life.setDoor(this.kdoors[k], 'shut');
     }
-    // the Harbinger's kolto tank (kolto.js): whole, with its patient in it, until its scene has played
+    // the Harbinger's kolto tank (kolto.js): it burst long ago; whole only in the security recording
     this.tank = P.tank ? new KoltoTank(g) : null;
-    if (this.tank) {
-      if (P.steps.findIndex((s) => s.actions?.some((a) => a[0] === 'cut')) < (this.resume?.step || 0)) this.tank.break();
-      else this._act(['inTank', P.tank], 0, {});
-    }
+    this.tank?.break();
+    if (P.space) this._stars();
     // resumed from the save: earlier steps count as done (doors, party changes), the player
     // stands at the saved checkpoint
     if (this.resume) {
@@ -2668,15 +2948,16 @@ export class Campaign {
         for (const act of s.actions || []) {
           if (act[0] === 'leave' || act[0] === 'swap') this._leave(act[1]);
           if (act[0] === 'hideProp') this.life?.propOff(act[1]);
+          if (act[0] === 'enlist') this._join(act[2], P.at[0], P.at[1]);
         }
       }
       this.stepIdx = k - 1;
       const at = this.resume.at;
       if (at) {
-        g.player.pos.set(at[0], at[1], at[2]);
+        g.player.pos.set(at[0], g.world.floorAt(at[0], at[2], at[1]) ?? at[1], at[2]);
         g.player.prev?.copy(g.player.pos);
         g.camTarget.set(at[0], at[1] + 1.3, at[2]);
-        for (const al of g.allies) al.pos.set(at[0] + 1, at[1], at[2] + 1);
+        for (const al of g.allies) al.pos.set(at[0] + 1, g.player.pos.y, at[2] + 1);
       }
       if (this.resume.hp) g.player.hp = this.resume.hp;
     }
@@ -2684,10 +2965,39 @@ export class Campaign {
     g.clearStart(!this.resume?.at && !P.cages);
     this.checkpoint = g.player.pos.clone();
     if (g.world?.nav) this.minimap = new Minimap(g);
-    $('stageInfo').textContent = `${this.def.name} · part ${this.partIdx + 1}/${this.def.parts.length}${this.def.powers ? '' : ' · no Force powers'} · ${g.gun.name}`;
+    this._info();
     // the first lines need their conversations loaded. A chapter's new styles are taught as it starts,
     // or with the gear when it starts without any (_done)
-    this.dlgReady.then(() => g.tutor.run(g.story && !g.story.gear ? g.story.fresh : [], () => this.next(), !!g.story?.freshNow && !this.resume?.at));
+    const first = !this.resume?.at && !(this.resume?.step > 0) ? partMovies(this.id, this.partIdx, this.def.parts.length, 'before') : [];
+    this.movies(first, () => this.dlgReady.then(() => g.tutor.run(g.story && !g.story.gear ? g.story.fresh : [], () => this.next(), !!g.story?.freshNow && !this.resume?.at)));
+  }
+
+  _info() {
+    const g = this.game;
+    $('stageInfo').textContent = `${this.def.name} · part ${this.partIdx + 1}/${this.def.parts.length}${g.powers ? '' : ' · no Force powers'} · ${g.gun.name}`;
+  }
+
+  // a ship under way: stars outside the windows (the hangar room round it is left out, hideRooms)
+  _stars() {
+    const n = 2600, p = new Float32Array(n * 3), c = new Float32Array(n * 3), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      v.randomDirection().multiplyScalar(420).toArray(p, i * 3);
+      const b = 0.25 + Math.random() ** 3 * 0.75, w = Math.random() * 0.2;
+      c[i * 3] = b * (1 - w); c[i * 3 + 1] = b * (1 - w * 0.5); c[i * 3 + 2] = b;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(p, 3)); geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    const s = this.stars = new THREE.Points(geo, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
+    s.frustumCulled = false;
+    this.game.scene.add(s);
+  }
+
+  // KOTOR's prerendered movies (movies.js), then on
+  movies(names, then) {
+    if (!names?.length) { then(); return; }
+    const was = this.modal;
+    this.modal = 'movie';
+    this.movie = new MoviePlayer(this.game, names, () => { this.movie = null; this.modal = was === 'movie' ? null : was; then(); });
   }
 
   _field([kx, ky, bearing], blast = false) {
@@ -2792,7 +3102,7 @@ export class Campaign {
   // where the game is saved: the current checkpoint (start of this step)
   _save(partIdx = this.partIdx, stepIdx = this.stepIdx, at = this.checkpoint) {
     const P = this.def.parts[partIdx] || this.part;
-    localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ campaign: this.id, part: partIdx, step: stepIdx,
+    localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ v: 2, campaign: this.id, part: partIdx, step: stepIdx,
       at: at ? [at.x, at.y, at.z].map((v) => Math.round(v * 100) / 100) : null, hp: Math.max(this.game.player.hp, 40),
       run: this.run, name: this.def.name, title: P.title, obj: P.steps[stepIdx]?.obj || '', t: Date.now() }));
   }
@@ -2895,7 +3205,9 @@ export class Campaign {
   _begin() {
     const s = this.step, a = this.active, g = this.game;
     a.started = true;
-    a.joined = (s.join || []).map(([id, kx, ky]) => this._join(id, kx, ky)).filter(Boolean);
+    // someone already at your side is not put there a second time (only soldiers come in numbers)
+    a.joined = (s.join || []).map(([id, kx, ky]) =>
+      (s.join.filter((j) => j[0] === id).length === 1 && g.allies.find((al) => !al.removed && al.cfg === FIGHTERS[id])) || this._join(id, kx, ky)).filter(Boolean);
     if (s.type === 'scene') { a.acts = (s.actions || []).slice(); a.st = {}; return; }
     const go = () => {
       // 'clear' spawns its list; a 'boss' step may bring adds in `spawn` too (all must fall)
@@ -2941,7 +3253,6 @@ export class Campaign {
         bossShield(g, b, s.boss);
         g.boss = b;
         a.enemies.push(b);
-        g.popup(FIGHTERS[s.boss].name);
       }
     };
     // the enemies are there while they talk (user), not dropped in after the last line
@@ -2955,16 +3266,24 @@ export class Campaign {
     this.active.finished = true;
     let down = 0;
     for (const t of s.drops || []) down += this.life?.dropField(t) || 0;
-    if (down) { this.game.audio.sfx('blastPower', 0.5, 1.5); this.game.popup(down > 1 ? 'FORCE FIELDS DOWN' : 'FORCE FIELD DOWN'); }
+    if (down) { this.game.audio.sfx('blastPower', 0.5, 1.5); }
     if (s.type === 'boss') this.game.boss = null;
     const after = () => {
       if (s.type === 'exit' || s.exit) { this._endPart(); return; }
       // story loadout: this step hands over the clothes and weapons, then the chapter's new styles
       const G = this.game;
+      // the Force comes (back) with this step: the kit changes, and the style in hand is taught again with it
+      if (s.force && !G.powers) {
+        G.usePowers(true);
+        this._info();
+        if (G.story) { G.tutor.run([styleOfForm(G.player.form)], () => this.next(), true, true); return; }
+      }
       if (s.gear && G.story?.gear) { G.wearGear(); G.tutor.run(G.story.fresh, () => this.next()); return; }
       this.next();
     };
-    if (s.then) this.talk(s.then, after); else after();
+    const film = MOVIES[`${this.id}:${this.partIdx}:${this.stepIdx}`];
+    const then = () => (film ? this.movies(film, after) : after());
+    if (s.then) this.talk(s.then, then); else then();
   }
 
   // townspeople fighting beside you during a clear step (`help`: Canderous' salvage crew): they
@@ -3030,10 +3349,13 @@ export class Campaign {
   update(dt, input) {
     const g = this.game;
     this.life?.update(dt);
+    if (this.part.meanwhile) this._cutHide(true);
     this.tank?.update(dt);
+    if (this.modal === 'movie') { this.movie?.tick(dt, input); return; }
     if (this.modal === 'cut') { this._cutTick(dt, input); return; }
     if (!this.modal || this.modal === 'results') this._musicTick(dt);
     if (this.modal === 'talk' && this._ln?.blank && (this._shotT += dt) >= this._ln.t) { this._advance(); return; }
+    if (this.modal === 'talk') this._turnTo(dt);
     if (this.modal === 'talk') { if (input.uiPressed('jump') || input.uiPressed('melee')) this._advance(); return; }
     if (this.modal === 'results') { this._resultsInput(input); return; }
     if (this.modal === 'fade') return;
@@ -3106,7 +3428,6 @@ export class Campaign {
   //   ['strike', npc, victimNpc]     one blow, the victim drops
   //   ['swap', allyId, npc]          a teammate leaves the party and becomes an NPC actor
   //   ['leave', allyId]              ['seal', doorKey]  a blast door slams shut (blocks the way)
-  //   ['popup', text]
   //   ['cut', shots, { hide }]       a cutscene: shots { t: s, cam: n, do: actions }; cam = KOTOR's own static camera
   //                                  of the area (.git CameraList); hide: the party isn't there. A / Y skips it
   //   ['place', npc | 'player', kx, ky, fx, fy]   stands there at once, facing [fx, fy]
@@ -3141,7 +3462,9 @@ export class Campaign {
         if (L?.propOff(act[1])) g.audio.sfx('blastPower', 0.35, 1.5); // a cage: only its field
         return true;
       case 'die': npc(act[1])?.die(); return true;
-      case 'popup': g.popup(act[1]); return true;
+      case 'movie': // ['movie', name, ...]: prerendered ones in the middle of a scene
+        if (!st.on) { st.on = true; this.movies(act.slice(1), () => { st.done = true; }); }
+        return !!st.done;
       case 'cut':
         if (!st.on) { st.on = true; this._cutStart(act[1], act[2] || {}, () => { st.done = true; }); }
         return !!st.done;
@@ -3235,6 +3558,11 @@ export class Campaign {
         return true;
       }
       case 'leave': this._leave(act[1]); return true;
+      case 'enlist': { // ['enlist', npc, fighter]: someone met on the way joins the party where they stand
+        const n = npc(act[1]), al = this._join(act[2], this.part.at[0], this.part.at[1]);
+        if (al) { if (n) { al.pos.copy(n.pos); al.yaw = n.yaw; } (this.active.joined ||= []).push(al); n?.remove(); }
+        return true;
+      }
       case 'clearDead': { // ['clearDead']: the beaten fighters' bodies go (a boss who gets up and talks)
         for (const e of g.enemies) if (e.dead && !e.removed) e.remove();
         g.enemies = g.enemies.filter((e) => !e.removed);
@@ -3261,11 +3589,25 @@ export class Campaign {
     this.modal = 'cut';
     this.cut = { shots, opts, i: -1, t: 0, then };
     document.body.classList.add('talking');
+    if (opts.footage) this._footage(opts.footage);
     this._cutShot(0);
+  }
+  // a security recording: drained colours, scan lines, a camera label and a running clock
+  _footage(place) {
+    const el = this.cut.tape = document.createElement('div');
+    el.id = 'footage';
+    el.innerHTML = '<i></i><b></b><span class="rec">REC</span><span class="cam"></span><span class="clk"></span>';
+    document.body.appendChild(el);
+    document.body.classList.add('footage');
+    this.cut.place = place; this.cut.clock = 3 * 3600 + 12 * 60 + 41;
   }
   _cutShot(i) {
     const c = this.cut, s = c.shots[i];
     c.i = i; c.t = 0;
+    if (c.tape && s.cam != null) {
+      c.tape.querySelector('.cam').textContent = `${c.place}  CAM ${String(s.cam).padStart(2, '0')}`;
+      const n = c.tape.querySelector('b'); n.classList.remove('on'); void n.offsetWidth; n.classList.add('on'); // static between cameras
+    }
     if (s.cam != null) this.cutCam = this._kcam(s.cam) || this.cutCam;
     for (const a of s.do || []) this._act(a, 0, {});
   }
@@ -3274,10 +3616,16 @@ export class Campaign {
     // the party isn't in the picture: KOTOR shows what happened in another room
     if (c.opts.hide) this._cutHide(true);
     c.t += dt;
+    if (c.tape) {
+      c.clock += dt;
+      const k = c.clock, z = (n) => String(Math.floor(n)).padStart(2, '0');
+      c.tape.querySelector('.clk').textContent = `${z(k / 3600)}:${z(k / 60 % 60)}:${z(k % 60)}:${z(k % 1 * 25)}`;
+    }
     if (input.uiPressed('jump') || input.uiPressed('melee')) { // skip: what is left happens at once
       for (let i = c.i + 1; i < c.shots.length; i++) for (const a of c.shots[i].do || []) this._act(a, 0, {});
     } else if (c.t < c.shots[c.i].t) return;
     else if (c.i + 1 < c.shots.length) { this._cutShot(c.i + 1); return; }
+    if (c.tape) { c.tape.remove(); document.body.classList.remove('footage'); }
     this.cut = this.cutCam = null;
     this.modal = null;
     document.body.classList.remove('talking');
@@ -3342,6 +3690,23 @@ export class Campaign {
       this._gesture(e, clip, !!loop);
     }
   }
+  // you and the teammate who speaks turn to each other (they kept whichever way they had been
+  // walking, and talked with their backs to the camera). Not in scenes played away from you, nor in KOTOR's
+  // own camera shots, where a scene has placed everybody
+  _turnTo(dt) {
+    const g = this.game, ent = this.talkCam?.ent, ln = this._ln;
+    if (!ent || ln.away || this.cutCam) return;
+    const turn = (who, to) => {
+      const dx = to.pos.x - who.pos.x, dz = to.pos.z - who.pos.z;
+      if (dx * dx + dz * dz < 0.05) return;
+      const d = Math.atan2(dx, dz) - who.yaw;
+      who.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt * 8));
+    };
+    const other = ent === g.player ? this.talkCam.to : ent;
+    if (!other || other === g.player || other.pos.distanceTo(g.player.pos) > 25) return;
+    turn(g.player, other);
+    if (g.allies.includes(other)) turn(other, g.player);
+  }
   // a scene played away from the player (shots: true) or in the dark (bright: true)
   get lit() { return this.modal === 'cut' ? !!this.cut?.opts.bright : this.modal === 'talk' && !!this._ln?.away; }
   _cutHide(on) {
@@ -3372,7 +3737,6 @@ export class Campaign {
   onDeath() {
     const g = this.game;
     this.run.deaths++;
-    g.popup('YOU DIED');
     setTimeout(() => this._respawn(), 2500);
   }
 
@@ -3397,7 +3761,6 @@ export class Campaign {
     this.active = { started: false, enemies: [], hold: 0, said: true };
     if (this.step) this._placeDormant();
     if (this.step && !this.step.trigger && this.step.type !== 'reach' && this.step.type !== 'interact' && this.step.type !== 'exit' && this.step.type !== 'scene') this._begin();
-    g.popup('CHECKPOINT');
     this._showObj();
   }
 
@@ -3409,15 +3772,16 @@ export class Campaign {
   // replies from the .dlg, the one that leads on to the next quoted line preselected
   _lines(lines) {
     const out = [];
-    const hero = this.part?.play?.hero || this.def.hero || 'Revan';
-    const name = (t) => t.trim().replace(/<FullName>|<FirstName>/g, hero); // KOTOR's player-name tokens
+    const hero = this.part?.play?.hero || this.def.hero || 'Revan', names = this.def.game === 'k2' ? SPEAKERS : K1_SPEAKERS;
+    const name = (t) => t.trim().replace(/<FullName>|<FirstName>/g, hero).replace(/\s*##\s*/g, ' '); // KOTOR's player-name tokens, and its subtitle breaks
     for (const l of lines) {
       if (Array.isArray(l)) { out.push({ who: l[0], text: l[1], vo: l[2] }); continue; }
+      if (l.movie) { out.push({ movie: l.movie }); continue; }
       const D = this.dlg?.[l.d];
       if (!D) continue;
       for (const i of l.e || []) {
         const e = D.e[i];
-        if (e && e[1].trim()) out.push({ who: l.who || SPEAKERS[e[0]] || e[0] || l.own || '', text: name(e[1]), vo: e[2], tag: e[0], d: l.d, i, D, s: e[4], away: l.shots, ...(l.tag && { tag: l.tag }) });
+        if (e && e[1].trim()) out.push({ who: l.who || names[e[0]] || e[0] || l.own || '', text: name(e[1]), vo: e[2], tag: e[0], d: l.d, i, D, s: e[4], away: l.shots, ...(l.tag && { tag: l.tag }) });
         else if (e?.[4]?.c != null && l.shots) out.push({ blank: true, who: '', text: '', tag: e[0], s: e[4], t: e[4].t || 2.5, away: true }); // a shot without words
       }
       for (const i of l.r || []) {
@@ -3491,6 +3855,11 @@ export class Campaign {
       f?.();
       return;
     }
+    if (ln.movie) { // { movie: name }: a prerendered one between two lines
+      this._vo?.pause(); this._vo = null;
+      this.movies([ln.movie], () => this._advance());
+      return;
+    }
     this._ln = ln;
     box.style.visibility = ln.blank ? 'hidden' : '';
     this._shotT = 0;
@@ -3532,8 +3901,10 @@ export class Campaign {
   }
 
   // ---------------------------------------------------------------- end of a part / the run
-  _endPart() {
+  _endPart(seen = false) {
     const g = this.game;
+    const last = seen ? [] : partMovies(this.id, this.partIdx, this.def.parts.length, 'after');
+    if (last.length) { this.movies(last, () => this._endPart(true)); return; }
     this.run.kills += g.kills;
     const nextIdx = this.partIdx + 1;
     if (nextIdx < this.def.parts.length) {
@@ -3571,7 +3942,7 @@ export class Campaign {
     // the story goes on: Continue starts the next campaign in the chain (or there is nothing left)
     if (this.nextId) {
       const n = CAMPAIGNS[this.nextId];
-      localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ campaign: this.nextId, part: 0, step: 0, at: null, hp: null, run: null,
+      localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ v: 2, campaign: this.nextId, part: 0, step: 0, at: null, hp: null, run: null,
         name: n.name, title: n.parts[0].title, obj: n.parts[0].steps[0]?.obj || '', t: Date.now() }));
     } else localStorage.removeItem(saveKey(gameOf(this.id)));
     const row = (label, val, gr) => `<tr><td>${label}</td><td>${val}</td><td class="g g${gr}">${GRADES[gr]}</td></tr>`;

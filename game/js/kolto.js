@@ -34,8 +34,7 @@ export class KoltoTank {
     this.ready = fetchSome([CLIPS]).then((r) => {
       if (!r[CLIPS]) return; // assets built before this scene: the states switch without the clip
       this.anim = new KAnimator(this.model, r[CLIPS]);
-      if (this.state === 'broken') this.anim.play('scriptloop03', { loop: false, blend: 0 });
-      if (this.state === 'broken') this.anim.update(0);
+      if (this.state === 'broken') { this.anim.play('scriptloop03', { loop: false, blend: 0 }); this.anim.update(0); this._show(); } // now with the shards
     });
   }
   _show() {
@@ -49,8 +48,14 @@ export class KoltoTank {
   start() {
     if (this.state !== 'whole') return;
     this.state = 'draining'; this.t = 0;
-    this.anim?.play('scriptloop01', { loop: false, blend: 0 });
+    this.anim?.play('scriptloop01', { loop: false, blend: 0, restart: true });
     this.g.audio.sfx('slam', 0.35, 0.5);
+  }
+  // whole and full again: the security recording shows how it was
+  reset() {
+    this.state = 'whole'; this.t = 0;
+    if (this.anim) { this.anim.play('scriptloop01', { loop: false, blend: 0, restart: true }); this.anim.update(0); }
+    this._show();
   }
   // broken at once (a checkpoint after the scene, the scene skipped)
   break() {

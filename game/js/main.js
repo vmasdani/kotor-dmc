@@ -5,13 +5,13 @@ import { padDiagram } from './paddiagram.js';
 import { fxMat, fxSprite, fxTex, makeBoltVisual } from './kfx.js';
 import { Player, CHARGE_STEP, STYLE_FORM } from './player.js';
 import { Trooper, Bolt } from './enemy.js';
-import { DEFAULT_BINDINGS, ACTIONS, STYLE_RANKS, TUNING, DMC5_BINDINGS, DMC5_ACTIONS, LANDINGS, DANTE_BINDINGS, DANTE_ACTIONS,
+import { SHIICHO_ACTIONS, STAFF_BINDINGS, STAFF_ACTIONS, DEFAULT_BINDINGS, ACTIONS, STYLE_RANKS, TUNING, DMC5_BINDINGS, DMC5_ACTIONS, LANDINGS, DANTE_BINDINGS, DANTE_ACTIONS,
   VERGIL_BINDINGS, YAMATO_BINDINGS, FORCEEDGE_BINDINGS, VERGIL_ACTIONS, YAMATO_ACTIONS, FORCEEDGE_ACTIONS, V_BINDINGS, NIMAN_ACTIONS,
   BALROG_BINDINGS, BALROG_ACTIONS, BALROG_KICK_BINDINGS, BALROG_KICK_ACTIONS } from './moves.js';
 import { ClipBrowser } from './browser.js';
 import { NERO_BONES, setNeroHandedness } from './stick.js';
 import { Robe } from './robe.js';
-import { fetchModels, SABER_COLORS, KModel, makeProp, addSaberBlade } from './kotor.js';
+import { fetchModels, fetchRetry, SABER_COLORS, KModel, makeProp, addSaberBlade } from './kotor.js';
 import { GameAudio, trackLabel } from './audio.js';
 import { ArenaWorld, KotorWorld } from './world.js';
 import { Fighter, FIGHTERS } from './boss.js';
@@ -19,7 +19,7 @@ import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, gameOf } from '
 import { K2_KINDS, K2_MAPS } from './campaign_k2.js';
 import { K2B_KINDS, K2B_MAPS } from './campaign_k2b.js';
 import { K2C_KINDS, K2C_MAPS } from './campaign_k2c.js';
-import { STYLES, styleOfForm, DpadView, StyleTutor, storyLoadout, gunOf, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
+import { btnTag, btnTags, STYLES, styleOfForm, DpadView, StyleTutor, storyLoadout, gunOf, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
 import { maybeShield } from './eshield.js';
 import { loadLife, lifeModels, fetchSome } from './life.js';
 
@@ -32,6 +32,9 @@ const MAPS = {
   m03af: { name: 'Taris Swoop Platform', bg: 0x1a1c24, fog: [40, 160] },
   m05ab: { name: 'Taris Upper Sewers', bg: 0x0a0c0a, fog: [25, 110] },
   // Taris as KOTOR plays it (campaign.js tarisUpper / tarisLower / tarisSewers)
+  m03ae: { name: "Taris Javyar's Cantina", bg: 0x0c0d10, fog: [25, 110] },
+  m11aa: { name: 'Taris Hidden Bek Base', bg: 0x0c0d10, fog: [25, 110] },
+  m12aa: { name: 'Ebon Hawk', bg: 0x03040a, fog: [30, 120] },
   m02af: { name: 'Taris Hideout', bg: 0x0c0d10, fog: [20, 80] },
   m02aa: { name: 'Taris Upper City Apartments', bg: 0x0c0d10, fog: [25, 110] },
   m02ac: { name: 'Taris Upper City South', bg: 0x2a3446, fog: [60, 260] },
@@ -243,7 +246,7 @@ const WAVE_KEY = 'kotordmc.waveSize.v1';
 const MOVESET_KEY = 'kotordmc.moveset.v1';
 const DUMMY_KEY = 'kotordmc.dummies.v1';
 const MOVENAMES_KEY = 'kotordmc.moveNames.v1'; // show move names (Rebellion, Combo B...): off by default
-const STYLE_LABEL = { nero: 'Nero', dante: 'Dante', yamato: 'Vergil · Yamato', forceedge: 'Vergil · Force Edge', niman: 'V',
+const STYLE_LABEL = { nero: 'Nero', dante: 'Dante', staff: 'Dante · Shii-Cho', yamato: 'Vergil · Yamato', forceedge: 'Vergil · Force Edge', niman: 'V',
   balrog: 'Dante · Teräs Käsi (punch)', balrogKick: 'Dante · Teräs Käsi (kick)' };
 // bodies with their own head: the Sith armour's helmet; canon Revan's hood and mask are part of his
 // torso mesh (KOTOR's N_DarthRevanH head is an empty stub: nothing renders)
@@ -251,7 +254,7 @@ const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm', 'k2/spacesuit01', 'k2
 // the player's head: PMHC04, KOTOR's white male head 4, the face usually taken as canon Revan's
 const PLAYER_HEAD = 'pmhc04';
 // KOTOR 2 is optional: were its files built? (GET: serve.ps1 and the launcher abort HEAD requests)
-const hasK2 = () => fetch('assets/kotor/mod/k2/101per.json').then((r) => r.ok).catch(() => false);
+const hasK2 = () => fetchRetry('assets/kotor/mod/k2/101per.json').then((r) => r.ok).catch(() => false);
 const FISTS_OFF = ['gun', 'devil', 'rev']; // weapons taken away, Teräs Käsi only (loadout.js `fists`)
 const UNARMED_OFF = ['melee', 'gun', 'devil', 'rev', 'buster', 'formLeft', 'formRight', 'formUp', 'formDown'];
 const OUTFIT_KEY = 'kotordmc.outfit.v1', WEAPON_KEY = 'kotordmc.weapon.v1', SABER_KEY = 'kotordmc.saberColor.v1';
@@ -281,7 +284,7 @@ function showError(msg) { const el = $('loading'); el.style.display = 'flex'; el
 // everything in the blast.
 class PlayerBolt {
   constructor(game, from, dir, target, def, level) {
-    this.g = game; this.def = def; this.level = level;
+    this.g = game; this.def = def; this.level = level; this.target = target;
     this.speed = level ? 60 : 80;
     this.color = game.gun.color;
     const aim = target && target.hittable ? target.chestPos(new THREE.Vector3()).sub(from) : dir.clone().setY(0);
@@ -306,9 +309,9 @@ class PlayerBolt {
     }
     p.addScaledVector(d, at);
     this.left -= at;
-    if (hit || this.left <= 0.01) this.burst();
+    if (hit || this.left <= 0.01) this.burst(hit);
   }
-  burst() {
+  burst(hit) {
     const g = this.g, p = this.group.position, rad = this.level ? 1.2 + 0.5 * this.level : 0.7;
     for (const e of g.enemies) {
       if (!e.hittable) continue;
@@ -318,9 +321,12 @@ class PlayerBolt {
       const dir = new THREE.Vector3(c.x - p.x, 0, c.z - p.z);
       if (dir.lengthSq() < 1e-4) dir.copy(this.vel).setY(0);
       dir.normalize();
-      e.takeHit({ dmg: this.def.dmg * (d < this.r + 0.8 ? 1 : 0.6), dir, push: this.def.push || 0, juggle: this.def.juggle, stun: 0.6, gun: true });
+      e.takeHit({ dmg: this.def.dmg * (d < this.r + 0.8 ? 1 : 0.6), dir, push: this.def.push || 0, juggle: this.def.juggle, stun: 0.6, gun: true, heavy: this.level > 0 });
       g.onHit(e, this.def, false);
+      if (e === this.target) hit = e;
     }
+    // from level 2 (user) it sticks to one enemy: the target, or who stood in the way. Nero's, not Dante's volley
+    if (hit && this.level > 1 && !this.def.volley) plantCharge(g, hit, this.def, this.level);
     g.fx.flash(p.clone(), this.color, rad * 0.6);
     g.fx.impact(p.clone(), this.color, this.level ? 1.5 : 0.9);
     if (this.level) { g.audio.sfx('hitBlast', 0.7); g.shake(0.1 + 0.05 * this.level); }
@@ -330,6 +336,85 @@ class PlayerBolt {
     this.dead = true;
     this.g.scene.remove(this.group);
     this.group.traverse((o) => { if (!o.isSprite) o.geometry?.dispose(); o.material?.dispose(); });
+  }
+}
+
+// What Nero's charged bolt (level 2 and 3) and his held Overture leave on their target (user: more payoff): a small red light that blips like one of
+// KOTOR's mines, faster and faster, then blows up and throws whoever is near. Another charged bolt on a marked enemy adds
+// its level; one who dies first goes off at once.
+const CHARGE_FUSE = 2.5, CHARGE_RED = 0xff2a1a;
+const CHARGE_LV = [{ mul: 0.9, r: 2.4 }, { mul: 1.6, r: 3 }, { mul: 2.4, r: 3.8 }]; // mul: of the bolt's own damage
+function plantCharge(g, e, def, level) {
+  const on = (g.blobs || []).find((b) => b.host === e && !b.dead);
+  if (on) {
+    on.level = Math.min(3, on.level + level);
+    if (def.blast || !on.def.blast) on.def = def;
+  }
+  else (g.blobs ||= []).push(new PlantedCharge(g, e, def, level));
+}
+class PlantedCharge {
+  constructor(g, host, def, level) {
+    this.g = g; this.host = host; this.def = def; this.level = level;
+    this.t = 0; this.fuse = CHARGE_FUSE; this.phase = 0.99; // the first blip at once
+    this.dead = false;
+    this.glow = fxSprite('fx_flare02', CHARGE_RED, 1);
+    this.core = fxSprite('fx_flare02', 0xffd0c0, 1);
+    this.group = new THREE.Group();
+    this.group.add(this.glow, this.core);
+    for (const s of this.group.children) { s.material.depthTest = false; s.renderOrder = 5; } // shows through the body it sits in
+    this.at = host.chestPos(new THREE.Vector3());
+    this.group.position.copy(this.at);
+    g.scene.add(this.group);
+  }
+  update(dt) {
+    const e = this.host, g = this.g;
+    if (e.removed && !e.dead) return this.kill(); // taken away by the story, or another area
+    if (!e.removed) e.chestPos(this.at);
+    this.group.position.copy(this.at);
+    this.t += dt;
+    if (e.dead) this.fuse = Math.min(this.fuse, this.t + 0.25);
+    const k = Math.min(1, this.t / this.fuse), was = Math.floor(this.phase);
+    this.phase += dt * (2 + 10 * k * k); // blinks per second
+    if (Math.floor(this.phase) > was) g.audio.sfx('mineBeep', 0.6, 1 + 0.25 * k, 0);
+    // lit for the blip, all but out in between
+    const b = Math.max(0, 1 - (this.phase % 1) / 0.55), big = 1 + 0.2 * (this.level - 1);
+    this.glow.scale.setScalar((0.9 + 1.3 * b) * big);
+    this.glow.material.opacity = 0.2 + 0.8 * Math.sqrt(b);
+    this.core.scale.setScalar(0.45 * big);
+    this.core.material.opacity = Math.sqrt(b);
+    if (k >= 1) this.explode();
+  }
+  explode() {
+    const g = this.g, L = CHARGE_LV[this.level - 1], at = this.at, dmg = this.def.blast ? this.def.blast[this.level - 1] : this.def.dmg * L.mul; // blast: the hand-planted one's own, by level
+    this.kill();
+    for (const e of g.enemies) {
+      if (!e.hittable) continue;
+      const c = e.chestPos(new THREE.Vector3()), d = c.distanceTo(at);
+      if (e !== this.host && d > L.r) continue;
+      const dir = new THREE.Vector3(c.x - at.x, 0, c.z - at.z);
+      if (dir.lengthSq() < 0.01) dir.set(e.pos.x - g.player.pos.x, 0, e.pos.z - g.player.pos.z);
+      if (dir.lengthSq() < 1e-4) dir.copy(g.player.facing());
+      e.takeHit({ dmg: dmg * (e === this.host ? 1 : 0.7), dir: dir.normalize(), push: 6, launch: 5 + this.level, stun: 1.2 });
+      g.onHit(e, { kind: 'gun', name: 'Detonation', dmg, noStop: true }, false);
+    }
+    const ball = fxSprite('fx_flare02', 0xff5a28, 1), wave = fxSprite('fx_lensring', 0xffa070, 1);
+    ball.position.copy(at); wave.position.copy(at);
+    g.fx.add(ball, 0.45, (it, k) => { ball.scale.setScalar(L.r * (1.2 + 2.2 * Math.sqrt(k))); ball.material.opacity = 1 - k * k; });
+    g.fx.add(wave, 0.4, (it, k) => { wave.scale.setScalar(L.r * 2 * (0.2 + 0.8 * Math.sqrt(k))); wave.material.opacity = 0.9 * (1 - k); });
+    g.fx.flash(at.clone(), 0xfff0d0, 0.5 + 0.15 * this.level);
+    g.fx.sparks(at.clone(), 0xff9a50, 20 + 10 * this.level, 8, 0.16, 0.5);
+    const floor = g.world.floorAt(at.x, at.z, at.y);
+    if (floor !== null) g.fx.groundQuake(new THREE.Vector3(at.x, floor, at.z), CHARGE_RED, L.r, 0.6);
+    g.audio.sfx('grenade', 1, 1);
+    g.hitstop = Math.max(g.hitstop, 0.05);
+    g.shake(0.25 + 0.12 * this.level);
+    g.addStyle(25 + 15 * this.level, 'Detonation');
+  }
+  kill() {
+    if (this.dead) return;
+    this.dead = true;
+    this.g.scene.remove(this.group);
+    for (const s of this.group.children) s.material.dispose();
   }
 }
 
@@ -670,18 +755,42 @@ class FX {
     });
     this.flash(from, 0xffe0a0, 0.08);
   }
-  // Snatch, Jedi: a translucent Force grip, a pale ghostly beam with a grasping glow at the end
+  // Snatch, Jedi: a thin see-through blue rope of Force (user)
+  // Buster: a blue light that stays on the held enemy while live() says so
+  gripGlow(at, live) {
+    const a = fxSprite('fx_flare02', 0x4fa8ff, 1), r = fxSprite('fx_lensring', 0x8fd0ff, 1);
+    let w = 0, last = 0;
+    const step = (it, k) => {
+      const t = k * it.max, dt = t - last; last = t;
+      if (live()) { w = Math.min(1, w + dt / 0.1); const p = at(); a.position.copy(p); r.position.copy(p); } else w = Math.max(0, w - dt / 0.15);
+      a.scale.setScalar(3.2 + 0.4 * Math.sin(t * 30)); a.material.opacity = 0.75 * w;
+      r.scale.setScalar(1.9 + 0.2 * Math.sin(t * 18)); r.material.opacity = 0.6 * w;
+    };
+    this.add(a, 2.5, step);
+    this.add(r, 2.5);
+  }
   forceSnatch(a, b) {
-    const dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.2, 1, 12, 1, true).translate(0, 0.5, 0),
-      new THREE.MeshBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    beam.position.copy(a);
-    beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    const grip = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10),
-      new THREE.MeshBasicMaterial({ color: 0xd8e8ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
-    grip.position.copy(b);
-    this.add(beam, 0.4, (it, k) => { beam.scale.set(1, len * Math.min(1, k * 4), 1); beam.material.opacity = 0.55 * (1 - k); });
-    this.add(grip, 0.4, (it, k) => { grip.scale.setScalar(1.4 - k); grip.material.opacity = 0.3 * (1 - k); });
+    // thrown out in the first quarter, then it fades; a slight wave along it runs out as it pulls tight
+    const from = a.clone(), dir = new THREE.Vector3().subVectors(b, a), side = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
+    const N = 14, mats = [[0.012, 0xcfe6ff, 0.6], [0.03, 0x4a9dff, 0.28]].map(([r, color, op]) => {
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false });
+      return { r, op, mat, mesh: new THREE.Mesh(new THREE.BufferGeometry(), mat) };
+    });
+    const rope = new THREE.Group();
+    for (const m of mats) { m.mesh.frustumCulled = false; rope.add(m.mesh); }
+    this.add(rope, 0.4, (it, k) => {
+      const out = Math.max(0.02, Math.min(1, k * 4)), amp = 0.12 * Math.max(0, 1 - k * 2.5), pts = [];
+      for (let i = 0; i <= N; i++) {
+        const u = i / N;
+        pts.push(from.clone().addScaledVector(dir, u * out).addScaledVector(side, amp * Math.sin(u * Math.PI) * Math.sin(u * 9 - k * 20)));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      for (const m of mats) {
+        m.mesh.geometry.dispose();
+        m.mesh.geometry = new THREE.TubeGeometry(curve, N * 2, m.r, 5);
+        m.mat.opacity = m.op * (1 - k * k);
+      }
+    });
   }
   // force lightning: one jagged bolt, redrawn every frame by the caller for a crackle
   lightning(a, b) {
@@ -731,6 +840,8 @@ class Game {
 
     this.hemi = new THREE.HemisphereLight(0x9fb0ff, 0x202018, 0.9);
     this.scene.add(this.hemi);
+    this.key = new THREE.DirectionalLight(0xfff4e6, 0); // only in scenes (campaign.lit): from beside the camera, no shadows
+    this.scene.add(this.key, this.key.target);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(8, 16, 6);
     sun.castShadow = !location.search.includes('noshadow'); // &noshadow: no sun shadows (diagnostics)
@@ -745,7 +856,7 @@ class Game {
 
     // base skeleton: DMC5 Nero's bind pose in the game's bone layout (tools/dmc5_base_skel.py)
     $('loading').textContent = 'Loading skeleton…';
-    const res = await fetch('assets/nero_base.json');
+    const res = await fetchRetry('assets/nero_base.json');
     if (!res.ok) throw new Error('assets/nero_base.json: HTTP ' + res.status + ' (run setup.ps1 first)');
     // handedness: mirrored (default) = blaster in the left hand, sword in the right
     this.mirror = localStorage.getItem(MIRROR_KEY) !== '0';
@@ -754,12 +865,12 @@ class Game {
     // DMC5 Nero motions retargeted onto that skeleton (tools/dmc5_retarget.py)
     this.useDmc5 = true;
     $('loading').textContent = 'Loading DMC5 animations (19 MB)…';
-    const r5 = await fetch('assets/nero_dmc5.json');
+    const r5 = await fetchRetry('assets/nero_dmc5.json');
     if (!r5.ok) throw new Error('assets/nero_dmc5.json: HTTP ' + r5.status + ' (run setup.ps1 first)');
     Object.assign(animData.banks, (await r5.json()).banks);
     try {
       // Devil Breaker set (pl0000_gt_4: Overture), built separately
-      const rg = await fetch('assets/nero_dmc5_gt.json');
+      const rg = await fetchRetry('assets/nero_dmc5_gt.json');
       if (rg.ok) Object.assign(animData.banks, (await rg.json()).banks);
     } catch (err) { console.warn('Devil Breaker motions not loaded:', err); }
     {
@@ -781,7 +892,7 @@ class Game {
     if (this.useDmc5) {
       try {
         $('loading').textContent = 'Loading Dante animations (15 MB)…';
-        const rd = await fetch('assets/dante_dmc5.json');
+        const rd = await fetchRetry('assets/dante_dmc5.json');
         if (rd.ok) {
           Object.assign(animData.banks, (await rd.json()).banks);
           const A = { ...ACTIONS };
@@ -801,12 +912,19 @@ class Game {
           };
           this.movesets.balrog = mkTk(BALROG_BINDINGS, BALROG_ACTIONS);
           this.movesets.balrogKick = mkTk(BALROG_KICK_BINDINGS, BALROG_KICK_ACTIONS);
+          // Shii-Cho (double-tap right) = the staff over Dante's table; the sword version if its clips are not built yet
+          const rs = await fetchRetry('assets/dante_staff_dmc5.json').catch(() => null);
+          if (rs?.ok) Object.assign(animData.banks, (await rs.json()).banks);
+          this.staffClips = !!rs?.ok;
+          const SA = { ...A }, staff = this.staffClips ? [STAFF_BINDINGS, STAFF_ACTIONS] : [{}, SHIICHO_ACTIONS];
+          for (const [k, o] of Object.entries(staff[1])) SA[k] = SA[k] ? { ...SA[k], ...o } : o;
+          this.movesets.staff = { B: swapLR({ ...structuredClone(DEFAULT_BINDINGS), ...structuredClone(DANTE_BINDINGS), ...structuredClone(staff[0]) }), A: SA };
         }
       } catch (err) { console.warn('Dante motions not loaded:', err); }
       // Vergil: two styles over the same banks, Yamato (D-pad up) and Force Edge (D-pad down)
       try {
         $('loading').textContent = 'Loading Vergil animations (9 MB)…';
-        const rv = await fetch('assets/vergil_dmc5.json');
+        const rv = await fetchRetry('assets/vergil_dmc5.json');
         if (rv.ok) {
           Object.assign(animData.banks, (await rv.json()).banks);
           const mk = (B, A) => {
@@ -823,7 +941,7 @@ class Game {
       // V (Vergil's Niman form, double-tap up): his own banks, familiars do the fighting
       try {
         $('loading').textContent = 'Loading V animations (9 MB)…';
-        const rV = await fetch('assets/v_dmc5.json');
+        const rV = await fetchRetry('assets/v_dmc5.json');
         if (rV.ok) {
           Object.assign(animData.banks, (await rV.json()).banks);
           const acts = { ...ACTIONS };
@@ -852,7 +970,7 @@ class Game {
     if (this.campaignId) { this.stage = campaignStage(this.campaignId, this.campaignPart); this.stageId = null; if (!this.stage) this.campaignId = null; }
     // Force powers (Devil Bringer moves, Spiral Swords vs drones, Summoned Swords vs rifle): the
     // stage decides; free play has an Options switch (saved)
-    this.powers = this.stage ? this.stage.powers : localStorage.getItem(POWERS_KEY) !== '0';
+    this.powers = this.stage ? this.stage.powers && this._resumeStep() >= (this.stage.forceAt || 0) : localStorage.getItem(POWERS_KEY) !== '0';
     // KOTOR 2's Meetra (user): no Nero voice lines; Niman with the Force, but on Nero's animations
     this.nimanNero = this.stage?.game === 'k2';
     // story loadout: the chapter decides outfit, weapon and styles. The last style used stays if the
@@ -973,7 +1091,7 @@ class Game {
       const blade = (!wdef.saber && K[this.stage?.sword]) || K[wdef.model];
       // a forced body (the Sith uniform disguise) keeps the player's head unless it has its own helmet (NO_HEAD)
       this.player.fig.attachKotor({ body: K[this.outfit] || K.pmbbm, head: NO_HEAD.has(this.outfit) ? null : K[this.headId] || K.pmhc01, sword: blade, gun: K[this.gun.pistol] || K.w_blstrpstl_001,
-        saber: wdef.saber ? this.saberColor : null, dualGuns: this.moveset === 'dante' || this.moveset === 'balrog' || this.moveset === 'balrogKick',
+        saber: wdef.saber ? this.saberColor : null, dualGuns: this.moveset === 'dante' || this.moveset === 'staff' || this.moveset === 'balrog' || this.moveset === 'balrogKick',
         // Vergil: Yamato double blade, Force Edge main + off-hand blade; sabers only as a Jedi
         gunY: K[this.gun.rifle] || K.w_blstrrfl_001, gunFE: K.w_rptnblstr_001, // Vergil: Force Edge carries the rifle (gunY); Yamato has no gun (summoned swords); gunFE unused
         // soldier Yamato (user): the quarterstaff, collapsed like a hilt until the cut extends it
@@ -984,6 +1102,7 @@ class Game {
         feRight: feColor(FE_RIGHT_KEY, 'purple'), feLeft: feColor(FE_LEFT_KEY, 'blue') });
       if (this.outfit === this.story?.outfit) this.player.fig.k.model.retexture(this.story.tex);
       this.player.fig.bare = !!this.story?.bare;
+      this.player.fig.staffClips = this.staffClips;
       this.player.fig.setWeaponSet(this.moveset, this.powers);
       this.audio.saber = !!wdef.saber;
     }
@@ -1005,7 +1124,8 @@ class Game {
         this.scene.add(a.group);
       });
       // a teammate's battle cry as the stage starts (KOTOR party voice set)
-      if (this.allies.length) setTimeout(() => { const a = this.allies[(Math.random() * this.allies.length) | 0]; this.audio.bark(a.voice, 'bat', 1, a); }, 2500);
+      // (an arena fight starts at once. In the campaign it was heard at every load, fight or not: boss.js _allyAI does it there)
+      if (this.allies.length && !this.campaignId) setTimeout(() => { const a = this.allies[(Math.random() * this.allies.length) | 0]; this.audio.bark(a.voice, 'bat', 1, a); }, 2500);
     }
     this.campaign = null;
     // campaign: the area's props and people (tools/kotor_module.py digest); models that are not
@@ -1019,10 +1139,8 @@ class Game {
       }
     }
     if (this.campaignId && this.world instanceof KotorWorld) {
-      this.popup(this.stage.name.toUpperCase());
       this.campaign = new Campaign(this, this.campaignId, this.campaignPart);
     } else if (this.stage) {
-      this.popup(this.stage.name.toUpperCase());
       this.nextStageStep();
     } else {
       this.spawnBoss();
@@ -1142,16 +1260,32 @@ class Game {
   }
 
   // Blue Rose charge ring: fills per level (blue, purple, red), pulses when full
-  chargeHud(held, step = CHARGE_STEP) {
+  // Two of them (user), always in view: the charge shot's and the bomb's. held: seconds, null = this style has none
+  // cool / coolOf: seconds until the bomb can be charged again, of how many
+  chargeHud(shot, shotStep, bomb, bombStep, cool = 0, coolOf = 1) {
     const el = this._chargeEl || (this._chargeEl = $('charge'));
-    const show = held > 0.15;
-    if (!show) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
-    const lv = Math.min(3, Math.floor(held / step));
-    const p = lv >= 3 ? 1 : (held % step) / step;
-    el.style.display = 'block';
-    el.className = 'l' + Math.min(3, lv + 1) + (lv >= 3 ? ' full' : '');
-    el.firstElementChild.style.setProperty('--p', p.toFixed(3));
-    el.lastElementChild.textContent = lv ? 'I'.repeat(lv) : '';
+    const on = (shot !== null || bomb !== null) && !this.story?.bare;
+    el.style.display = on ? 'flex' : 'none';
+    if (!on) return;
+    const pad = !!this.input.padName, keys = [['X', pad ? (this.input.layout === 'B' ? 'LB' : 'X') : 'K'], ['B', pad ? 'B' : 'L']];
+    [[shot, shotStep], [bomb, bombStep]].forEach(([held, step], i) => {
+      const c = el.children[i];
+      c.style.display = held === null ? 'none' : '';
+      if (held === null) return;
+      if (held < 0.15) held = 0; // a tap
+      if (i === 1 && cool > 0) { // grey, filling up again
+        c.className = 'chg cool';
+        c.children[0].style.setProperty('--p', (1 - cool / coolOf).toFixed(3));
+        const left = String(Math.ceil(cool));
+        if (c._mid !== left) { c._mid = left; c.children[1].textContent = left; }
+        return;
+      }
+      const lv = Math.min(3, Math.floor(held / step)), p = lv >= 3 ? 1 : (held % step) / step;
+      c.className = 'chg l' + Math.min(3, lv + 1) + (lv >= 3 ? ' full' : '');
+      c.children[0].style.setProperty('--p', p.toFixed(3));
+      const mid = lv ? 'I'.repeat(lv) : btnTag(...keys[i]);
+      if (c._mid !== mid) { c._mid = mid; c.children[1].innerHTML = mid; }
+    });
   }
 
   // ---------- stages ----------
@@ -1161,14 +1295,11 @@ class Game {
     if (this.waveIdx + 1 < st.waves.length) {
       this.waveIdx++;
       for (const [kind, n] of st.waves[this.waveIdx]) for (let i = 0; i < n; i++) this.spawnKind(kind);
-      this.popup(`WAVE ${this.waveIdx + 1} / ${st.waves.length}`);
     } else if (st.boss && !this.boss) {
       this.spawnBoss();
-      this.popup(FIGHTERS[st.boss].name);
     } else {
       this.stageDone = true;
       const ids = Object.keys(STAGES), next = ids[ids.indexOf(this.stageId) + 1];
-      this.popup(next ? 'STAGE CLEAR' : 'ALL STAGES CLEAR');
       setTimeout(() => { location.search = next ? '?stage=' + next : ''; }, next ? 5000 : 7000); // last: back to the menu
     }
     this.stageHud();
@@ -1182,6 +1313,16 @@ class Game {
       const N = this.movesets.nero.B;
       const fin = this.powers && N.snatch; // Force: an open hand instead of the shot
       S = { B: { ...structuredClone(N), vFinal: structuredClone(fin || N.shoot), vFinalAir: structuredClone(fin || N.shootAir || N.shoot) }, A: S.A };
+    }
+    // Niman walks, runs and strafes like Vergil (user), in both games
+    if (m === 'niman' && this.movesets.yamato) {
+      const B = { ...structuredClone(S.B) }, Y = this.movesets.yamato.B;
+      for (const k of ['idle', 'walk', 'run', 'strafeF', 'strafeB', 'strafeL', 'strafeR']) B[k] = Y[k];
+      // standing relaxed in a fight too, and no attack has a pose of its own (user): Final Attack is the
+      // step in front of the target with the hit, nothing else
+      B.battleIdle = B.vFinal = B.vFinalAir = Y.idle;
+      delete B.walkBattle; delete B.runBattle;
+      S = { B, A: S.A };
     }
     for (const k of Object.keys(DEFAULT_BINDINGS)) delete DEFAULT_BINDINGS[k];
     Object.assign(DEFAULT_BINDINGS, structuredClone(S.B));
@@ -1361,6 +1502,7 @@ class Game {
   }
   tokenFree(pool = 'melee') { return (pool === 'gun' ? this.gunTokens : this.tokens).size < 2; }
   releaseToken(e) { this.tokens.delete(e); this.gunTokens.delete(e); }
+  plantCharge(e, def, level) { plantCharge(this, e, def, level); } // Nero's Overture, hold B (player.js)
   // Nero's charge shot blob (player.js fireGun)
   fireBlob(from, dir, target, def, level) {
     (this.blobs ||= []).push(new PlayerBolt(this, from, dir, target, def, level));
@@ -1415,7 +1557,6 @@ class Game {
   }
   playerDied() {
     if (this.campaign) { this.campaign.onDeath(); return; } // back to the checkpoint
-    this.popup('YOU DIED');
     setTimeout(() => this.player.respawn(), 2500);
   }
   addStyle(points, move) {
@@ -1435,7 +1576,7 @@ class Game {
     if ($('hCharge')) $('hCharge').textContent = this.chargeName + ' (Nero only)';
   }
   setEnemyFire(on) {
-    if (this.stage && !on) { this.popup('ENEMY FIRE: FREE PLAY ONLY'); return; }
+    if (this.stage && !on) { return; }
     this.enemyFire = on;
     localStorage.setItem(FIRE_KEY, on ? '1' : '0');
     if (!on) {
@@ -1444,15 +1585,18 @@ class Game {
       for (const b of this.bolts) b.kill();
       this.bolts = [];
     }
-    this.popup(on ? 'ENEMY FIRE ON' : 'ENEMY FIRE OFF');
   }
   // free play switch: Force powers on / off, live. Off = soldier kit rules: Dante's hold B gives
   // attack drones instead of Spiral Swords, Vergil's Summoned Swords are drone shots and his sword
   // shield a ring of spinning drones, no Force Lightning / Push, Overcharge instead of Force Charge
   setPowers(on) {
-    if (this.stage) { this.popup('FORCE POWERS: FREE PLAY ONLY'); return; }
-    this.powers = on;
+    if (this.stage) { return; }
     localStorage.setItem(POWERS_KEY, on ? '1' : '0');
+    this.usePowers(on);
+  }
+  // the switch itself; the story throws it too (campaign.js, a step's `force`)
+  usePowers(on) {
+    this.powers = on;
     this.chargeName = on ? 'Force Charge' : 'Overcharge';
     const p = this.player;
     if (p) {
@@ -1472,7 +1616,6 @@ class Game {
       this.hudExceed(p.exceed || 0);
     }
     this.renderControls();
-    this.popup(on ? 'FORCE POWERS ON' : 'FORCE POWERS OFF');
   }
   shake(s) { this.shakeT = Math.max(this.shakeT, s); }
   // Force Charge gauge: three pips under the style meter
@@ -1486,14 +1629,6 @@ class Game {
     el.innerHTML = (this.chargeName || (this.powers ? 'Force Charge' : 'Overcharge')).toUpperCase() + ' ' + [1, 2, 3].map((i) => i <= lv ? '<i class="on"></i>'
       : i === lv + 1 && part > 0 ? `<i class="part" style="--p:${Math.round(part / 3 * 100)}%"></i>` : '<i></i>').join('');
     el.classList.toggle('max', lv >= 3);
-  }
-
-  popup(text) {
-    const el = $('popup'), m = this.campaign?.modal;
-    // a conversation or cutscene hides the HUD: the notice waits for its end
-    if (m === 'talk' || m === 'cut') { this._popupLater = text; return; }
-    el.textContent = text;
-    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   }
 
   // ---------- loop ----------
@@ -1605,6 +1740,9 @@ class Game {
       const cc = (this.campaign.modal === 'cut' || this.campaign.modal === 'talk') && this.campaign.cutCam;
       this.setFov(cc ? cc.fov : 0);
       this.hemi.intensity = this.campaign.lit ? 2.6 : 0.9; // a scene in a dark corner: faces have to be seen
+      const talk = cm === 'talk' || cm === 'cut';
+      this.key.intensity = this.campaign.lit ? 2.6 : talk ? 1.1 : 0;
+      if (talk) { this.camera.getWorldDirection(this.key.position).negate(); this.key.position.y += 0.45; this.key.position.x += 0.3; }
       if (cc) { // a cutscene: KOTOR's own static cameras
         this._talkCamOn = false;
         this.fx.update(rawDt);
@@ -1619,10 +1757,9 @@ class Game {
     }
     input.enabled = true;
     this.setFov(0);
-    this.hemi.intensity = 0.9;
+    this.hemi.intensity = 0.9; this.key.intensity = 0;
     if (this.campaign) {
       document.body.classList.remove('talking');
-      if (this._popupLater) { const s = this._popupLater; this._popupLater = null; this.popup(s); }
     }
 
     let dt = rawDt;
@@ -1770,7 +1907,8 @@ class Game {
       const hit = _ray.intersectObjects(this.world.colliders, false)[0];
       if (hit) want.copy(face).addScaledVector(d, Math.max(0.35, hit.distance - 0.15));
     }
-    const k = this._talkCamOn ? 1 - Math.exp(-dt * 6) : 1;
+    // glides between people who stand together; a cut to anyone farther off
+    const k = this._talkCamOn && this.camera.position.distanceTo(want) < 5 ? 1 - Math.exp(-dt * 6) : 1;
     this._talkCamOn = true;
     this._tcLook ??= face.clone();
     this.camera.position.lerp(want, k);
@@ -2025,7 +2163,7 @@ const FORM_CARDS = [
     soul: 'A hot-headed outcast with a borrowed arm and something to prove. He takes the hit, revs the blade, and answers twice as hard: the wall that hits back.',
     stats: ['Damage taken −25%', 'Guard stops bolts from every side'],
     abilities: [['Red Queen combos', 'Y chains, pause combos B, C and D'], ['Force Charge', 'LT / E revs the blade: the next move becomes a Force move (Force Streak, Force High Roller, Force Split)'],
-      ['Charge Shot', 'hold X: the gun hand glows; release fires a big bolt, straight and fast, that bursts where it lands'], ['Force Lightning', 'B: arcs into up to 3 enemies (soldier, before Dantooine: a drone throws the electric strike)'],
+      ['Charge Shot', 'hold X: the gun hand glows; release fires a big bolt, straight and fast, that bursts where it lands. From level 2 a charge sticks to the target, blinks red and blows up after a few seconds'], ['Force Lightning', 'B: arcs into up to 3 enemies (soldier, before Dantooine: a drone throws the electric strike); hold B, then let go: three charge levels (1.2 s each) for a bigger bomb; he lunges, plants an explosive charge on an enemy within arm\'s reach and kicks off; too far away and it misses'],
       ['Streak · High Roller · Split', 'lock-on + direction + Y'], ['Shuffle', 'lock-on, back then forward + Y: step back, lunge; charged = EX Shuffle for that level'],
       ['Snatch', 'lock-on + B: grappling hook, or a Force pull as a Jedi']] },
   { key: 'D-pad ◀ ◀ / 1 1 (double tap)', title: 'Nero · Tomboy', form: 'Form V · Djem So', color: '#ff8a30',
@@ -2049,23 +2187,24 @@ const FORM_CARDS = [
       ['Dance Macabre', 'lock-on, back then forward + B'], ['Stinger · High Time · Helm Breaker', 'lock-on + direction + Y'],
       ['Drive · Over Drive', 'lock-on, back then forward + Y: wind up and cut a ground wave (keep Y held to ready it: bigger waves); Y again = Over Drive, two more'],
       ['Force Charge', 'LT / E: the next move hits as a Force move']] },
-  { key: 'D-pad ▶ ▶ / 2 2 (double tap)', title: 'Dante · Round Trip', form: 'Form I · Shii-Cho', color: '#ffd166',
+  { key: 'D-pad ▶ ▶ / 2 2 (double tap)', title: 'Dante · King Cerberus', form: 'Form I · Shii-Cho', color: '#ffd166',
     lore: 'The first form, and the oldest. Shii-Cho was made for battlefields, not duels: wide, sweeping cuts that keep a ring of enemies at bay, and strikes meant to disarm rather than kill. Simple to learn, endless to master.',
-    soul: 'Dante when the room is full: the blade goes wide, spins, and leaves his hand altogether, flying out to carve through the crowd and coming home on its own. Why fight one when you can fight all of them?',
+    soul: 'Dante when the room is full: one long staff with a blade at each end, spinning so fast that nobody finds a way in. Why fight one when you can fight all of them?',
     stats: ['Damage −10%', 'Swings reach further and wider', 'Air damage +10%', 'Speed +10%', 'Cuts disarm troopers (3 s no fire)', 'Blocks blaster bolts by itself, lock-on or not'],
-    abilities: [['Saber Throw', 'lock-on + forward + Y: Round Trip. The blade flies at the target spinning, grinds through everyone near it, then comes back; press again to call it back early'],
-      ['Prop · Shredder', 'Y Y Y Y: the third swing is Prop (a spinning sword, five cuts all around), the fourth the second spin, Shredder, Swordmaster style (mash Y to keep it grinding, then the finisher)'],
-      ['Shredder', 'Y (pause) Y or Y Y (pause) Y: a spinning grind; mash Y to keep it going, then the finisher'],
-      ['Disarm', 'a trooper cut by any Shii-Cho swing or the thrown blade drops his aim and can\'t shoot for 3 s'],
-      ['Drive', 'lock-on, back then forward + Y: one plain cut and wave, Sparda style (no readied charge, no Over Drive)'],
+    abilities: [['Double blade', 'a double-bladed lightsaber (a quarterstaff as a soldier) with the staff moves of Dante\'s King Cerberus'],
+      ['Combo A · Combo B', 'Y Y Y; Y Y (pause) Y Y Y Y: spinning cuts with a heavy finish'],
+      ['Pole Spin', 'Y (pause) Y: plants the staff and swings round it; mash Y to stay up, then the finisher'],
+      ['Whirlwind', 'lock-on, back then forward + Y: the staff spins all around you; mash Y to keep it going'],
+      ['Rush Vault', 'lock-on + forward + Y: charge in and vault through the enemy'],
+      ['Revolver', 'in the air, Y Y: spin with the staff, then slam into the ground; mash Y to stay up longer'],
+      ['Disarm', 'a trooper cut by any Shii-Cho swing drops his aim and can\'t shoot for 3 s'],
       ['Auto-block', 'bolts are stopped from every side without lock-on: a saber sends them back, a soldier\'s blade stops them'],
       ['Trickster', 'B (tap): dash in any direction; hold B = Spiral Swords (soldier: attack drones); air B = Sky Star (air dash, once per jump); lock-on + forward + B = Air Trick; lock-on, back then forward + B = Ground Trick (in the air: Air Trick). Shii-Cho is the Trickster form: no summoned swords'],
-      ['Sparda, not DSD', 'Ataru fights like Devil Sword Dante (Swordmaster, summoned swords, readied Drive, Over Drive); Shii-Cho like Sparda'],
       ['Ebony & Ivory', 'as Ataru']] },
   { key: 'D-pad ▲ / 3', title: 'Vergil · Yamato', form: 'Form II · Makashi', color: '#8fd0ff',
     lore: 'The duellist\'s form, made for blade against blade. Makashi is elegant and exact: economy of motion, perfect footwork, and a single precise cut where a wild swing would fail. A favourite of proud masters who walked close to the dark.',
     soul: 'A cold swordsman who craves power above all, drawing his blade only for the instant it cuts. Precise, patient, deadly.',
-    stats: ['Damage +15%', 'Speed +10%'],
+    stats: ['Damage +15%', 'Speed +10%', 'Lightsaber guard stops bolts from every side with a quick spin'],
     abilities: [['Iaido', 'double-bladed saber that ignites only on the cut (as a soldier, a telescoping quarterstaff: a short hilt until the cut extends it); the opening hilt strikes stay dark'],
       ['Rapid Slash', 'lock-on + forward + Y: dash straight through the enemy, leaving a streak; keep Y held and, if the dash reaches the enemy, it becomes Rising Star: Vergil stops at it, launches it and rises after it'], ['Combo C', 'Y Y Y, pause, then keep pressing Y: a flurry of cuts for as long as Y keeps coming, then the finisher'], ['Summoned Swords', 'tap X: three spectral blades fly at the target (Force powers off: three-round rifle burst)'],
       ['Sword Shield', 'tap X = Summoned Swords; hold X: a turning ring of flat swords guards you for 5 s: stops bolts, blunts blows, cuts whoever comes close (soldier: drone shots and a spinning drone ring)'],
@@ -2074,7 +2213,7 @@ const FORM_CARDS = [
   { key: 'D-pad ▲ ▲ / 3 3 (double tap)', title: 'V · Unseen Force', form: 'Form VI · Niman', color: '#9a7cff',
     lore: 'The moderate form, the diplomat\'s form. Niman balances every earlier form and leaves the mind free for the Force itself: its masters fought as much with telekinesis and lightning as with the blade, the saber only one tool among many.',
     soul: 'A poet who points with his cane and lets the Force do the cutting: unseen blades, lightning from an open hand, and he never stops walking while they land.',
-    stats: ['Attacks cast on the move', 'Hold Y / X: charged', 'Guard always up on lock-on (all sides): unseen blades, a soldier\'s energy shield', 'Cane finisher kills enemies at 35% health or less'],
+    stats: ['Attacks cast on the move', 'Hold Y / X: charged', 'Guard always up on lock-on (all sides): a ring of sabers, a soldier\'s drones', 'Cane finisher kills enemies at 35% health or less'],
     abilities: [['Phantom Cuts', 'Y Y Y: unseen saber cuts land on the target: cut, double cut, spinning cuts around it. paced like Shadow (a press during a move waits for it). Lock-on + forward + Y = Piercer (a spear of Force drives through the target); lock-on, back then forward + Y = Hedgehog (spikes burst all around it); lock-on + back + Y = rising cut; in the air, Y = air cut'],
       ['Phantom Blades', 'hold Y, release: a storm of unseen blades around the target, heavy last cut'],
       ['Force Lightning', 'X: three bolts from the hand; lock-on + forward + X = Griffon Strike, a lightning line through the target and everyone behind it; hold X = Chain Lightning, a heavy bolt that arcs on to 4 more enemies'],
@@ -2083,8 +2222,8 @@ const FORM_CARDS = [
       ['Soldier', 'without Force powers: droid fire and steel cuts, Orbital Strike for the storm']] },
   { key: 'D-pad ▼ / 4', title: 'Vergil · Force Edge', form: 'Form VII · Juyo', color: '#ff3a6a',
     lore: 'The most demanding form, often called the most vicious. Juyo channels raw emotion through strict discipline into unpredictable, relentless attacks. Few Jedi were permitted to learn it; it walks the edge of the dark side.',
-    soul: 'A fallen son with his father\'s sword and nothing left to lose. Fury with discipline: two blades, no guard, no mercy.',
-    stats: ['Damage +40%', 'Air damage +10%', 'Damage taken +25%'],
+    soul: 'A fallen son with his father\'s sword and nothing left to lose. Fury with discipline: two blades, no mercy.',
+    stats: ['Damage +40%', 'Air damage +10%', 'Damage taken +25%', 'Lightsaber guard stops bolts from every side with a quick spin'],
     abilities: [['Dual blades', 'red saber + short blue saber (vibrosword + short sword as a soldier); opening swings hit twice'],
       ['Force Push', 'B, from Dantooine on: a cone that blasts enemies off their feet'], ['Summoned Swords', 'tap X; hold X = Sword Shield (soldier: drone shots and a spinning drone ring)'], ['Trick', 'lock-on + B: to the ground in front of the target; in the air, B = Trick Down (teleport to the ground)'], ['Combo B', 'Y Y, pause, Y, then keep pressing Y: rapid forward thrusts, then a rising spin that lifts enemies, and its finisher'],
       ['Drive', 'lock-on, back then forward + Y: two swings, two waves; keep Y held = Over Drive: hold to charge, let go for a vertical cut with one big wave'],
@@ -2253,8 +2392,8 @@ function startMenu() {
   const cards = document.createElement('div');
   cards.className = 'formCards';
   cards.innerHTML = FORM_CARDS.map((c) => '<div class="formCard" style="--fc:' + c.color + '"><div class="fcKey">' + c.key + '</div><h3>' + c.title +
-    '</h3><div class="fcForm">' + c.form + '</div><p class="fcLore">' + c.lore + '</p><p class="fcSoul"><b>Inspiration · ' + c.title.replace(/ · .*/, '') + (c.title.includes('·') ? ' (' + c.title.split(' · ')[1] + ')' : '') + '</b> ' + c.soul + '</p><div class="fcStats">' + c.stats.map((s) => '<span>' + s + '</span>').join('') +
-    '</div><ul>' + c.abilities.map(([n, d]) => '<li><b>' + n + '</b>' + d + '</li>').join('') + '</ul></div>').join('');
+    '</h3><div class="fcForm">' + c.form + '</div><p class="fcLore">' + c.lore + '</p><p class="fcSoul"><b>Inspiration · ' + c.title.replace(/ · .*/, '') + (c.title.includes('·') ? ' (' + c.title.split(' · ')[1] + ')' : '') + '</b> ' + c.soul + '</p><div class="fcStats">' + c.stats.map((s) => '<span>' + btnTags(s) + '</span>').join('') +
+    '</div><ul>' + c.abilities.map(([n, d]) => '<li><b>' + btnTags(n) + '</b>' + btnTags(d) + '</li>').join('') + '</ul></div>').join('');
   fm.appendChild(cards);
   btn('Back', () => { fm.style.display = 'none'; main.style.display = 'flex'; focus(main); }, fm);
   // loadout: cycling buttons (click / A = next, gamepad left / right = previous / next)

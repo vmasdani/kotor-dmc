@@ -16,7 +16,13 @@ function texture(name) {
   if (!texCache.has(name)) {
     let done;
     const ready = new Promise((res) => { done = res; });
-    const t = texLoader.load(TEX_BASE + name + '.png', () => done(true), undefined, () => done(false));
+    const t = texLoader.load(TEX_BASE + name + '.png', () => done(true), undefined, () => {
+      // some rooms name pictures the games never shipped: plain grey, not the black three.js leaves
+      const c = document.createElement('canvas'); c.width = c.height = 1;
+      const x = c.getContext('2d'); x.fillStyle = '#6a6a6a'; x.fillRect(0, 0, 1, 1);
+      t.image = c; t.needsUpdate = true;
+      done(false);
+    });
     t.name = name;
     t.userData.ready = ready;
     t.flipY = false;                       // rows are stored as the engine uploads them
@@ -48,10 +54,21 @@ export function textureHasAlpha(t) {
   });
 }
 
+// A busy machine can drop a connection: without another try one lost file left the whole game without
+// models. Only a failed connection is tried again, an answer (404 too) is an answer
+export async function fetchRetry(url, opt, tries = 4) {
+  for (let i = 1; ; i++) {
+    try { return await fetch(url, opt); } catch (e) {
+      if (i >= tries) throw e;
+      await new Promise((ok) => setTimeout(ok, 300 * i));
+    }
+  }
+}
+
 export async function fetchModels(names) {
   const out = {};
   await Promise.all(names.map(async (n) => {
-    const r = await fetch('assets/kotor/' + n + '.json');
+    const r = await fetchRetry('assets/kotor/' + n + '.json');
     if (!r.ok) throw new Error('assets/kotor/' + n + '.json: HTTP ' + r.status);
     out[n] = skirtBones(await r.json());
   }));
@@ -151,13 +168,15 @@ export class KModel {
       b.quaternion.fromArray(n.rot);
       return b;
     });
-    const skinMap = new Map(); // name-table index -> index into this model's bones
+    // skin weights count the bones in the model's own order. (Not its name table's: the two differ in a few
+    // models, and Bastila's thighs moved with her feet)
+    const skinMap = new Map();
     data.nodes.forEach((n, i) => {
       (n.parent >= 0 ? bones[n.parent] : parentObj).add(bones[i]);
       this.nodes.push({ obj: bones[i], parent: n.parent >= 0 ? base + n.parent : parentIdx,
         restQ: bones[i].quaternion.clone(), restP: bones[i].position.clone() });
       if (!this.byName.has(n.name)) this.byName.set(n.name, base + i);
-      skinMap.set(n.ni ?? i, i);
+      skinMap.set(i, i);
     });
     data.nodes.forEach((n, i) => {
       const m = n.mesh;

@@ -153,7 +153,7 @@ export const K2C_CAMPAIGNS = {
     music: 'k2/mus_bat_600.mp3', par: 720,
     parts: [
       {
-        map: 'k2/003ebo', title: 'Ebon Hawk: The Seer', at: [58, 43], face: [-1, 0], allies: [], music: 'k2/mus_bat_900.mp3',
+        map: 'k2/003ebo', space: true, hideRooms: ['k2/003eboq'], title: 'Ebon Hawk: The Seer', at: [58, 43], face: [-1, 0], allies: [], music: 'k2/mus_bat_900.mp3',
         cast: [VISAS([46, 45], [1, 0]), ATTON([50, 41], [-0.6, 0.6])],
         steps: [
           { type: 'scene', obj: 'Someone is in the main hold', trigger: [54.5, 43.2, 3.5], actions: [['spawn', 'visasmarr'], ['face', 'visasmarr', 'player'], ['arm', 'visasmarr', 'w_lghtsbr_001', 'red'], ['wait', 1.2]] },
@@ -195,7 +195,7 @@ export const K2C_CAMPAIGNS = {
           { type: 'clear', obj: 'Get past the red kinrath', trigger: [43, -20, 8], spawn: [['kinrathK', 44.8, -33.2], ['kinrathK', 47.9, -35.7], ['kinrathK', 41.3, 4]] },
           { type: 'boss', obj: 'Kill the kinrath matriarch', boss: 'kinrathMat', at: [82.1, -53.2], trigger: [70, -48, 7] },
           { type: 'interact', obj: 'Take a crystal from the cluster', at: [73, -51], r: 3, label: 'CRYSTAL CLUSTER' },
-          { type: 'scene', obj: 'Leave the cave', exit: true, actions: [['popup', 'CRYSTAL FOUND'], ['wait', 2.2]] },
+          { type: 'scene', obj: 'Leave the cave', exit: true, actions: [['wait', 2.2]] },
         ],
       },
     ],
@@ -214,7 +214,7 @@ export const K2C_CAMPAIGNS = {
           { type: 'scene', obj: 'Speak to the Mandalorians', trigger: [308, 109, 4],
             actions: [['face', 'mand_lead', 'player'], ['say', [{ d: 'k2/mandlead', own: 'Clan Leader', e: [5, 6, 7, 8, 9, 10, 13] }]]] },
           { type: 'boss', obj: 'Show them who Mandalore is', boss: 'mandLead', fromNpc: 'mand_lead', at: [311.3, 110.7] },
-          { type: 'scene', obj: 'The clan follows you again', exit: true, actions: [['popup', 'CLAN REGAINED'], ['wait', 2.4]] },
+          { type: 'scene', obj: 'The clan follows you again', exit: true, actions: [['wait', 2.4]] },
         ],
       },
       {
@@ -243,7 +243,7 @@ export const K2C_CAMPAIGNS = {
           { type: 'clear', obj: 'Clear the laigreks off the sealed door', trigger: [11, -152, 7], spawn: [['laigrekD', -2, -153], ['laigrekD', 1, -151.5], ['laigrekD', -4, -151], ['laigrekD', 3, -153]] },
           { type: 'scene', obj: 'See who is behind the door', trigger: [0.2, -159, 3.5],
             actions: [['face', 'disciple', 'player'], ['say', [{ d: 'k2/610dan.disc_enc', who: DI, e: [4, 5, 6, 7, 8, 9, 26, 27] }]]] },
-          { type: 'scene', obj: 'Leave together', exit: true, actions: [['popup', 'THE DISCIPLE JOINS YOU'], ['wait', 2.4]] },
+          { type: 'scene', obj: 'Leave together', exit: true, actions: [['wait', 2.4]] },
         ],
       },
       {
@@ -428,7 +428,7 @@ export const K2C_CAMPAIGNS = {
           { type: 'scene', obj: 'Break the ritual', trigger: [0.4, 291, 4],
             actions: [['face', 'ritual_leader', 'player'], ['say', [{ d: 'k2/ritlead', who: 'Ritual Leader', e: [2, 3, 4, 6, 7, 8, 14, 15, 16, 19] }]]] },
           { type: 'boss', obj: 'Beat the ritual leader', boss: 'ritualLead', fromNpc: 'ritual_leader', at: [0.3, 298.5], spawn: [['dkJedi', -2.6, 302.3], ['dkJedi', 3.6, 302.1], ['dkJediF', 0.4, 303.7]] },
-          { type: 'scene', obj: 'The tomb is silent', exit: true, actions: [['popup', 'RITUAL BROKEN'], ['wait', 2.4]] },
+          { type: 'scene', obj: 'The tomb is silent', exit: true, actions: [['wait', 2.4]] },
         ],
       },
     ],
@@ -494,7 +494,7 @@ export const K2C_CAMPAIGNS = {
           { type: 'clear', obj: 'Clear the guard room', trigger: [80.5, 121, 6], spawn: [['vakluTroop', 70.4, 138.9], ['vakluTroop', 70.8, 131], ['vakluBlade', 65.3, 136.4], ['vakluBlade', 64.1, 131]] },
           { type: 'clear', obj: 'Break the security droids', trigger: [57, 133.5, 4], spawn: [['warbot', 53.9, 128.9], ['warbot', 50, 137.9], ['warbot', 40, 137.8]] },
           { type: 'interact', obj: 'Shut the terminal down', at: [41, 133], r: 3, label: 'SECURITY TERMINAL' },
-          { type: 'scene', obj: 'The way to the throne room is open', exit: true, actions: [['popup', 'SECURITY DOORS OPEN'], ['wait', 2]] },
+          { type: 'scene', obj: 'The way to the throne room is open', exit: true, actions: [['wait', 2]] },
         ],
       },
       {
@@ -555,7 +555,7 @@ export const K2C_CAMPAIGNS = {
             actions: [['spawn', 'atris'], ['spawn', 'kreia_t'], ['face', 'kreia_t', 'atris'], ['say', [{ d: 'k2/kreatris', own: KR, e: [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33] }]], ['remove', 'kreia_t'],
               ['face', 'atris', 'player'], ['arm', 'atris', 'w_lghtsbr_001', 'blue'], ['say', [{ d: 'k2/262tel.atris', who: 'Atris', e: [26, 27, 28] }]]] },
           { type: 'boss', obj: 'Beat Atris', boss: 'atrisBoss', fromNpc: 'atris', at: [2.6, -55] },
-          { type: 'scene', obj: 'Leave her with her holocrons', exit: true, actions: [['popup', 'ATRIS HAS FALLEN'], ['wait', 2.6]] },
+          { type: 'scene', obj: 'Leave her with her holocrons', exit: true, actions: [['wait', 2.6]] },
         ],
       },
     ],

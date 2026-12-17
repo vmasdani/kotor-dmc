@@ -11,11 +11,11 @@ import { makeDrone } from './specials.js';
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 
 // one hit: damage scales with the player's form (dmgMul); small hits skip the hit pause
-export function nimanHit(g, p, e, from, { dmg, name, push = 1, launch = 0, stun = 0.5, juggle, heavy = false }) {
+export function nimanHit(g, p, e, from, { dmg, name, push = 1, launch = 0, stun = 0.5, juggle, heavy = false, gun = false }) {
   _v.subVectors(e.pos, from).setY(0);
   if (_v.lengthSq() < 1e-6) _v.copy(p.facing());
   _v.normalize();
-  e.takeHit({ dmg: dmg * p.dmgMul(), dir: _v.clone(), push, launch, stun, juggle });
+  e.takeHit({ dmg: dmg * p.dmgMul(), dir: _v.clone(), push, launch, stun, juggle, gun });
   g.onHit(e, { kind: 'melee', name, dmg, noStop: !heavy, heavyFx: heavy, hitVol: 0.6 }, false);
 }
 
@@ -148,7 +148,7 @@ export class AssistDroid {
 const BLASTER = 0xff4a2a;
 function shot(g, p, from, to, t, dmg, name, stun = 0.35, push = 0.3) {
   g.fx.tracer(from, to, g.gun?.color ?? BLASTER);
-  if (t && t.hittable) nimanHit(g, p, t, p.pos, { dmg, name, push, stun, juggle: 1.4 });
+  if (t && t.hittable) nimanHit(g, p, t, p.pos, { dmg, name, push, stun, juggle: 1.4, gun: true });
 }
 const aimAt = (p, from, t) => (t && t.hittable ? t.chestPos(new THREE.Vector3()) : from.clone().addScaledVector(p.facing(), 18));
 // three-round burst
@@ -215,7 +215,7 @@ export function griffonStrike(g, p, t, hand) {
 function bolt(g, p, from, t, dmg, name, stun = 0.35) {
   const to = t ? t.chestPos(new THREE.Vector3()) : from.clone().addScaledVector(p.facing(), 12);
   if (g.powers) { g.fx.lightning(from, to); g.fx.lightning(from, to); } else g.fx.tracer(from, to, 0xff6a3a);
-  if (t && t.hittable) nimanHit(g, p, t, p.pos, { dmg, name: g.powers ? name : 'Droid Fire', push: 0.3, stun, juggle: 1.4 });
+  if (t && t.hittable) nimanHit(g, p, t, p.pos, { dmg, name: g.powers ? name : 'Droid Fire', push: 0.3, stun, juggle: 1.4, gun: !g.powers });
   g.audio.sfx(g.powers ? 'blastPower' : 'blast', 0.35, 1.5);
 }
 // three quick bolts from the hand

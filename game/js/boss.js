@@ -10,7 +10,8 @@
 // to pull (Snatch) or carry (Buster).
 import * as THREE from 'three';
 import { KModel, KAnimator, makeProp, addSaberBlade, addTrailAnchor, stepPropTrails, removePropTrails } from './kotor.js';
-import { TUNING } from './moves.js';
+import { TUNING, gunStagger } from './moves.js';
+import { NERO_BONES } from './stick.js';
 import { makeLaser, setLaser } from './enemy.js';
 import { voiceFor } from './audio.js';
 
@@ -237,6 +238,7 @@ export class Fighter {
     this.poise += h.dmg;
     // gun turrets are bolted to the floor (user: they moved when hit): no turning, staggering or flying
     if (this.cfg.fixed && this.hp > 0) return;
+    if (h.gun && !h.heavy && !this.air && this.hp > 0 && !gunStagger(this, this.game.time)) return;
     if (h.dir && !this.cfg.fixed) this.yaw = Math.atan2(-h.dir.x, -h.dir.z); // turn into the blow
     // launchers (High Roller, Buster slam...) throw him up; air hits keep him juggled
     const launched = h.launch > 0 && !this.cfg.fixed; // `fixed`: bolted to the floor (gun turrets)
@@ -265,8 +267,7 @@ export class Fighter {
     } else if (this.state === 'attack' && this.cfg.armor) {
       // super armour mid-swing: light hits only flash and build poise
     } else if (this.state !== 'heavy' || this.stateT > 1.0) {
-      // light: replay a recoil from its start; gun chip damage only flinches if idle
-      if (h.gun && this.state !== 'idle') return;
+      // light: replay a recoil from its start
       this._set('light', this.light[(Math.random() * this.light.length) | 0], { loop: false, speed: 1.7, blend: 0.05, restart: true });
     }
   }
@@ -293,8 +294,34 @@ export class Fighter {
     this.pull = { from: this.pos.clone(), to: p.clone(), t: 0, dur: 0.22 };
     return true;
   }
-  grab() { this.grabbedByPlayer = true; }                   // Buster: the slam does the damage
-  release() { this.grabbedByPlayer = false; }
+  // Buster: held in the player's hand until the slam, which does the damage (user: in the air they just fell).
+  // The very big ones and the bolted-down ones are only stopped where they are
+  grab(by) {
+    this.grabbedBy = by;
+    this.pull = null;
+    this.vel.set(0, 0, 0);
+    if (!this.cfg.fixed && !this.dead) this._set('air', 'g1y1', { loop: false, speed: 0.8, blend: 0.08, restart: true });
+  }
+  release() {
+    this.grabbedBy = null;
+    if (this.cfg.fixed) return;
+    // held out over an edge or through a wall: down where the player stands
+    const p = this.game.player, w = this.game.world;
+    if (w.floorAt(this.pos.x, this.pos.z, this.pos.y) === null && w.floorAt(p.pos.x, p.pos.z, p.pos.y) !== null) { this.pos.x = p.pos.x; this.pos.z = p.pos.z; }
+    this.air = true; this.vel.set(0, 0, 0); // drops from there, whatever the slam does
+  }
+  _held(dt) {
+    const by = this.grabbedBy;
+    if (!this.cfg.fixed && (this.cfg.radius || 0) <= 1.2) {
+      const hand = by.fig.bonePos(NERO_BONES.rHand, _v);
+      const gy = this.game.world.floorAt(hand.x, hand.z, this.pos.y);
+      const y = hand.y - (this.cfg.chest || 1.45) * 0.76; // the hand at the chest, as for the troopers
+      this.pos.set(hand.x, gy === null ? y : Math.max(gy, y), hand.z);
+      this.yaw = by.yaw + Math.PI;
+    }
+    this.group.rotation.y = this.yaw;
+    this.anim.update(dt);
+  }
   dropAim() {}
 
   // ---------- teammates (cfg.ally) ----------
@@ -313,6 +340,11 @@ export class Fighter {
       }
     }
     const t = this.tgt;
+    // a battle cry now and then as a fight begins, after a quiet spell
+    if (t && t.targetable) {
+      if (g.campaign && g.time - (g._fightT ?? -99) > 20) this._say('bat', 0.3);
+      g._fightT = g.time;
+    }
     if (this.state === 'attack') {
       const a = this.atk;
       if (!this.atkHit && this.stateT * a.speed >= a.hit) {
@@ -323,7 +355,7 @@ export class Fighter {
           if (d < (rng ? rng.range : REACH + 0.8)) {
             const dir = d > 0.01 ? _v.divideScalar(d).clone() : new THREE.Vector3(0, 0, 1);
             if (rng) {
-              const from = new THREE.Vector3(this.pos.x + dir.x * 0.5, this.pos.y + 1.35, this.pos.z + dir.z * 0.5);
+              const from = new THREE.Vector3(this.pos.x + dir.x * 0.5, this.pos.y + (this.cfg.muzzle || 1.35), this.pos.z + dir.z * 0.5);
               g.fx.tracer(from, t.chestPos(new THREE.Vector3()));
               g.audio.sfx('blast', 0.5);
             } else g.audio.sfx(this.cfg.saber ? 'sabHitHeavy' : 'hitBlastFlesh', 0.6);
@@ -387,7 +419,7 @@ export class Fighter {
   update(dt, player) {
     if (this.cfg.ally) {
       this.stateT += dt;
-      const gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
+      const gy = this.game.world.floorAt(this.pos.x, this.pos.z, this.pos.y);
       if (gy !== null) this.pos.y = gy;
       // left behind (other floor, stuck): catch up next to the player. The height test only counts
       // with the player on the ground (user: a launcher or air combo 4 m up teleported the
@@ -404,7 +436,7 @@ export class Fighter {
     }
     if (this.cfg.cloak) this._cloak(dt);
     if (this.dormant) {
-      const gy0 = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
+      const gy0 = this.game.world.floorAt(this.pos.x, this.pos.z, this.pos.y);
       if (gy0 !== null) this.pos.y = gy0;
       this.group.rotation.y = this.yaw;
       this.anim.update(dt);
@@ -415,7 +447,8 @@ export class Fighter {
     if (!this._batDone && !this.dead && Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < 14) { this._batDone = true; this._say('bat', this.cfg.boss ? 1 : 0.35); }
     this.flash = Math.max(0, this.flash - dt * 6);
     this.poise = Math.max(0, this.poise - dt * 25);
-    let gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
+    let gy = this.game.world.floorAt(this.pos.x, this.pos.z, this.pos.y);
+    if (gy !== null && this.pos.y < gy - 0.7) this.pos.y = gy; // slipped under the floor
     // lost (off the walkmesh for a while, fell below the floor, or far away): back near the player
     if (!this.dead && !this.cfg.fixed) {
       this.lostT = (gy === null && !this.air) || this.pos.y < player.pos.y - 8 ||
@@ -427,6 +460,8 @@ export class Fighter {
         gy = this.game.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
       }
     }
+    if (this.grabbedBy && this.grabbedBy.grabbed !== this) this.release(); // the player was knocked out of it
+    if (this.grabbedBy) { this._held(dt); this._bar(dt); return; }
     if (this.pull) {
       // being snatched: slide to the player (eased), then drop to the floor there
       const p = this.pull;
@@ -449,7 +484,8 @@ export class Fighter {
       this.vel.y -= TUNING.gravity * 0.8 * dt;
       this.pos.addScaledVector(this.vel, dt);
       this.game.world.constrain(this.pos, this.prev);
-      const floor = gy ?? this.pos.y;
+      if (gy !== null) this._floorY = gy;
+      const floor = gy ?? this._floorY ?? this.pos.y; // off the walkmesh: the last floor, not the spot in the air
       if (gy !== null) this.game.world.underCeiling(this.pos, this.vel, gy, this.prev.y, dt);
       if (this.pos.y <= floor && this.vel.y <= 0) {
         this.pos.y = floor;

@@ -39,7 +39,7 @@ import { NavGrid } from './nav.js';
 // sewers 24 / 33, Undercity 48, Korriban academy 48 and tomb 43; user: the sewers were too dark.
 // Also the swoop platform 35, the Sand People enclave 44, the Leviathan 47-54, the Star Forge
 // command centre 37)
-const LM_GAIN = { m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m45ad: 2, m44aa: 2.1,
+const LM_GAIN = { m12aa: 1.5, 'k2/003ebo': 1.5, '003ebo': 1.5, m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m45ad: 2, m44aa: 2.1,
   m05aa: 3, m05ab: 2.3, m04aa: 1.5, m35aa: 1.5, m39aa: 1.6, m03af: 2, m20aa: 1.6, m40aa: 1.3, m40ab: 1.5, m40ad: 1.4,
   'k2/231tel': 2, 'k2/233tel': 2, 'k2/102per': 1.5,
   // (user: the caves were too dark) caves and tombs, measured on screen against the sewers above
@@ -47,7 +47,7 @@ const LM_GAIN = { m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m4
   'k2/305nar': 3, 'k2/411dxn': 3.5, 'k2/903mal': 1.8, 'k2/901mal': 1.5, m44ab: 2.6, 'k2/851nih': 3.5, 'k2/852nih': 3, m28ab: 3, m28ac: 2, m40ac: 3 };
 // Even light added to the baked lighting, for areas with corners baked fully black, where no gain helps
 // (share of the texture's own brightness)
-const LM_FILL = { m14ae: 0.1, 'k2/604dan': 0.14, 'k2/411dxn': 0.05, 'k2/851nih': 0.07, 'k2/852nih': 0.06, m28ab: 0.06 };
+const LM_FILL = { m12aa: 0.35, 'k2/003ebo': 0.35, '003ebo': 0.35, m14ae: 0.1, 'k2/604dan': 0.14, 'k2/411dxn': 0.05, 'k2/851nih': 0.07, 'k2/852nih': 0.06, m28ab: 0.06 };
 
 function fillLight(mat, fill) {
   mat.onBeforeCompile = (sh) => {
@@ -78,6 +78,7 @@ export class ArenaWorld {
     this.group.add(floor, grid, ring);
     scene.add(this.group);
   }
+  floorAt(x, z) { return this.groundAt(x, z); }
   groundAt(x, z) { return Math.hypot(x, z) <= this.radius - 0.5 ? 0 : null; }
   wallDist() { return Infinity; } // open arena: no walls
   airCap() { return TUNING.airCap ?? 7; }
@@ -224,6 +225,13 @@ export class KotorWorld {
   }
 
   groundAt(x, z, y = 1e6) { return this._groundRaw(x, z, y); }
+  // the same for somebody standing there: no floor at their height or below, but one up to 6 m over them =
+  // they slipped under it, and belong on top (user: under the Ravager's command deck, with no way back up)
+  floorAt(x, z, y) {
+    let h = this._groundRaw(x, z, y);
+    for (let up = 0.7; h === null && up <= 6; up += 0.7) h = this._groundRaw(x, z, y + up);
+    return h;
+  }
 
   // how high above the floor at (x, floor, z) a character's feet may go: up to the room's ceiling, at
   // most TUNING.airCap (user: launches and air combos went through the roof). Kept per 1 m cell; the

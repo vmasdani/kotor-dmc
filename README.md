@@ -17,7 +17,7 @@ Republic enemies, in KOTOR's own areas, in your browser.
 
 ## Styles
 
-1. **Form I: Shii-Cho**, Dante (Sparda): wide crowd sweeps
+1. **Form I: Shii-Cho**, Dante (King Cerberus): a double-bladed staff for crowds
 2. **Form II: Makashi**, Vergil (Yamato): precise iaido cuts
 3. **Form III: Soresu**, Nero (Red Queen): balanced
 4. **Form IV: Ataru**, Dante (Rebellion): maximum offence
@@ -42,7 +42,7 @@ Python, the conversion tools and everything else are inside the download.
    Don't use GitHub's green "Code" button: that's the source code, without the launcher.
 3. Double-click **`KotorDMC.exe`**. It finds your games (or press **Browse...**) and shows how
    many of the required game files it found in each folder.
-4. Press **Build game files**. This takes a while and needs about 5 GB of free space. It works
+4. Press **Build game files**. This takes a while and needs about 6 GB of free space. It works
    **offline**: nothing is downloaded, everything is converted from your own games.
 5. When the build finishes, the game opens in your browser. Next time, just press **Play**.
    Keep the launcher window open while you play.
@@ -60,6 +60,8 @@ Players can skip this. From a source checkout you need Python 3.10+ with
 `pip install numpy mmh3 zstandard`, then run `powershell -ExecutionPolicy Bypass -File setup.ps1`
 (asks for anything it can't find) and `start.bat` (http://localhost:8080/).
 
+- KOTOR's prerendered movies are converted on your machine (`tools/kotor_movies.ps1`) with the game's own Bink
+  library and Windows' H.264 encoder. Space or A skips one in the game.
 - `game/`: the web game (three.js). `tools/`: format readers and converters. `launcher/`: the
   Windows launcher (`tools\build_launcher.ps1` builds `KotorDMC.exe`).
 - `make_release.ps1 -Version x.y.z -Exe -Zip` builds the player download: code, the launcher and a

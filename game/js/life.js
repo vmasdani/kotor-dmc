@@ -6,7 +6,7 @@
 // NPCs are not targets: no HP, enemies and allies ignore them. Campaign scenes (campaign.js)
 // drive them by resref / tag: walk somewhere, shoot or strike another NPC, die, turn hostile.
 import * as THREE from 'three';
-import { KModel, KAnimator, fetchModels, makeProp, addSaberBlade } from './kotor.js';
+import { KModel, KAnimator, fetchModels, makeProp, addSaberBlade, fetchRetry } from './kotor.js';
 import { txiFlags, flipbook } from './world.js';
 
 const _v = new THREE.Vector3();
@@ -37,10 +37,13 @@ const CREATURE_ANIM = { c_drdwar: 'anim_drdwar', c_drdassassin: 'anim_drdassassi
   'k2/c_kinrath': 'k2/anim_kinrath', 'k2/c_laigrek': 'k2/anim_laigrek', 'k2/c_tukata': 'k2/anim_tukata', 'k2/c_verkaal': 'k2/anim_verkaal', 'k2/c_hssiss': 'k2/anim_hssiss',
   'k2/c_drexl': 'k2/anim_drexl', 'k2/c_malbeast': 'k2/anim_malbeast', 'k2/c_malbeastl': 'k2/anim_malbeastl', 'k2/c_maalrass': 'k2/anim_maalrass', 'k2/c_bomabeast': 'k2/anim_bomabeast',
   'k2/c_bomabeastv': 'k2/anim_bomabeastv', 'k2/c_zakkeg': 'k2/anim_zakkeg', 'k2/c_drdassassin': 'k2/anim_drdassassin',
-  c_drdmkone: 'anim_drdmkone', c_gizka: 'anim_gizka', c_drdspyder: 'anim_drdspyder' }; // (astromechs, the holo Rakata: no clips of their own)
+  c_drdmkone: 'anim_drdmkone', c_gizka: 'anim_gizka', c_drdspyder: 'anim_drdspyder', c_twohead: 'anim_twohead',
+  c_drdastro: 'anim_drdastro', p_t3m3: 'anim_drdastro' }; // astromechs share T3-M3's clips
 
 // KOTOR facing vector [x, y] -> game yaw
 export const faceYaw = (f) => Math.atan2(-f[0], f[1]);
+
+const DOOR_MAX = 1.2; // seconds a door may take to open (user: Hrakert's 4.1 s clip was too long to wait for)
 
 export class Npc {
   constructor(life, rec) {
@@ -54,7 +57,8 @@ export class Npc {
     this.group.add(this.model.root);
     // people (every non-creature model chains to the s_male / s_female supermodels) share the
     // merged human clips; creatures use their own rig's clips, or stand still without them
-    const animName = rec.anim || CREATURE_ANIM[rec.model] || (rec.creature ? null : rec.female ? 'anim_female' : 'anim_male');
+    const animName = rec.anim || CREATURE_ANIM[rec.model] || (rec.model === 'c_holorakata' ? 'anim_male' : null) || // the Star Map hologram: a man's rig, stays put
+      (rec.creature ? null : rec.female ? 'anim_female' : 'anim_male');
     this.anim = animName && K[animName] ? new KAnimator(this.model, K[animName]) : null;
     this.pos = this.group.position;
     // gamePos: an actor made on the spot (a teammate handed to a scene) stands exactly there
@@ -114,7 +118,9 @@ export class Npc {
   update(dt, player) {
     if (this.removed) return;
     const g = this.game;
-    const far = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > NEAR;
+    const far = this.mode !== 'scripted' // scene actors always move: a scene may play far from the player (they stood in the bind pose)
+      && Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > NEAR
+      && g.camera.position.distanceTo(this.pos) > NEAR; // nor anyone a cutscene's camera looks at
     if (!this.dead) {
       // pick a new spot now and then (wanderers stay near home, patrols walk further)
       if (!this.goal && (this.mode === 'wander' || this.mode === 'patrol')) {
@@ -353,7 +359,10 @@ export class Life {
         d.open = want;
         d.fullyOpen = false;
         d.openAt = g.time + (/(dor_per0[46]|mydoor2)$/.test(d.rec.model) ? 0.2 : 1.2); // no clips: blocks this long after it starts opening
-        if (d.anim) d.anim.play(want ? 'opening1' : 'closing1', { loop: false, blend: 0 });
+        if (d.anim) {
+          const n = want ? 'opening1' : 'closing1', len = d.anim.clips.get(n)?.length || 0;
+          d.anim.play(n, { loop: false, blend: 0, speed: Math.max(1, len / DOOR_MAX) });
+        }
         else if (!this.pass.has(d.rec.tag)) d.model.root.visible = !want; // no clips: just out of the way
         this.setDoor(d, d.state); // closing: blocks again at once
       }
@@ -394,6 +403,7 @@ export function lifeModels(digest, opts = {}) {
     if (!person && !actors.has(c.resref) && !actors.has(c.tag)) continue;
     s.add(c.model); if (c.head) s.add(c.head);
     if (partyBody(c)) s.add(partyBody(c)[0]);
+    if (c.anim) s.add(c.anim); // a cast member's own clips (HK-47, Malak)
     if (CREATURE_ANIM[c.model]) s.add(CREATURE_ANIM[c.model]);
   }
   if (!skipProps) for (const p of digest.placeables) if (!SKIP_PROPS.has(p.model)) s.add(p.model);
@@ -405,7 +415,7 @@ export function lifeModels(digest, opts = {}) {
 // load the digest + whatever of its models are staged (one missing model never stops the rest)
 export async function loadLife(mapId) {
   try {
-    const r = await fetch('assets/kotor/mod/' + mapId + '.json');
+    const r = await fetchRetry('assets/kotor/mod/' + mapId + '.json');
     if (!r.ok) return null;
     return await r.json();
   } catch { return null; }

@@ -66,6 +66,9 @@ const F = {
 
   // teammates
   kreiaAlly: { name: 'Kreia', body: 'k2/p_kreiabb', anim: 'anim_female', weapon: 'w_shortswrd_001', ally: true, walk: 2.3, allyDmg: 11, cool: 0.6 },
+  // party members who roll: his own rig and gun (no weapon in the hand)
+  t3Ally: { name: 'T3-M4', body: 'k2/p_t3m4', anim: 'k2/anim_t3m4', ally: true, walk: 2.6, allyDmg: 8, cool: 0.6, muzzle: 0.75, chest: 0.6,
+    ranged: { range: 12, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.1 }, { clip: 'b5a2', hit: 0.45, speed: 1.1 }] } },
   attonAlly: { name: 'Atton Rand', body: 'k2/p_attonbb', head: 'k2/p_attonh', anim: 'anim_male', weapon: 'w_blstrpstl_001',
     ally: true, walk: 2.5, allyDmg: 9, cool: 0.4, ranged: { range: 13, attacks: PISTOL } },
   baodurAlly: { name: 'Bao-Dur', body: 'k2/p_baodurbb', head: 'k2/p_baodurh', anim: 'anim_male', weapon: 'w_vbroshort_001',
@@ -139,7 +142,7 @@ export const K2_SPEAKERS = {
 
 // ---------------------------------------------------------------- people the modules' scripts spawn (part field `cast`)
 // pos without a height: life.js puts them on the floor there
-export const person = (tag, model, pos, face, more = {}) => ({ resref: tag, tag, fac: 2, model: 'k2/' + model, female: false, creature: false, pos, face, ...more });
+export const person = (tag, model, pos, face, more = {}) => ({ resref: tag, tag, fac: 2, model: 'k2/' + model, female: false, creature: false, mode: 'idle', pos, face, ...more }); // idle: they stay where the scene put them
 export const KREIA = (pos, face) => person('kreia', 'p_kreiabb', pos, face, { female: true });
 export const ATTON = (pos, face) => person('atton', 'p_attonbb', pos, face, { head: 'k2/p_attonh' });
 export const BAODUR = (pos, face) => person('baodur', 'p_baodurbb', pos, face, { head: 'k2/p_baodurh' });
@@ -174,7 +177,8 @@ export const K2_CAMPAIGNS = {
         steps: [
           { type: 'interact', obj: 'Find a way out of the medical bay', at: [-8.6, -1.9], r: 2, label: 'MEDICAL CONSOLE',
             say: [{ d: 'k2/101awake', who: KF, e: [6] }], opens: ['morgue'] },
-          { type: 'scene', obj: 'Search the morgue', trigger: [-20.5, 8.6, 3.5],
+          // `force`: she has no Force powers until she has talked to Kreia (user), just before the first droids
+          { type: 'scene', obj: 'Search the morgue', trigger: [-20.5, 8.6, 3.5], force: true,
             actions: [['spawn', 'kreia'], ['face', 'kreia', 'player'], ['wait', 0.6],
               ['say', [{ d: 'k2/101kreia', who: KR, e: [7, 9, 13, 15, 17] }]]],
             opens: ['medbay'] },
@@ -356,15 +360,16 @@ export const K2_CAMPAIGNS = {
             spawn: [['sithAssassin', 24, 4.5], ['sithAssassin', 20.2, 2.9], ['sithAssassin', 25.9, -13.7], ['sithAssassin', 14, -8.4]] },
           { type: 'clear', obj: 'Go round through the laboratory', trigger: [-5.8, -19.4, 5],
             spawn: [['sithAssassin', 2.2, -10.1], ['sithAssassin', 3, -26], ['sithAssassin', -1.5, -28.5]] },
-          { type: 'scene', obj: 'Look into the medical bay', trigger: [15, -27, 4.5],
-            // KOTOR's cutscene (sion_cut): its own cameras, the tank drains, bursts, and he walks out
+          { type: 'interact', obj: 'Check the computer in the medical bay', at: [36.8, -27.2], r: 2.2, label: 'SECURITY RECORDINGS' },
+          // KOTOR's cutscene (sion_cut) with its own cameras: the tank drains, bursts, and he walks out. It
+          // happened before anyone came aboard, so it plays as a recording; the bay itself has the broken tank
+          { type: 'scene', obj: 'Watch the recording',
             actions: [['cut', [
-              { t: 2.2, cam: 9, do: [['tank', 'start']] },
+              { t: 2.2, cam: 9, do: [['tank', 'reset'], ['inTank', 'darthsion'], ['tank', 'start']] },
               { t: 2, cam: 5 },
               { t: 1.6, do: [['walk', 'darthsion', 36.7, -24.7, 1.2]] },
               { t: 5, cam: 10 },
-              { t: 0.1, do: [['tank', 'break'], ['remove', 'darthsion']] }], { hide: true }]] },
-          { type: 'interact', obj: 'Read the medical records', at: [36.8, -27.2], r: 2.2, label: 'MEDICAL COMPUTER' },
+              { t: 0.1, do: [['tank', 'break'], ['remove', 'darthsion']] }], { hide: true, footage: 'MEDICAL BAY', bright: true }]] },
           { type: 'clear', obj: 'Find the way to the engines', trigger: [52, -44, 6],
             spawn: [['sithAssassin', 39.1, -43.6], ['sithAssassin', 41.8, -41.1], ['sithAssassin', 60.1, -43.3], ['sithAssassin', 61.2, -41.3]] },
           { type: 'clear', obj: 'Break through to the turbolift', trigger: [17, -44, 7],
@@ -396,8 +401,8 @@ export const K2_CAMPAIGNS = {
               ['say', [{ d: 'k2/153atton', shots: true, e: [3, 4, 5, 6, 7, 8, 9, 10, 11] }]],
               ['cut', [{ t: 1.3, cam: 10, do: [['play', 'darthsion', 'cuthand']] },
                 { t: 1, do: [['body', 'kreia', 'k2/p_kreia1hbb'], ['chop', 'kreia'], ['play', 'kreia', 'spasm']] },
-                { t: 3.4, cam: 17 }], { bright: true }],
-              ['remove', 'darthsion'], ['remove', 'kreia'],
+                { t: 3.4, cam: 17, do: [['play', 'kreia', 'listeninj', true]] }], { bright: true }],
+              ['remove', 'darthsion'], ['remove', 'kreia'], ['place', 'player', 101.6, 36.4, -1, 0],
               ['say', [{ d: 'k2/153atton', e: [15, 17, 18, 20, 21, 22] }]]] },
           { type: 'exit', obj: 'Cross back into Peragus', at: [110.5, 37.4], r: 2.6 },
         ],
@@ -418,7 +423,7 @@ export const K2_CAMPAIGNS = {
         cast: [T3([-45.4, -5.9], [0.7, -0.7])],
         steps: [
           { type: 'scene', obj: 'Look around the fuel line', trigger: [-42.6, -7.6, 4],
-            actions: [['spawn', 't3m4'], ['face', 't3m4', 'player'], ['say', [{ d: 'k2/103atton', own: AT, e: [0, 1, 3] }]]] },
+            actions: [['spawn', 't3m4'], ['face', 't3m4', 'player'], ['say', [{ d: 'k2/103atton', own: AT, e: [0, 1, 3] }]], ['enlist', 't3m4', 't3Ally']] },
           { type: 'clear', obj: 'Get to the pumping station', trigger: [-17, 5, 5],
             spawn: [['excavatorB', -10, 22], ['miningDroidC', -12, 18], ['miningDroidB', -2, 13]] },
           { type: 'clear', obj: 'Clear the pumping station', trigger: [6.4, 36, 5],
@@ -430,8 +435,7 @@ export const K2_CAMPAIGNS = {
         ],
       },
       {
-        map: 'k2/106per', title: 'Peragus: Hangar Bay', at: [-29.5, 73.8], face: [1, 0], allies: ['attonAlly'],
-        cast: [T3([4.5, 51.5], [0, 1])],
+        map: 'k2/106per', title: 'Peragus: Hangar Bay', at: [-29.5, 73.8], face: [1, 0], allies: ['attonAlly', 't3Ally'],
         doors: { traffic: [9.5, 49.8, 0] }, locked: ['traffic'],
         steps: [
           // where KOTOR has them: the landing of the ramp, then the deck 8 m above the entrance
@@ -440,7 +444,7 @@ export const K2_CAMPAIGNS = {
           { type: 'clear', obj: 'Cross the storage bay', trigger: [-17, 86, 5],
             spawn: [['miningDroidB', -18.2, 78.9], ['miningDroidC', -11.9, 72.6], ['miningDroidL', -18.2, 74.5]] },
           { type: 'scene', obj: 'Open the hangar door', trigger: [4, 55, 4.5],
-            actions: [['spawn', 't3m4'], ['face', 't3m4', 'player'], ['say', [{ d: 'k2/106atton', e: [1, 2, 3, 4, 5] }]]], opens: ['traffic'] },
+            actions: [['say', [{ d: 'k2/106atton', e: [1, 2, 3, 4, 5] }]]], opens: ['traffic'] },
           { type: 'interact', obj: 'Release the docking clamps', at: [0, 37.8], r: 2.4, label: 'HANGAR CONTROL' },
           { type: 'clear', obj: 'Go round to the hangar', trigger: [17, 47, 6],
             spawn: [['excavator', 21.2, 42.3], ['excavatorB', 32.9, 38.2]] },
@@ -454,7 +458,7 @@ export const K2_CAMPAIGNS = {
         ],
       },
       {
-        map: 'k2/107per', title: 'Peragus: The Ebon Hawk', at: [3, 15.5], face: [0.56, 0.83], allies: ['attonAlly'],
+        map: 'k2/107per', title: 'Peragus: The Ebon Hawk', at: [3, 15.5], face: [0.56, 0.83], allies: ['attonAlly', 't3Ally'],
         cast: [KREIA([4.9, 9.6], [0, 1])],
         steps: [
           { type: 'clear', obj: 'Hold the ramp while the engines warm up', say: [{ d: 'k2/106percut', e: [0] }],
@@ -469,8 +473,8 @@ export const K2_CAMPAIGNS = {
       },
       {
         map: 'k2/003ebo', title: 'Ebon Hawk: Boarders', at: [52.6, 73.5], face: [0, -1], allies: [],
-        hideRooms: ['k2/003eboq'], // the hangar outside the windows: the ship is under way
-        cast: [ATTON([51.9, 77.1], [0, -1]), T3([53.8, 77], [0, -1]), KREIA([53.8, 75], [-0.9, -0.4])],
+        space: true, hideRooms: ['k2/003eboq'], // the hangar outside the windows: the ship is under way
+        cast: [ATTON([51.9, 77.1], [0, -1]), T3([53, 76.1], [0, -1]), KREIA([53.8, 75], [-0.9, -0.4])],
         steps: [
           { type: 'clear', obj: 'Sith got aboard: clear the main hold', trigger: [51, 59.5, 3.5],
             spawn: [['sithBoarder', 44.5, 44], ['sithBoarder', 46.1, 42.6], ['sithBoarder', 42.9, 42.6], ['sithBoarder', 53.1, 48.2], ['sithBoarder', 55.5, 47.9]] },
@@ -486,7 +490,8 @@ export const K2_CAMPAIGNS = {
             spawn: [['sithBoarder', 21.7, 49.2], ['sithBoarder', 23.9, 49.2], ['sithBoarder', 22.9, 47.5]] },
           { type: 'scene', obj: 'Get to the cockpit', trigger: [52.6, 73.5, 2], exit: true,
             actions: [['spawn', 'atton'], ['spawn', 'kreia'], ['spawn', 't3m4'], ['face', 'kreia', 'player'], ['face', 't3m4', 'player'], ['face', 'atton', 'player'], ['say', [{ d: 'k2/003atton', own: AT, e: [4, 5, 6, 19, 20, 22, 7, 8, 9, 10, 12] }]],
-              ['popup', 'HYPERSPACE'], ['wait', 2.4],
+              // KOTOR plays it here: out through the asteroids, and Peragus goes up behind the ship
+              ['movie', 'k2/permov06'],
               ['say', [{ d: 'k2/003atton', own: AT, e: [23, 24, 25, 53, 54, 55, 26, 38, 39] }]]] },
         ],
       },
@@ -570,7 +575,7 @@ export const K2_CAMPAIGNS = {
         map: 'k2/201tel', title: 'Citadel Station: Dock Ambush', at: [66.5, -37.5], face: [0, 1], allies: ['kreiaAlly', 'attonAlly'], people: true, skip: ['201_tsf_ith'],
         steps: [
           { type: 'scene', obj: 'Collect the Ithorians’ droid from its bay', trigger: [36.6, 27.6, 3.5],
-            actions: [['face', 'drdith', 'player'], ['say', [{ d: 'k2/201drdi', who: 'Ithorian Droid', e: [2, 3] }]], ['popup', 'AMBUSH']] },
+            actions: [['face', 'drdith', 'player'], ['say', [{ d: 'k2/201drdi', who: 'Ithorian Droid', e: [2, 3] }]]] },
           { type: 'clear', obj: 'Protect the droid',
             spawn: [['thugA', 36.1, 17.3], ['thugW', 40.2, 17], ['thugF', 35.8, 14], ['thugW', 40.1, 21], ['thugA', 44.3, 19.9]] },
           { type: 'clear', obj: 'Clear the way out', trigger: [42, 13, 5],
@@ -600,8 +605,7 @@ export const K2_CAMPAIGNS = {
           { type: 'boss', obj: 'Beat Luxa', boss: 'luxa', fromNpc: '203_luxa', at: [22.1, 21.3], trigger: [21.5, 25.5, 60],
             spawn: [['exchGamorrean', 20.5, 18.6], ['exchGamorrean', 24.5, 18.5]] },
           { type: 'scene', obj: 'Free the Ithorian prisoner', trigger: [-32.6, 28, 3],
-            actions: [['hideProp', 'ith_cage'], ['hideProp', 'forcecage'], ['face', 'ithorian_prisoner', 'player'], ['say', [{ d: 'k2/208tel.ith_pris', who: 'Ithorian Prisoner', e: [0, 2, 3] }]],
-              ['popup', 'PRISONER FREED']] },
+            actions: [['hideProp', 'ith_cage'], ['hideProp', 'forcecage'], ['face', 'ithorian_prisoner', 'player'], ['say', [{ d: 'k2/208tel.ith_pris', who: 'Ithorian Prisoner', e: [0, 2, 3] }]]] },
           { type: 'exit', obj: 'Leave the Exchange', at: [-11, 1.4], r: 2.6 },
         ],
       },
@@ -646,7 +650,7 @@ export const K2_CAMPAIGNS = {
           { type: 'scene', obj: 'See to Chodo Habat', exit: true,
             actions: [['wait', 1.5], ['clearDead'], ['face', '204_habat', 'player'], ['say', [{ d: 'k2/204habat', own: HB, e: [223, 224, 225] }]],
               ['say', [{ d: 'k2/204habat', own: HB, e: [25, 26, 27, 28, 29, 30, 31, 32, 33, 36, 37, 38, 39, 41, 42, 43, 44, 45, 46, 50, 52, 53] }]],
-              ['popup', 'THE WOUND BEGINS TO HEAL'], ['wait', 1.5]] },
+              ['wait', 1.5]] },
         ],
       },
       {
@@ -661,7 +665,7 @@ export const K2_CAMPAIGNS = {
   },
 
   // shot down over the restoration zone (231); Bao-Dur; the Czerka site and its mercenaries (233).
-  // (Meetra has her Force powers from Peragus on: user)
+  // (Meetra has her Force powers from Peragus on, once she has met Kreia: user)
   telosSurface: {
     ...K2, name: 'Telos: Restoration Zone', blurb: 'Shot down over a planet coming back to life, with an old soldier at your side',
     outfit: ROBE, music: 'k2/mus_bat_230.mp3', par: 720,

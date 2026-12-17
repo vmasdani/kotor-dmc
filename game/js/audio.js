@@ -10,6 +10,7 @@ const SFX = {
   blast: 'cb_sh_blast1', blastPower: 'cb_sh_pwrblast1',
   hitBlast: 'cb_ht_blastarm1', hitBlastFlesh: 'cb_ht_blastleth1',
   parryBlast: 'cb_pa_blast1', parryBlade: 'cb_pa_blade1', clash: 'cb_ls_clash1', slam: 'cb_bu_metalmed',
+  mineBeep: 'pl_minebeep', grenade: 'cb_gr_fragment', // Nero's planted charge (main.js PlantedCharge)
   // lightsaber set
   sabSwing: 'cb_ls_swingshrt1', sabSwing2: 'cb_ls_swingshrt2', sabSwingBig: 'cb_ls_swinglong1', sabSwingBig2: 'cb_ls_swinglong2',
   sabHit: 'cb_ls_hitsoft1', sabHitHeavy: 'cb_ls_hithard1', sabHum: 'cb_ls_humgood', sabOn: 'cb_ls_powerup', sabClash: 'cb_ls_clash2',
@@ -157,9 +158,12 @@ export class GameAudio {
       for (const list of Object.values(this.kvo[set])) for (const f of list) this._load('k:' + f, 'assets/audio/kvo/' + f);
       return;
     }
-    const f = lines[(Math.random() * lines.length) | 0];
+    // not the same battle cry twice running (kept over the page load between two parts)
+    const last = cat === 'bat' && lines.length > 1 ? sessionStorage.getItem('kotordmc.lastCry') : null, pick = lines.filter((l) => l !== last);
+    const f = pick[(Math.random() * pick.length) | 0];
     if (!this.buffers.get('k:' + f)) return;
     this.barkT = now;
+    if (cat === 'bat') sessionStorage.setItem('kotordmc.lastCry', f);
     if (speaker) speaker._barkT = now;
     this._play('k:' + f, vol, 1);
   }

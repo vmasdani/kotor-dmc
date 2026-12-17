@@ -92,6 +92,11 @@ export const DMC5_BINDINGS = {
   comboB:     { bank: 'dmc5_rq', clip: 5 },                     // RQ_ComboB
   overture:   { bank: 'dmc5_gt_4', clip: 0 },                   // GT_Shoot (Overture punch, frame 12-14)
   overtureAir: { bank: 'dmc5_gt_4', clip: 2 },                  // GT_4_Shoot_Air
+  claw:       { bank: 'dmc5_gt_4', clip: 12 },                  // GT_Iron_Claw (Overture's Break Age: lunge, hand out at frame 14-22)
+  clawKick:   { bank: 'dmc5_gt_4', clip: 13 },                  // GT_Iron_Claw_Kick (foot at 36 of 135)
+  clawKickOff: { bank: 'dmc5_gt_4', clip: 14 },                 // GT_Iron_Claw_Kick_Boss (kicks himself off, foot at 28 of 74)
+  clawAir:    { bank: 'dmc5_gt_4', clip: 15 },                  // GT_4_Air-Iron_Claw_Fly
+  clawKickAir: { bank: 'dmc5_gt_4', clip: 16 },                 // GT_4_Air-Iron_Claw_Kick_Fly (foot at 28 of 75)
   streakStart: { bank: 'dmc5_rq_skill', clip: 16 },             // RQ_Skill_Stleak_Start
   streak:     { bank: 'dmc5_rq_skill', clip: 18 },              // RQ_Skill_Stleak_Finish
   exStreak:   { bank: 'dmc5_rq_skill', clip: 24 },              // Streak-EX_Roll_Finish
@@ -127,6 +132,8 @@ export const DMC5_BINDINGS = {
   paylineLand: { bank: 'dmc5_rq_skill', clip: 44 },             // RQ_Skill_Air-Dive_Slash_Finish
   buster:     { bank: 'dmc5_buster', clip: 4 },                 // Buster_Strike_Common
   busterAir:  { bank: 'dmc5_buster', clip: 5 },                 // Buster_Strike_Common_Air_Fly
+  busterMiss: { bank: 'dmc5_buster', clip: 0 },                 // Buster_Catch: nobody in reach
+  busterAirMiss: { bank: 'dmc5_buster', clip: 2 },              // Buster_Air_Catch
   hurt:       { bank: 'dmc5_damage', clip: 0 },                 // Damage_Common
   knockdown:  { bank: 'dmc5_damage', clip: 14 },                // Damage_Away_Fly
   backHop:    { bank: 'dmc5_basic', clip: 47 },                 // Evade_Just_Back
@@ -233,7 +240,7 @@ export const DMC5_ACTIONS = {
   split: { land: 'splitLand', ex: { dive: true, hits: undefined, land: 'exSplitLand', cancel: 1, end: 1 } },
   chargeShot: { shots: [0.19], cancel: 0.4, end: 0.55 },      // recoil kick at frame 16 of 83
   chargeShotAir: { shots: [0.19], cancel: 0.4, end: 0.55 },
-  buster: { grabAt: 0.05, slamAt: 0.36, cancel: 0.6, end: 0.75 }, // slam at 40-44 of 119
+  buster: { grabAt: 0.05, slamAt: 0.36, cancel: 0.75, end: 0.92 }, // slam at 40-44 of 119
 };
 // ---------- Dante (DMC5 pl0100, prototype) ----------
 // assets/dante_dmc5.json, built with --mirror so Rebellion (his right weapon hand) lands on the
@@ -433,6 +440,48 @@ export const SHIICHO_ACTIONS = {
     trail: false, then: null, ex: undefined, noExceed: true, cancel: 0.62, end: 0.72 },
 };
 
+// Shii-Cho's own weapon (user: two Dante styles with the same sword felt redundant): the pole moves of
+// DMC5's King Cerberus with a double-bladed lightsaber, or a quarterstaff before Dantooine. Moveset
+// 'staff', built over Dante's table; bank dante_staff = tools/dmc5_staff_filter.py (clip numbers = its
+// order). Without that file (assets built earlier) the form keeps SHIICHO_ACTIONS and the sword.
+//   Y Y Y = Combo A; Y, pause, Y = Pole Spin (mash to stay up); Y Y, pause, Y Y Y Y = Combo B
+//   lock-on + forward + Y = Rush Vault; lock-on, back then forward + Y = Whirlwind (mash)
+//   air Y Y = Swing, Revolver (mash to stay up; it ends in a slam on the ground). B and the blasters are Dante's (Trickster, Ebony & Ivory)
+// Hit windows: staff-tip speed peaks of each clip
+const ST = (clip) => ({ bank: 'dante_staff', clip });
+export const STAFF_BINDINGS = {
+  battleIdle: ST(0), combo1: ST(1), combo2: ST(2), combo3: ST(3),
+  stB1: ST(4), stB2: ST(5), stB3: ST(6), stB4: ST(7),
+  stWhirl: ST(8), stWhirlLoop: ST(9), stWhirlEnd: ST(10), stRush: ST(11),
+  stPole: ST(12), stPoleLoop: ST(13), stPoleEnd: ST(14),
+  air1: ST(15), stRev: ST(16), stRevLoop: ST(17), stRevEnd: ST(18),
+};
+const SF = { kind: 'melee', arc: -1, range: 3.4, magnet: 4, noExceed: true };
+export const STAFF_ACTIONS = {
+  combo1: { ...SF, anim: 'combo1', name: 'Staff', dmg: 6, push: 1.5, hits: [[0.04, 0.08], [0.13, 0.2]], cancel: 0.23, pauseAt: 0.33, end: 0.55, next: 'combo2', pauseNext: 'stPole' },
+  combo2: { ...SF, anim: 'combo2', name: 'Staff', dmg: 7, push: 1.5, hits: [[0, 0.03], [0.08, 0.14]], cancel: 0.17, pauseAt: 0.25, end: 0.5, next: 'combo3', pauseNext: 'stB1' },
+  combo3: { ...SF, anim: 'combo3', name: 'Staff Finisher', dmg: 11, push: 9, hits: [[0, 0.07], [0.19, 0.23]], cancel: 0.28, end: 0.4, next: null, pauseNext: undefined },
+  stB1: { ...SF, anim: 'stB1', name: 'Combo B', dmg: 5, push: 1, hits: [[0, 0.05], [0.07, 0.13], [0.15, 0.2], [0.25, 0.36]], cancel: 0.37, end: 0.48, next: 'stB2' },
+  stB2: { ...SF, anim: 'stB2', name: 'Combo B', dmg: 6, push: 1, hits: [[0.04, 0.09], [0.26, 0.3], [0.45, 0.55]], cancel: 0.56, end: 0.64, next: 'stB3' },
+  stB3: { ...SF, anim: 'stB3', name: 'Combo B', dmg: 6, push: 1, hits: [[0.13, 0.18], [0.23, 0.29], [0.34, 0.41], [0.46, 0.52]], cancel: 0.53, end: 0.6, next: 'stB4' },
+  stB4: { ...SF, anim: 'stB4', name: 'Combo B Finisher', dmg: 9, push: 10, hits: [[0, 0.03], [0.05, 0.1], [0.11, 0.18], [0.22, 0.29]], lastMul: 2, heavyFx: true, cancel: 0.38, end: 0.48, next: null },
+  stPole: { ...SF, anim: 'stPole', name: 'Pole Spin', dmg: 4, push: 1, hits: [[0.2, 0.9]], cancel: 1, end: 1, then: 'stPoleLoop' },
+  stPoleLoop: { ...SF, anim: 'stPoleLoop', name: 'Pole Spin', dmg: 4, push: 0.6, hits: [[0.05, 0.45], [0.55, 0.95]], cancel: 0.85, end: 1, next: 'stPoleLoop', then: 'stPoleEnd', maxLoops: 6 },
+  stPoleEnd: { ...SF, anim: 'stPoleEnd', name: 'Pole Spin Finisher', dmg: 7, push: 9, hits: [[0.02, 0.1], [0.22, 0.36]], lastMul: 2, cancel: 0.4, end: 0.5, next: null },
+  streak: { ...SF, anim: 'stRush', name: 'Rush Vault', dmg: 8, push: 3, hits: [[0.18, 0.24], [0.42, 0.49], [0.58, 0.66]], speed: 1.35, rootScale: 0.75, magnet: 0,
+    then: null, ex: undefined, cancel: 0.67, end: 0.74, next: null },
+  backFwd: { ...SF, anim: 'stWhirl', name: 'Whirlwind', skill: undefined, exByLv: undefined, ex: undefined, driveStart: undefined, thenHeld: undefined, dmg: 4, push: 0.6,
+    hits: [[0.08, 0.2], [0.3, 0.4], [0.5, 0.62], [0.74, 0.95]], cancel: 1, end: 1, then: 'stWhirlLoop', next: undefined },
+  stWhirlLoop: { ...SF, anim: 'stWhirlLoop', name: 'Whirlwind', dmg: 4, push: 0.5, hits: [[0.1, 0.45], [0.6, 0.95]], cancel: 0.85, end: 1, next: 'stWhirlLoop', nextAnyCmd: true, then: 'stWhirlEnd', maxLoops: 5 },
+  stWhirlEnd: { ...SF, anim: 'stWhirlEnd', name: 'Whirlwind Finisher', dmg: 10, push: 11, hits: [[0.04, 0.12], [0.19, 0.24]], lastMul: 2, heavyFx: true, cancel: 0.32, end: 0.42, next: null },
+  air1: { ...SF, anim: 'air1', air: true, name: 'Staff Swing', dmg: 6, push: 1, juggle: 3.5, hover: 3.2, hits: [[0.04, 0.1], [0.22, 0.36]], cancel: 0.4, end: 0.7, next: 'stRev', pauseNext: undefined },
+  stRev: { ...SF, anim: 'stRev', air: true, name: 'Revolver', dmg: 5, push: 0.5, juggle: 3.5, hover: 3.2, hits: [[0.1, 0.4], [0.5, 0.9]], cancel: 1, end: 1, then: 'stRevLoop', landTo: 'stRevEnd' },
+  stRevLoop: { ...SF, anim: 'stRevLoop', air: true, name: 'Revolver', dmg: 4, push: 0.5, juggle: 3, hover: 3, hits: [[0.1, 0.9]], cancel: 0.8, end: 1, next: 'stRevLoop', then: 'stRevDive', maxLoops: 4, landTo: 'stRevEnd' },
+  // the spin comes down and the staff slams the floor (user): the finish clip is a landing (DMC5 marks air clips _Fly)
+  stRevDive: { ...SF, anim: 'stRevLoop', loopClip: true, air: true, dive: true, diveVel: [4, -17], land: 'stRevEnd', name: 'Revolver', dmg: 4, push: 1, launch: 0, juggle: -16, hits: [[0.1, 0.9]], cancel: 1, end: 1, next: null },
+  stRevEnd: { ...SF, anim: 'stRevEnd', name: 'Revolver Finisher', dmg: 13, push: 7, hits: [[0, 0.1]], heavyFx: true, cancel: 0.3, end: 0.5, next: null },
+};
+
 // Ataru (user): full Swordmaster on B. B = Prop, B again = Shredder; in the air B = Aerial Rave
 // (B again for the next swing); lock-on back, forward + B = Dance Macabre; lock-on back + B =
 // Round Trip (the saber throw); lock-on + B = Snatch. No Trickster here (Shii-Cho only).
@@ -628,6 +677,8 @@ export const BALROG_KICK_ACTIONS = {
 const VB = (bank, clip) => ({ bank: 'vergil_' + bank, clip });
 export const VERGIL_BINDINGS = {
   idle: VB('basic', 0), walk: VB('move', 0), run: VB('move', 10),     // Idle_Normal / Walk / Run_Loop
+  // lock-on walk: Vergil's own strafes (Strafe_0_FL / 180_BL / 270_FL / 90_FR), not Nero's drawn-gun ones (user)
+  strafeF: VB('move', 35), strafeB: VB('move', 38), strafeL: VB('move', 39), strafeR: VB('move', 36),
   jump: VB('basic', 6), jumpFwd: VB('basic', 6), jumpBack: VB('basic', 15),
   rollL: VB('basic', 31), rollR: VB('basic', 30),                      // Evade_Right / _Left (mirrored)
   // Trick: one forward dash clip (Trick_Start); actions turn its root motion (rootYaw)
@@ -868,12 +919,20 @@ export const ACTIONS = {
   comboCRL: { anim: 'comboCRL', kind: 'melee', name: 'Combo C', dmg: 8, hits: [[0.02, 0.1], [0.16, 0.23]], range: 2.8, arc: 0.1, push: 1.5, cancel: 0.27, end: 0.45, next: 'comboCFinish', magnet: 4 },
   comboCFinish: { anim: 'comboCFinish', kind: 'melee', name: 'Combo C Finisher', dmg: 22, hits: [[0.28, 0.38]], range: 3.2, arc: 0.0, push: 9, cancel: 0.5, end: 0.6, next: null, magnet: 4 },
   comboB: { anim: 'comboB', kind: 'melee', name: 'Combo B', dmg: 24, hits: [[0.13, 0.22]], range: 3.2, arc: 0.0, push: 10, cancel: 0.4, end: 0.55, next: null, magnet: 4 },
-  // Overture (Devil Breaker) as Force Lightning: punch, then lightning arcs to up to 3 enemies
+  // Overture (Devil Breaker) as Force Lightning: punch, then lightning arcs to up to 3 enemies.
   // in front (first jolt + 2 crackles); replaces Buster. DMC5 clips only (DMC4 falls back to Buster)
   // (user) hits harder (dmg 20 -> 34, jolts 5 -> 9), but in turn a longer recovery (cancel / end), and
   // twice the lightning (player.js devilUpdate: bolts: 2)
-  overture: { anim: 'overture', kind: 'devil', name: 'Overture', fireAt: 0.08, dmg: 34, tick: 9, range: 10, push: 5, cancel: 0.55, end: 0.7, bolts: 2 },
-  overtureAir: { anim: 'overtureAir', kind: 'devil', name: 'Overture', air: true, fireAt: 0.09, dmg: 34, tick: 9, range: 10, push: 5, cancel: 0.55, end: 0.75, bolts: 2 },
+  overture: { anim: 'overture', kind: 'devil', name: 'Overture', fireAt: 0.08, dmg: 24, tick: 6, range: 10, push: 5, cancel: 0.55, end: 0.7, bolts: 2 },
+  overtureAir: { anim: 'overtureAir', kind: 'devil', name: 'Overture', air: true, fireAt: 0.09, dmg: 24, tick: 6, range: 10, push: 5, cancel: 0.55, end: 0.75, bolts: 2 },
+  // Damage (user): the charged one beats the tap by far, 90 / 125 / 170 on its target by charge level (10 + 20 + bomb)
+  // against the tap's 36 on each of up to 3.
+  // hold B (player.js clawUpdate): bomb = the blast's damage by level; from0 / to0 = when the hand is out, kickAt = the foot lands
+  claw: { anim: 'claw', kind: 'devil', name: 'Overture: Break', claw: 'grab', dmg: 10, bomb: [60, 95, 140], from0: 0.07, to0: 0.125, cancel: 0.32, end: 0.45, stopAt: 0.9 },
+  clawAir: { anim: 'clawAir', kind: 'devil', name: 'Overture: Break', claw: 'grab', air: true, hover: 2, dmg: 10, bomb: [60, 95, 140], from0: 0.15, to0: 0.26, cancel: 0.5, end: 0.75 },
+  clawKick: { anim: 'clawKick', kind: 'devil', name: 'Overture: Break', claw: 'kick', kickAt: 0.26, dmg: 20, push: 16, launch: 4, cancel: 0.45, end: 0.65 },
+  clawKickOff: { anim: 'clawKickOff', kind: 'devil', name: 'Overture: Break', claw: 'kick', kickAt: 0.36, dmg: 20, push: 4, launch: 0, cancel: 0.8, end: 1 },
+  clawKickAir: { anim: 'clawKickAir', kind: 'devil', name: 'Overture: Break', claw: 'kick', air: true, hover: 2, kickAt: 0.36, dmg: 20, push: 14, launch: 3, cancel: 0.7, end: 1 },
   // Force Push (B for every style but Nero): same thrust clip, a cone that blasts enemies away
   forcePush: { anim: 'overture', kind: 'devil', name: 'Force Push', fireAt: 0.08, dmg: 8, range: 8, push: 16, launch: 5, cancel: 0.3, end: 0.4 },
   forcePushAir: { anim: 'overtureAir', kind: 'devil', name: 'Force Push', air: true, fireAt: 0.09, dmg: 8, range: 8, push: 16, launch: 5, cancel: 0.3, end: 0.45 },
@@ -922,8 +981,10 @@ export const ACTIONS = {
   snatch: { anim: 'snatch', kind: 'devil', name: 'Snatch', fireAt: 0.15, cancel: 0.4, end: 0.75 },
   // Buster (RT, Nero): one slam on the ground, one in the air (user), any enemy
   // ground: slammed straight down, not thrown (user)
-  buster: { anim: 'buster', kind: 'devil', name: 'Buster', grabAt: 0.05, slamAt: 0.5, dmg: 38, push: 0, slamDown: true, cancel: 0.7, end: 0.8 },
-  busterAir: { anim: 'busterAir', kind: 'devil', name: 'Air Buster', air: true, hover: 2, grabAt: 0.05, slamAt: 0.45, dmg: 38, push: 0, slamDown: true, cancel: 0.7, end: 0.8 },
+  buster: { anim: 'buster', kind: 'devil', name: 'Buster', grabAt: 0.05, slamAt: 0.5, dmg: 38, push: 0, slamDown: true, cancel: 0.75, end: 0.92 },
+  busterAir: { anim: 'busterAir', kind: 'devil', name: 'Air Buster', air: true, hover: 2, grabAt: 0.05, slamAt: 0.45, hangTo: 0.75, dmg: 38, push: 0, slamDown: true, cancel: 0.75, end: 0.92 },
+  busterMiss: { anim: 'busterMiss', kind: 'devil', name: 'Buster', cancel: 0.6, end: 0.85 },
+  busterAirMiss: { anim: 'busterAirMiss', kind: 'devil', name: 'Air Buster', air: true, hover: 2, cancel: 0.6, end: 0.85 },
   rollL: { anim: 'rollL', kind: 'evade', name: 'Side Roll', iframes: 0.35, cancel: 0.55, end: 0.7 },
   rollR: { anim: 'rollR', kind: 'evade', name: 'Side Roll', iframes: 0.35, cancel: 0.55, end: 0.7 },
   backHop: { anim: 'backHop', kind: 'evade', name: 'Back Hop', iframes: 0.3, cancel: 0.6, end: 0.7 },
@@ -931,7 +992,18 @@ export const ACTIONS = {
   knockdown: { anim: 'knockdown', kind: 'hurt', cancel: 1, end: 0.55, iframesAll: true },
 };
 
+// Blaster hits stagger only as a burst (user), enemies and the player alike: the second within 2.5 s. The one
+// before it only hurts. A charged shot (`heavy`) always staggers, and hits in the air juggle as ever
+export function gunStagger(o, now) {
+  o._gunN = now - (o._gunT ?? -9) > TUNING.gunWindow ? 1 : (o._gunN || 0) + 1;
+  o._gunT = now;
+  if (o._gunN < TUNING.gunHits) return false;
+  o._gunN = 0;
+  return true;
+}
+
 export const TUNING = {
+  gunHits: 2, gunWindow: 2.5,
   walkSpeed: 2.6,       // m/s
   runSpeed: 7.0,
   strafeSpeed: 3.2,
@@ -942,6 +1014,7 @@ export const TUNING = {
   snatchRange: 16,
   // air ceiling (user: launchers stacked up too high): no one rises past this many metres above the floor
   airCap: 7, // highest anyone's feet go over the floor; lower under a ceiling (world.js airCap)
+  clawReach: 1.9,       // Nero's held B: arm's reach at the end of the lunge
   busterRange: 2.6,
   bufferTime: 0.5,      // input buffer window (s); DMC5 clips are long, 0.35 dropped early presses
   exceedMaxWindow: 0.12,// rev within this time after a hit = MAX-Act (full gauge)

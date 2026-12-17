@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { makeBoltVisual, tintBolt } from './kfx.js';
 import { TrooperFigure, NERO_BONES } from './stick.js';
-import { TUNING } from './moves.js';
+import { TUNING, gunStagger } from './moves.js';
 import { voiceFor } from './audio.js';
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Vector3();
@@ -74,8 +74,9 @@ export class Trooper {
     // training dummies (free play, DMC5 Void style): never die, health refills
     if (this.game.dummies && this.hp <= 0) this.hp = this.maxHp || 100;
     if (this.hp > 0 && h.dmg > 0) this.game.audio.bark?.(this.voice, 'hit', 0.18, this);
-    this.hitT = 0;
     this.flash = 1;
+    if (h.gun && !h.heavy && !this.air && this.hp > 0 && !gunStagger(this, this.game.time)) return;
+    this.hitT = 0;
     this.flinch = 1;
     this.stun = Math.max(this.stun, h.stun ?? 0.5);
     this.dropAim();
@@ -138,8 +139,10 @@ export class Trooper {
     this.t += dt;
     this.hitT += dt;
     this.prev.copy(this.pos);
-    const gy = g.world.groundAt(this.pos.x, this.pos.z, this.pos.y);
+    const gy = g.world.floorAt(this.pos.x, this.pos.z, this.pos.y);
     if (gy !== null) this.groundY = gy;
+    else if (!this._floored) this.groundY = this.pos.y; // placed off the walkmesh: the height it was put at, not 0
+    this._floored = true;
     this.flash = Math.max(0, this.flash - dt * 6);
     this.flinch = Math.max(0, this.flinch - dt * 3);
     this.stun = Math.max(0, this.stun - dt);
@@ -153,6 +156,7 @@ export class Trooper {
       return;
     }
 
+    if (this.grabbedBy && this.grabbedBy.grabbed !== this) this.release(); // the player was knocked out of it
     if (this.grabbedBy) {
       const hand = this.grabbedBy.fig.bonePos(NERO_BONES.rHand, _v); // Nero's right (Devil Bringer) hand
       this.pos.set(hand.x, Math.max(this.groundY, hand.y - 1.1), hand.z);
@@ -407,7 +411,7 @@ export class Bolt {
         return;
       }
       if (d < 0.55) {
-        if (player.hurt(12, this.dir)) { g.audio.sfx('hitBlastFlesh', 0.7); g.audio.say('hurt', 0.7); g.fx.impact?.(this.mesh.position.clone(), BOLT_RED); this.kill(); }
+        if (player.hurt(12, this.dir, true)) { g.audio.sfx('hitBlastFlesh', 0.7); g.audio.say('hurt', 0.7); g.fx.impact?.(this.mesh.position.clone(), BOLT_RED); this.kill(); }
         else if (player.iframes > 0) { /* dodged through it */ }
       }
     }
