@@ -9,7 +9,7 @@ import { StickFigure, NERO_BONES } from './stick.js';
 import { ACTIONS, TUNING, gunStagger, TOMBOY_ACTIONS } from './moves.js';
 import { SABER_COLORS } from './kotor.js';
 import { phantomCuts, lightningVolley, chainLightning, griffonStrike, ForceStorm, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
-import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone } from './specials.js';
+import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone, makeShieldDroid } from './specials.js';
 
 // Blue Rose arm = the weapon arm (32-35 clavicle..hand, fingers 36-51, mount/helper joints
 // 52-55), for shooting on the move
@@ -130,7 +130,7 @@ const RING_N = 4;
 function makeGuardRing(saber, color) {
   const g = new THREE.Group();
   for (let i = 0; i < RING_N; i++) {
-    const a = (i / RING_N) * Math.PI * 2, pivot = new THREE.Group(), b = saber ? makeForceBlade(color) : makeDrone();
+    const a = (i / RING_N) * Math.PI * 2, pivot = new THREE.Group(), b = saber ? makeForceBlade(color) : makeShieldDroid();
     if (saber) b.rotation.z = Math.PI / 2 - 0.3; // blade (+X) up, leaning into the turn
     pivot.add(b);
     pivot.position.set(Math.cos(a), 0, Math.sin(a));
@@ -411,7 +411,7 @@ export class Player {
       // one hold summons it; it then stays its own few seconds (holding again renews it)
       if (before < SHIELD_HOLD && this.gunHold >= SHIELD_HOLD && !this.dead) {
         if (this.swordShield && !this.swordShield.dead) this.swordShield.renew();
-        else this.swordShield = new SwordShield(g, this, g.powers ? 'force' : 'drone');
+        else this.swordShield = new SwordShield(g, this, g.powers && !(g.stage?.game === 'k2' && g.weapon !== 'saber') ? 'force' : 'drone'); // Meetra before her lightsaber: droids (user)
       }
     }
     // style switch / powers off: the ring fades early

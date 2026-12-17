@@ -6,6 +6,7 @@
 //   and shoot the nearest enemy
 // All sprites are KOTOR's (kfx.js).
 import * as THREE from 'three';
+import { makeProp } from './kotor.js';
 import { fxMat, fxSprite } from './kfx.js';
 import { NERO_BONES } from './stick.js';
 
@@ -130,7 +131,7 @@ export class SwordShield {
     this.col = mode === 'drone' ? 0xff6040 : 0x6fb0ff;
     this.base = mode === 'drone' ? 1.5 : 0.85; // item scale (drones: user, smaller)
     for (let i = 0; i < SHIELD_N; i++) {
-      const pivot = new THREE.Group(), b = mode === 'drone' ? makeDrone() : makeForceBlade(0x6fa8ff);
+      const pivot = new THREE.Group(), b = mode === 'drone' ? makeShieldDroid() : makeForceBlade(0x6fa8ff);
       b.scale.setScalar(this.base);
       pivot.add(b);
       this.root.add(pivot);
@@ -206,6 +207,25 @@ export function makeDrone(blue = false) { // blue (user): the droid at the shoul
   const eye = fxSprite('fx_flare01', blue ? 0x3d8bff : 0xff3020, 0.14);
   eye.position.z = 0.055;
   o.add(body, band, eye);
+  return o;
+}
+// KOTOR 2 (user): the game's own sensor ball, the training remote, is the droid of the lock-on ring and of
+// Makashi's shield; KOTOR 1 has no such model and keeps the chrome one. Same size, same red light in front
+let remoteBall = null;
+export function setRemote(data) { remoteBall = data ? makeProp(data) : null; }
+export function makeShieldDroid() {
+  if (!remoteBall) return makeDrone();
+  const o = new THREE.Group(), turn = new THREE.Group(), ball = remoteBall.clone(true);
+  const box = new THREE.Box3().setFromObject(remoteBall), c = box.getCenter(new THREE.Vector3()), s = 0.125 / Math.max(1e-3, box.max.z - box.min.z);
+  ball.position.copy(c).multiplyScalar(-s);
+  ball.scale.setScalar(s);
+  turn.add(ball);
+  turn.rotation.set(-Math.PI / 2, 0, Math.PI); // KOTOR: z up, front +y; here y up, front +z
+  // red all round (user): a thin glowing band, and the lens light in front
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.059, 0.005, 6, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4a30 }));
+  const eye = fxSprite('fx_flare01', 0xff3020, 0.2);
+  eye.position.z = 0.075;
+  o.add(turn, band, eye);
   return o;
 }
 // (user: 2 swords, spinning, each latching onto an enemy; the 6 chain-stabbing ones hit too hard)

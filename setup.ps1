@@ -415,8 +415,8 @@ if ($need.kotor2 -and $Kotor2Dir) {
   $needs = @(& $Py (Join-Path $R 'tools\kotor_needs.py') $Kotor2Dir $js2)
   if ($needs.Count -lt 4) { throw 'kotor_needs.py failed' }
   $maps2, $models2, $tex2, $bgm2 = $needs
-  # player bodies the armour lists reach besides
-  $models2 += ',pmhc06'; $tex2 += ',pmbc09,pmbd01'
+  # player bodies the armour lists reach besides, and the sensor ball of the droid shields (specials.js)
+  $models2 += ',pmhc06,c_senball'; $tex2 += ',pmbc09,pmbd01'
   Prog 97.2 'KOTOR 2: area people, props and doors'
   $tbl2 = Join-Path $K2 '2da'; $tpl2 = Join-Path $K2 'templates'; $md2k = Join-Path $KA 'mod\k2'; $mdl2 = Join-Path $K2 'models'
   New-Item -ItemType Directory -Force $md2k | Out-Null
