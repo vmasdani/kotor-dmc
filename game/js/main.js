@@ -1556,7 +1556,7 @@ class Game {
     // noStop: hits that land on their own while the player keeps playing (summoned swords, drones):
     // no hit pause, no camera shake (user: the pauses on every sword hit broke the flow)
     if (!def.noStop) {
-      this.hitstop = Math.max(this.hitstop, def.kind === 'gun' ? 0.015 : exceed || buster ? 0.1 : 0.055);
+      this.hitstop = Math.max(this.hitstop, def.kind === 'gun' ? 0.015 : exceed || buster ? 0.1 : def.hitPause ?? 0.055);
       if (def.kind !== 'gun') this.shake(exceed ? 0.25 : def.heavyFx ? 0.2 : 0.12);
     }
     const base = def.kind === 'gun' ? 6 : def.kind === 'devil' ? 60 : 22;
