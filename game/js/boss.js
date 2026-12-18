@@ -239,6 +239,7 @@ export class Fighter {
   takeHit(h) {
     if (!this.hittable) return;
     this.hp -= h.dmg;
+    if (this.yieldHp && this.hp < this.yieldHp) this.hp = this.yieldHp; // a step's yieldAt (campaign.js): they get away, never die
     // training dummies (free play, DMC5 Void style): never die, health refills
     if (this.game.dummies && this.hp <= 0) this.hp = this.maxHp;
     if (this.hp > 0 && h.dmg > 0) this._say('hit', 0.2);

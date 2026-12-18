@@ -24,6 +24,8 @@
 //                                 words and voice-over setup builds from your install (tools/kotor_dlg.py).
 //                                 `own` instead of `who`: only names the lines without a speaker tag
 //   opens [door keys]             gates opened when it is done
+//   yieldAt  fraction             clear / boss: its enemies can't be killed; once all are down to this share of their
+//                                 health they get away and the step is done (the Twin Suns, met again on Goto's yacht)
 //   join [[fighterId, x, y]]      teammates who join when the step starts; leave: [fighterId] after it
 //   from [[kind, npc], ...]       clear: these ambient NPCs (resref / tag) turn into enemies where they stand
 //   fromNpc  npc                  boss: the boss is this NPC, where it stands (its spot replaces `at`)
@@ -3418,6 +3420,13 @@ export class Campaign {
           goal = this._fightGoal(t);
           if (near(t, t[2]) || this._closeBy()) this._begin();
         } else if (a.enemies.length && a.enemies.every((e) => e.dead || e.removed)) this._done();
+        else if (s.yieldAt && a.enemies.length) {
+          for (const e of a.enemies) e.yieldHp ||= Math.max(1, (e.maxHp || 100) * s.yieldAt);
+          if (a.enemies.every((e) => e.dead || e.removed || e.hp <= e.yieldHp + 0.01)) {
+            for (const e of a.enemies) if (!e.dead && !e.removed) { g.fx.flash(e.pos.clone().setY(e.pos.y + 1), 0xffffff, 0.8); g.fx.sparks?.(e.pos.clone().setY(e.pos.y + 1), 0xd0d8ff, 12, 4, 0.1); e.remove(); }
+            this._done();
+          }
+        }
         const left = a.enemies.filter((e) => !e.dead && !e.removed).length;
         // no clock on the objective (user): the clear time only shows on the rank screen
         this._left = a.started && a.enemies.length ? `${left} left` : '';
@@ -3546,7 +3555,10 @@ export class Campaign {
           return true;
         }
         const n = npc(act[1]);
-        if (n) { n.goal = null; n.mode = 'scripted'; n.pos.copy(p); n.yaw = yaw; n.play('pause1'); }
+        if (n) {
+          if (n.dead) { n.dead = false; n.group.rotation.z = 0; } // placing someone stands them up (Kreia heals Tobin, 506kreia)
+          n.goal = null; n.mode = 'scripted'; n.pos.copy(p); n.yaw = yaw; n.play('pause1');
+        }
         return true;
       }
       case 'play': {
@@ -3875,7 +3887,7 @@ export class Campaign {
       if (!D) continue;
       for (const i of l.e || []) {
         const e = D.e[i];
-        if (e && e[1].trim()) out.push({ who: l.who || names[e[0]] || e[0] || l.own || '', text: name(e[1]), vo: e[2], tag: e[0], d: l.d, i, D, s: e[4], away: l.shots, ...(l.tag && { tag: l.tag }) });
+        if (e && e[1].trim()) out.push({ who: l.who || names[e[0]] || e[0] || l.own || '', text: name(e[1]), vo: e[2], tag: e[0], d: l.d, i, D, s: e[4], away: l.shots, ...(l.tag && !e[0] && { tag: l.tag }) }); // tag: for the lines the .dlg leaves untagged (the owner's), like own
         else if (e?.[4]?.c != null && l.shots) out.push({ blank: true, who: '', text: '', tag: e[0], s: e[4], t: e[4].t || 2.5, away: true }); // a shot without words
       }
       for (const i of l.r || []) {

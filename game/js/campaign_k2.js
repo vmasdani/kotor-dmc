@@ -65,7 +65,8 @@ const F = {
   echani: { name: 'Echani Handmaiden', body: 'k2/p_handmaidenbb', anim: 'anim_female', hp: 200, walk: 2.7, armor: true, dmgMul: 0.5, cool: 0.5 },
 
   // teammates
-  kreiaAlly: { name: 'Kreia', body: 'k2/p_kreiabb', anim: 'anim_female', weapon: 'w_shortswrd_001', ally: true, walk: 2.3, allyDmg: 11, cool: 0.6 },
+  // after the Harbinger she has one hand (Sion took the other, 153har): p_kreia1hbb, as KOTOR's own creatures (appearance 627)
+  kreiaAlly: { name: 'Kreia', body: 'k2/p_kreia1hbb', anim: 'anim_female', weapon: 'w_shortswrd_001', ally: true, walk: 2.3, allyDmg: 11, cool: 0.6 },
   // party members who roll: his own rig and gun (no weapon in the hand)
   t3Ally: { name: 'T3-M4', body: 'k2/p_t3m4', anim: 'k2/anim_t3m4', ally: true, walk: 2.6, allyDmg: 8, cool: 0.6, muzzle: 0.75, chest: 0.6,
     ranged: { range: 12, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.1 }, { clip: 'b5a2', hit: 0.45, speed: 1.1 }] } },
@@ -86,6 +87,7 @@ F.echaniStaff = { ...F.echani, weapon: 'w_qtrstaff_001', hp: 150, cool: 0.9 };
 // Citadel Station before the gear comes back (user): Atton and Kreia fight with their hands too
 F.attonBare = { ...F.attonAlly, weapon: undefined, ranged: undefined, allyDmg: 7, cool: 0.6 };
 F.kreiaBare = { ...F.kreiaAlly, weapon: undefined, allyDmg: 8 };
+F.kreiaAlly2h = { ...F.kreiaAlly, body: 'k2/p_kreiabb' }; // both hands: Peragus and the Harbinger, until Sion's blow
 // the toughs in front of the cantina (202tel's durothug, the Exchange's warning), fists only
 F.durosThug = { name: 'Duros Thug', body: 'k2/n_duros', tex: 'k2/n_duros04', anim: 'anim_male', hp: 130, walk: 2.5, dmgMul: 0.55, cool: 0.8 };
 F.brawler = { name: 'Thug', body: 'k2/n_commm', head: 'k2/comm_a_m', tex: 'k2/n_commm06', anim: 'anim_male', hp: 95, walk: 2.5, dmgMul: 0.5, cool: 0.85 };
@@ -153,7 +155,8 @@ export const K2_SPEAKERS = {
 // ---------------------------------------------------------------- people the modules' scripts spawn (part field `cast`)
 // pos without a height: life.js puts them on the floor there
 export const person = (tag, model, pos, face, more = {}) => ({ resref: tag, tag, fac: 2, model: 'k2/' + model, female: false, creature: false, mode: 'idle', pos, face, ...more }); // idle: they stay where the scene put them
-export const KREIA = (pos, face) => person('kreia', 'p_kreiabb', pos, face, { female: true });
+export const KREIA = (pos, face) => person('kreia', 'p_kreia1hbb', pos, face, { female: true }); // one hand, after the Harbinger
+const KREIA2 = (pos, face) => person('kreia', 'p_kreiabb', pos, face, { female: true });   // both hands: Peragus, the Harbinger
 export const ATTON = (pos, face) => person('atton', 'p_attonbb', pos, face, { head: 'k2/p_attonh' });
 export const BAODUR = (pos, face) => person('baodur', 'p_baodurbb', pos, face, { head: 'k2/p_baodurh' });
 const T3 = (pos, face) => person('t3m4', 'p_t3m4', pos, face);
@@ -315,7 +318,7 @@ export const K2_CAMPAIGNS = {
       },
       {
         map: 'k2/101per', title: 'Peragus: The Harbinger Docks', at: [-33.5, -7.3], face: [0.8, -0.6], allies: [],
-        cast: [ATTON([76, -44], [0.8, -0.6]), KREIA([90.5, -54.2], [-0.3, 0.9]), HK50('hk50', [97.5, -46], [-0.8, -0.5])],
+        cast: [ATTON([76, -44], [0.8, -0.6]), KREIA2([90.5, -54.2], [-0.3, 0.9]), HK50('hk50', [97.5, -46], [-0.8, -0.5])],
         hideProps: ['kreia_corpse', 'doorinvblk', 'attoncageblocker'], open: ['attoncage'], // Atton is out of it
         doors: { harbinger: [42.4, -76.5, 0] },
         steps: [
@@ -331,7 +334,7 @@ export const K2_CAMPAIGNS = {
               ['say', [{ d: 'k2/101per.hk50', own: HK, e: [19, 21, 23, 24, 26, 27, 28, 29, 30, 33] }]],
               ['remove', 'kreia'], ['remove', 'atton']] },
           { type: 'boss', obj: 'Destroy the HK-50', boss: 'hk50Boss', fromNpc: 'hk50', at: [97.5, -46], trigger: [85.6, -52, 60],
-            join: [['kreiaAlly', 90.5, -54.2], ['attonAlly', 88.4, -55]],
+            join: [['kreiaAlly2h', 90.5, -54.2], ['attonAlly', 88.4, -55]],
             // (user: the station's droids fight beside it, as in KOTOR 2) four, round the room
             spawn: [['miningDroidL', 96, -48.5], ['miningDroidB', 94.3, -44.6], ['miningDroid', 92.5, -51.5], ['miningDroidC', 99, -42.5]] },
           { type: 'exit', obj: 'Board the Harbinger', at: [43.6, -76.6], r: 2.6 },
@@ -346,14 +349,22 @@ export const K2_CAMPAIGNS = {
     outfit: MINER, music: 'k2/mus_bat_100.mp3', par: 720,
     parts: [
       {
-        map: 'k2/151har', title: 'Harbinger: Command Deck', at: [50.4, 120.9], face: [-1, 0], allies: ['kreiaAlly', 'attonAlly'],
+        map: 'k2/151har', title: 'Harbinger: Command Deck', at: [50.4, 120.9], face: [-1, 0], allies: ['kreiaAlly2h', 'attonAlly'],
+        // the captain's log as KOTOR shows it (a_createrepcapt, WP_REPCAPT / WP_HK50): the captain, Admiral Onasi on the comm,
+        // and HK-50 serving aboard, so the people who speak are seen
+        cast: [person('repcapt', 'n_repoff', [26.2, 97.9], [-0.56, 0.83], { head: 'k2/rep_off', tex: 'k2/n_repoff01' }),
+          person('carth', 'pmbdm', [24.6, 100.4], [0.56, -0.83], { head: 'k2/p_carthh', tex: 'k2/pmbd02' }), HK50('hk50', [21.3, 94.4], [0.68, 0.73])],
         steps: [
           { type: 'interact', obj: 'Get the asteroid charts from the bridge', at: [34.4, 160.6], r: 2.6, label: 'NAVIGATION COMPUTER',
             say: [{ d: 'k2/151kreia', own: KR, e: [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13] }] },
           { type: 'clear', obj: 'Look for a way down', trigger: [23.4, 113.2, 5],
             spawn: [['sithAssassin', 27.1, 116.8], ['sithAssassin', 25.7, 118.7], ['sithAssassin', 27.2, 106.4], ['sithAssassin', 25, 105.4]] },
-          { type: 'interact', obj: 'Play the captain’s log', at: [26, 97], r: 2.2, label: 'CAPTAIN’S LOG',
-            then: [{ d: 'k2/repcapt', own: 'Harbinger Captain', e: [4, 5, 10, 11, 13, 15, 17, 18, 19, 21, 22, 23] }] },
+          { type: 'interact', obj: 'Play the captain’s log', at: [26, 97], r: 2.2, label: 'CAPTAIN’S LOG' },
+          { type: 'scene', obj: 'Watch the captain’s log',
+            actions: [['place', 'player', 25.6, 95, 0.1, 1], ['spawn', 'repcapt'], ['spawn', 'carth'], ['face', 'repcapt', 'carth'],
+              ['say', [{ d: 'k2/repcapt', own: 'Harbinger Captain', e: [4, 5, 10, 11, 13, 15, 17, 18] }]], ['remove', 'carth'],
+              ['spawn', 'hk50'], ['walk', 'hk50', 24.6, 96.2, 1.3], ['face', 'repcapt', 'hk50'], ['face', 'hk50', 'repcapt'],
+              ['say', [{ d: 'k2/repcapt', own: 'Harbinger Captain', e: [19, 21, 22, 23] }]], ['remove', 'hk50'], ['remove', 'repcapt']] },
           { type: 'clear', obj: 'Search the port side', trigger: [5.8, 66, 5],
             spawn: [['sithAssassin', 6.8, 70.4], ['sithAssassin', 1.6, 70.2], ['sithAssassin', 4.8, 58.9], ['sithAssassin', 2.6, 57.7]] },
           { type: 'clear', obj: 'Search the starboard side', trigger: [41, 88, 6],
@@ -364,7 +375,7 @@ export const K2_CAMPAIGNS = {
         ],
       },
       {
-        map: 'k2/152har', tank: 'darthsion', title: 'Harbinger: Crew Quarters', at: [22.1, 38.5], face: [0, -1], allies: ['kreiaAlly', 'attonAlly'],
+        map: 'k2/152har', tank: 'darthsion', title: 'Harbinger: Crew Quarters', at: [22.1, 38.5], face: [0, -1], allies: ['kreiaAlly2h', 'attonAlly'],
         cast: [SION([24.2, -27.2], [1, 0])],
         steps: [
           { type: 'interact', obj: 'Find your old quarters', at: [7.6, 12.2], r: 2.4, label: 'YOUR FOOTLOCKER',
@@ -392,13 +403,13 @@ export const K2_CAMPAIGNS = {
       },
       {
         // no fight down here in KOTOR 2 either: Sion catches up, Kreia stays behind to face him
-        map: 'k2/153har', clips: ['k2/anim_sion'], models: ['k2/p_kreia1hbb'], title: 'Harbinger: Engine Deck', at: [-18.7, -2], face: [1, 0], allies: ['kreiaAlly', 'attonAlly'],
-        cast: [SION([-20, -1.9], [1, 0]), KREIA([-1.2, -0.1], [0.56, -0.83])],
+        map: 'k2/153har', clips: ['k2/anim_sion'], models: ['k2/p_kreia1hbb'], title: 'Harbinger: Engine Deck', at: [-18.7, -2], face: [1, 0], allies: ['kreiaAlly2h', 'attonAlly'],
+        cast: [SION([-20, -1.9], [1, 0]), KREIA2([-1.2, -0.1], [0.56, -0.83])],
         doors: { sion: [12.6, -1.9, 0] },
         steps: [
           // KOTOR's cutscene (153sion): he comes out of the corridor, Kreia goes back and shuts the door behind her
           { type: 'scene', obj: 'Run for the engine room', trigger: [33.5, -1.8, 4],
-            actions: [['door', 'sion', 'open'], ['place', 'darthsion', -4, -1.9, 1, 0], ['arm', 'darthsion', 'w_lghtsbr_001', 'red'], ['place', 'player', 37.2, -1.8, -1, 0], ['swap', 'kreiaAlly', 'kreia'],
+            actions: [['door', 'sion', 'open'], ['place', 'darthsion', -4, -1.9, 1, 0], ['arm', 'darthsion', 'w_lghtsbr_001', 'red'], ['place', 'player', 37.2, -1.8, -1, 0], ['swap', 'kreiaAlly2h', 'kreia'],
               ['place', 'kreia', 35.6, -0.4, -1, 0],
               ['cut', [{ t: 2.6, cam: 5 }, { t: 4.5, cam: 7, do: [['walk', 'darthsion', 8, -1.9, 2]] }]],
               ['say', [{ d: 'k2/153sion', own: 'Darth Sion', tag: 'darthsion', shots: true, e: [2] }]], ['face', 'kreia', 'player'], ['say', [{ d: 'k2/153sion', e: [11] }]],
@@ -456,9 +467,9 @@ export const K2_CAMPAIGNS = {
             spawn: [['miningDroidB', -14.1, 111], ['miningDroidC', -29.9, 113]] },
           { type: 'clear', obj: 'Cross the storage bay', trigger: [-17, 86, 5],
             spawn: [['miningDroidB', -18.2, 78.9], ['miningDroidC', -11.9, 72.6], ['miningDroidL', -18.2, 74.5]] },
-          { type: 'scene', obj: 'Open the hangar door', trigger: [4, 55, 4.5],
-            actions: [['say', [{ d: 'k2/106atton', e: [1, 2, 3, 4, 5] }]]], opens: ['traffic'] },
-          { type: 'interact', obj: 'Release the docking clamps', at: [0, 37.8], r: 2.4, label: 'HANGAR CONTROL' },
+          // T3-M4 slices the door open from the terminal (106atton e5; hangterm.dlg "Blast door opened"): not the player's job
+          { type: 'scene', obj: 'Let T3-M4 slice the sealed door', trigger: [4, 55, 4.5],
+            actions: [['say', [{ d: 'k2/106atton', e: [1, 2, 3, 4, 5] }]], ['wait', 1.6]], opens: ['traffic'] },
           { type: 'clear', obj: 'Go round to the hangar', trigger: [17, 47, 6],
             spawn: [['excavator', 21.2, 42.3], ['excavatorB', 32.9, 38.2]] },
           { type: 'clear', obj: 'Cross the gallery', trigger: [36, 50, 6],
@@ -474,9 +485,9 @@ export const K2_CAMPAIGNS = {
         map: 'k2/107per', title: 'Peragus: The Ebon Hawk', at: [3, 15.5], face: [0.56, 0.83], allies: ['attonAlly', 't3Ally'],
         cast: [KREIA([4.9, 9.6], [0, 1])],
         steps: [
-          { type: 'clear', obj: 'Hold the ramp while the engines warm up', say: [{ d: 'k2/106percut', e: [0] }],
+          { type: 'clear', obj: 'Hold the ramp while the engines warm up',
             spawn: [['sithTrooper2', -13.5, 28.4], ['sithTrooper2', -1.7, 31], ['sithTrooper2', 9.7, 31.9], ['sithTrooper2', 18.2, 27.2]] },
-          { type: 'clear', obj: 'Stop the boarding party', say: [{ d: 'k2/turend', e: [4] }],
+          { type: 'clear', obj: 'Stop the next squad',
             spawn: [['sithTrooper2', -22.5, 21], ['sithTrooper2', -13.4, 28.3], ['sithTrooper2', -7.4, 30.9], ['sithTrooper2', -4, 31.2]] },
           { type: 'clear', obj: 'Beat the last wave',
             spawn: [['sithTrooper2', -22.2, 20.9], ['sithTrooper2', -12.8, 29.4], ['sithTrooper2', 4.7, 31.6], ['sithTrooper2', 13, 32.9], ['sithTrooper2', 17.2, 29.6]] },
@@ -489,7 +500,8 @@ export const K2_CAMPAIGNS = {
         space: true, hideRooms: ['k2/003eboq'], // the hangar outside the windows: the ship is under way
         cast: [ATTON([51.9, 77.1], [0, -1]), T3([53, 76.1], [0, -1]), KREIA([53.8, 75], [-0.9, -0.4])],
         steps: [
-          { type: 'clear', obj: 'Sith got aboard: clear the main hold', trigger: [51, 59.5, 3.5],
+          // turend e4: the Sith boarded as the ship lifted off ("[The Sith have boarded the ship. Prepare to repel the boarders.]")
+          { type: 'clear', obj: 'Sith got aboard: clear the main hold', trigger: [51, 59.5, 3.5], say: [{ d: 'k2/turend', e: [4] }],
             spawn: [['sithBoarder', 44.5, 44], ['sithBoarder', 46.1, 42.6], ['sithBoarder', 42.9, 42.6], ['sithBoarder', 53.1, 48.2], ['sithBoarder', 55.5, 47.9]] },
           { type: 'clear', obj: 'Clear the ramp and the starboard dormitory', trigger: [66.7, 44.8, 4],
             spawn: [['sithBoarder', 66.8, 42.9], ['sithBoarder', 67.7, 40.8], ['sithBoarder', 77.9, 48.3], ['sithBoarder', 80.2, 50.9], ['sithBoarder', 78.1, 52.3]] },
@@ -629,7 +641,7 @@ export const K2_CAMPAIGNS = {
           { type: 'clear', obj: 'Search his office', trigger: [22.3, 14.4, 3],
             spawn: [['warbot', 21.3, 18.2], ['warbot', 23.4, 20], ['turret', 22.2, 27.8], ['turret', 18.1, 27.7]] },
           { type: 'scene', obj: 'Look through his terminal', trigger: [23.5, 25.5, 4],
-            actions: [['spawn', '203_luxa'], ['face', '203_luxa', 'player'], ['say', [{ d: 'k2/203luxa', who: 'Luxa', e: [0, 1, 3, 4, 5, 6] }]]] },
+            actions: [['spawn', '203_luxa'], ['face', '203_luxa', 'player'], ['say', [{ d: 'k2/203luxa', who: 'Luxa', e: [0, 1, 5, 6] }]]] },
           { type: 'boss', obj: 'Beat Luxa', boss: 'luxa', fromNpc: '203_luxa', at: [22.1, 21.3], trigger: [21.5, 25.5, 60],
             spawn: [['exchGamorrean', 20.5, 18.6], ['exchGamorrean', 24.5, 18.5]] },
           { type: 'scene', obj: 'Free the Ithorian prisoner', trigger: [-32.6, 28, 3],
@@ -718,7 +730,7 @@ export const K2_CAMPAIGNS = {
             spawn: [['merc', 378.6, 255.4], ['mercB', 378.5, 243.6], ['mercHeavy', 371.8, 250.7], ['mercBlade', 377.5, 249.7], ['mercHeavy', 384.6, 247.1]] },
           { type: 'clear', obj: 'Go on along the shore', trigger: [374, 205, 10],
             spawn: [['cannok', 390.6, 194.3], ['cannok', 380.2, 194], ['cannok', 368.8, 218.2]] },
-          { type: 'clear', obj: 'Silence the gun turrets', trigger: [442, 209, 8], say: [{ d: 'k2/231bdur', e: [6, 7] }],
+          { type: 'clear', obj: 'Silence the gun turrets', trigger: [442, 209, 8],
             spawn: [['turretB', 457.6, 198], ['turretB', 452.1, 194.6], ['mercHeavy', 450, 206]] },
           { type: 'exit', obj: 'Reach the Czerka site', at: [457.4, 191], r: 4 },
         ],
@@ -820,15 +832,15 @@ export const K2_CAMPAIGNS = {
       },
       {
         map: 'k2/262tel', title: 'Telos: Secret Academy', at: [2.6, 41.5], face: [0, -1], allies: [], people: ['sister1', 'sister2', 'sister3', 'sister4', 'sister5'],
-        cast: [person('atris_c', 'p_atrisbb', [2.7, -44.1], [0, 1], { female: true }), person('handmaiden_c', 'p_handmaidenbb', [5, -42], [0, 1], { female: true }),
+        cast: [person('atris_c', 'p_atrisbb', [2.7, -44.1], [0, 1], { female: true }), person('handmaiden', 'p_handmaidenbb', [5, -42], [0, 1], { female: true }),
           person('echani_c', 'p_handmaidenbb', [-45.2, 70.4], [0.8, -0.6], { female: true }),
           KREIA([0.9, 76.8], [0, -1]), ATTON([5.4, 75.1], [-0.5, -0.8]), BAODUR([-3.7, 74.9], [0.5, -0.8])],
         steps: [
           { type: 'scene', obj: 'Answer the summons to the council chamber', trigger: [2.7, -37.5, 4],
-            actions: [['spawn', 'handmaiden_c'], ['spawn', 'atris_c'], ['face', 'atris_c', 'player'],
+            actions: [['spawn', 'handmaiden'], ['spawn', 'atris_c'], ['face', 'atris_c', 'player'],
               ['say', [{ d: 'k2/atris', own: 'Atris', e: [6, 7, 17, 18, 20, 37, 42, 43, 45, 46, 48, 49, 50, 51, 52, 56, 60, 61, 62, 63, 65] }]]] },
           { type: 'scene', obj: 'Accept the handmaidens’ challenge', trigger: [-41, 66.4, 4],
-            actions: [['remove', 'atris_c'], ['remove', 'handmaiden_c'], ['remove', 'sister3'], ['remove', 'sister4'],
+            actions: [['remove', 'atris_c'], ['remove', 'handmaiden'], ['remove', 'sister3'], ['remove', 'sister4'],
               ['spawn', 'echani_c'], ['face', 'echani_c', 'player'],
               ['say', [{ d: 'k2/fight', who: EC, e: [33, 34, 35, 36, 37, 38, 39, 40] }]]] },
           { type: 'clear', obj: 'Win the first bout', from: [['echani', 'echani_c']], then: [{ d: 'k2/fight', who: EC, e: [13, 14] }] },
@@ -841,8 +853,18 @@ export const K2_CAMPAIGNS = {
               ['face', 'kreia', 'player'], ['face', 'atton', 'player'], ['say', [{ d: 'k2/262atton', who: AT, e: [48, 60, 62, 63, 64, 67, 68] }]],
               ['face', 'kreia', 'player'], ['say', [{ d: 'k2/262kreia', own: KR, e: [1, 2, 7, 8, 14, 12, 26] }]],
               ['remove', 'atton'], ['remove', 'kreia'], ['remove', 'baodur']] },
-          { type: 'exit', obj: 'Take the Ebon Hawk', at: [59.6, 96.4], r: 4, join: [['attonAlly', 4, 72], ['kreiaAlly', 1, 73]],
-            then: [{ d: 'k2/atris', own: 'Atris', e: [70, 72, 73, 79, 80, 81, 82, 83, 84, 85] }] },
+          { type: 'exit', obj: 'Take the Ebon Hawk', at: [59.6, 96.4], r: 4, join: [['attonAlly', 4, 72], ['kreiaAlly', 1, 73]] },
+        ],
+      },
+      {
+        // meanwhile, Atris at her window as the Ebon Hawk leaves (atris.dlg 70-85, wp_atriswind_2): she and her handmaiden
+        // talk alone, so the Exile and her party are not there
+        map: 'k2/262tel', title: 'Meanwhile, at the academy', at: [2.7, -52], face: [0, -1], allies: [], meanwhile: true,
+        cast: [person('atris_c', 'p_atrisbb', [2.7, -62.4], [0, -1], { female: true }), person('handmaiden', 'p_handmaidenbb', [2.9, -58.6], [0, -1], { female: true })],
+        steps: [
+          { type: 'scene', obj: 'Meanwhile, at the academy', exit: true,
+            actions: [['spawn', 'atris_c'], ['spawn', 'handmaiden'], ['wait', 0.3],
+              ['say', [{ d: 'k2/atris', own: 'Atris', tag: 'atris_c', shots: true, e: [70, 72, 73, 79, 80, 81, 82, 83, 84, 85] }]]] },
         ],
       },
     ],

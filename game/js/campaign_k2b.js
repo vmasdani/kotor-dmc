@@ -38,7 +38,7 @@ const F = {
     ranged: { range: 16, shots: 1, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1.1 }, { clip: 'b0a2', hit: 0.5, speed: 1.1 }] }, // (was `ranged: true`: no shot list, he never spawned)
     dmgMul: 0.9, cool: 0.6 },
   // the Red Eclipse slavers who board the Ebon Hawk (004ebo)
-  slaverCapt: { name: 'RED ECLIPSE CAPTAIN', body: 'k2/n_trandoshan', tex: 'k2/p_trndoshan02', anim: 'anim_male', weapon: 'w_vbrdblswd_001', hp: 480, walk: 2.5, boss: true, armor: true, dmgMul: 0.95, cool: 0.5 },
+  slaverCapt: { name: 'CAHHMAKT', body: 'k2/n_trandoshan', tex: 'k2/p_trndoshan02', anim: 'anim_male', weapon: 'w_vbrdblswd_001', hp: 480, walk: 2.5, boss: true, armor: true, dmgMul: 0.95, cool: 0.5 },
   mandoNar: { name: 'Mandalorian', body: 'k2/n_mandalorian', tex: 'k2/n_mandalorian01', anim: 'anim_male', weapon: 'w_vbroswrd_001', hp: 150, walk: 2.4, armor: true, dmgMul: 0.8, cool: 0.7 },
 
   // Dxun: maalraas, bomas (c_boma1 uses the bigger boma's rig: its own has no clips) and the zakkeg
@@ -117,12 +117,14 @@ export const K2B_MAPS = {
 const MD = 'Mandalore', TB = 'Colonel Tobin', KV = 'Master Kavar', KX = 'Battle Circle Sergeant', DZ = 'Dezanti Zhug', MS = 'Mandalorian Sentry', DG = 'Dhagon Ghent';
 const MI = 'Mira', VI = 'Visquis', GO = 'Goto', ZK = 'Zez-Kai Ell';
 export const K2B_SPEAKERS = {
-  mira: MI, recapt: 'Red Eclipse Captain', rethug4: 'Red Eclipse Slaver', squik: 'Squik', thugboss: 'Gang Boss', granthug: 'Gran Thug', nadaa: 'Nadaa', redeclipsecrew1: 'Red Eclipse Crewman', redeclipsecrew2: 'Red Eclipse Crewman', redeclipsecrew3: 'Red Eclipse Crewman', hk50: 'HK-50', visquis: VI, hanharr: 'Hanharr', gotovoic: GO, exchangethug3: 'Exchange Thug', exchangethug4: 'Exchange Thug', twinsun1: 'Twin Sun', twinsun2: 'Twin Sun',
+  mira: MI, recapt: 'Cahhmakt', rethug4: 'Red Eclipse Slaver', squik: 'Squik', thugboss: 'Gang Boss', granthug: 'Gran Thug', nadaa: 'Nadaa', redeclipsecrew1: 'Red Eclipse Crewman', redeclipsecrew2: 'Red Eclipse Crewman', redeclipsecrew3: 'Red Eclipse Crewman', hk50: 'HK-50', visquis: VI, hanharr: 'Hanharr', gotovoic: GO, exchangethug3: 'Exchange Thug', exchangethug4: 'Exchange Thug', twinsun1: 'Twin Sun', twinsun2: 'Twin Sun',
   mand: MD, g_mandalore: MD, mandalorian_sentry: MS, mandalorian_sen: MS, mandalorian_se: MS, zuka: 'Zuka', kumus: 'Kumus', npc_davrel: 'Davrel', npc_kelborn: 'Kelborn', npc_bralor: 'Bralor',
   tobin: TB, col_tobin: TB, vaklu: 'General Vaklu', kavar: KV, talia: 'Queen Talia', dhagon: DG,
 };
 
 const MIRA = (pos, face) => person('mira', 'p_mirabb', pos, face, { head: 'k2/p_mirah', female: true });
+const RATRIN = (pos, face) => person('ratrin', 'pmbam', pos, face, { tex: 'k2/pmbamc01', head: 'k2/pmhc03' }); // n_smuggler001: appearance 173, head 53
+const TWIN = (n, pos, face) => person('twinsun' + n, 'n_twiassasin', pos, face, { head: 'k2/n_twiassh0' + n, female: true });
 const K2J = { ...K2, outfit: ROBE };
 // from here on she has the lightsaber Bao-Dur helped her build (user: after the first look at Nar Shaddaa)
 export const K2S = { ...K2J, saber: true };
@@ -211,7 +213,7 @@ export const K2B_CAMPAIGNS = {
             actions: [['face', 'refugee2', 'player'], ['say', [{ d: 'k2/refugee2', who: 'Refugee', e: [0, 4, 5, 6] }]]] },
           { type: 'clear', obj: 'The Exchange heard her: deal with its collectors', spawn: [['trandoshan', -49, 4], ['weequay', -47.6, 8], ['exchGamorrean', -50, 18], ['thugA', -62, 4]] },
           { type: 'scene', obj: 'See the pilot asking about your ship', trigger: [0.4, -23, 4],
-            actions: [['face', 'ratrin', 'player'], ['say', [{ d: 'k2/ratrin', who: 'Ratrin', e: [1] }, { d: 'k2/ratrin', who: AT, e: [2] }, { d: 'k2/ratrin', who: 'Ratrin', e: [3, 4, 5, 6] }]], ['remove', 'ratrin']] },
+            actions: [['face', 'ratrin', 'player'], ['say', [{ d: 'k2/301nar.ratrin', who: 'Ratrin', e: [1] }, { d: 'k2/301nar.ratrin', who: AT, e: [2] }, { d: 'k2/301nar.ratrin', who: 'Ratrin', e: [3, 4, 5, 6] }]], ['remove', 'ratrin']] },
           { type: 'clear', obj: 'Stop the thugs on their way to the Ebon Hawk', trigger: [-92, 26.6, 7],
             spawn: [['thugRodian', -106, 22], ['thugW', -107, 30], ['thugF', -110, 26], ['weequay', -103, 28], ['trandoshanB', -112, 31]] },
           { type: 'exit', obj: 'Go to the docks', at: [0.1, 51], r: 3 },
@@ -222,15 +224,16 @@ export const K2B_CAMPAIGNS = {
         skip: ['killer_droid', 'droid_maint', 'c6e3'],
         steps: [
           { type: 'scene', obj: 'Find the refugee’s husband', trigger: [-64, 44.6, 3.5],
-            actions: [['face', 'lootra', 'player'], ['say', [{ d: 'k2/lootra', who: 'Lootra', e: [13, 16, 17, 18, 32, 34] }]]] },
+            actions: [['face', 'lootra', 'player'], ['say', [{ d: 'k2/303nar.lootra', who: 'Lootra', e: [13, 16, 17, 18, 32, 34] }]]] },
+          // the clan's leader warns her off, then lets her be (303nar mandlead e7, e10): KOTOR has no fight here, Mandalore later takes
+          // this clan back to Dxun
           { type: 'scene', obj: 'Look into the next rooms', trigger: [-30, 37, 4],
-            actions: [['face', 'mand_lead', 'player'], ['say', [{ d: 'k2/mandlead', who: 'Mandalorian', e: [4, 5] }]]] },
-          { type: 'clear', obj: 'Teach the Mandalorians some manners', from: [['mandoNar', 'mand_lead'], ['mandoNarGun', 'mandalorian'], ['mandoNarGun', 'mandalorian']] },
-          { type: 'scene', obj: 'Speak to the Red Eclipse’s crew', trigger: [-31.5, 48, 4],
+            actions: [['face', 'mand_lead', 'player'], ['say', [{ d: 'k2/303nar.mandlead', who: 'Mandalorian', e: [4, 5, 7, 10] }]]] },
+          // a freighter crew waiting on their captain, bored and spoiling for a fight (redcrew1 e2)
+          { type: 'scene', obj: 'Speak to the Red Eclipse crew', trigger: [-31.5, 48, 4],
             actions: [['face', 'redeclipsecrew1', 'player'], ['say', [{ d: 'k2/redcrew1', own: 'Red Eclipse Crewman', e: [1, 2] }]]] },
-          { type: 'clear', obj: 'Beat the slavers', from: [['redEclipse', 'redeclipsecrew1'], ['redEclipse', 'redeclipsecrew2'], ['redEclipse', 'redeclipsecrew3']] },
-          { type: 'clear', obj: 'Deal with the thieves after the launch codes', trigger: [58, 48, 6], say: [{ d: 'k2/303nar.hk50', who: 'HK-50', e: [3, 5, 6] }],
-            spawn: [['hk50', 57, 58.8], ['hk50', 65.4, 55.1], ['hk50', 50, 58]] },
+          { type: 'clear', obj: 'Give the crewmen the fight they want', from: [['redEclipse', 'redeclipsecrew1'], ['redEclipse', 'redeclipsecrew2'], ['redEclipse', 'redeclipsecrew3']] },
+          // (the HK-50s after Vogga's launch codes in the warehouse are T3-M4's, user: not the Exile's fight)
           { type: 'exit', obj: 'Take the news back to the refugees', at: [-84, -18.6], r: 3 },
         ],
       },
@@ -265,23 +268,40 @@ export const K2B_CAMPAIGNS = {
         ],
       },
       {
-        // KOTOR's 004ebo (the same ship, another module): the Red Eclipse have taken the ship, with the pilot who claimed it, and locked up the crew
-        map: 'k2/003ebo', title: 'Nar Shaddaa: Slavers Aboard', at: [66.7, 44.4], face: [0, -1], allies: ['attonAlly', 'baodurAlly'],
-        cast: [person('recapt', 'n_trandoshan', [55.2, 62.5], [-0.8, -0.6], { tex: 'k2/p_trndoshan02' })],
+        // meanwhile (004ebo ratrin.dlg E0-E9): Ratrin, the pilot who said the Hawk was his, walks aboard and runs into the
+        // Red Eclipse's Nikto, who have gassed the ship (board.dlg) and wait for its owner. They knock him out
+        map: 'k2/003ebo', title: 'Meanwhile, aboard the Ebon Hawk', at: [56.4, 52.6], face: [-0.4, 0.9], allies: [], meanwhile: true,
+        cast: [RATRIN([57.6, 47], [-0.5, 0.87]), person('rethug4', 'n_weeq', [53.9, 63.6], [0.2, -1]), person('rethug5', 'n_trandoshan', [50.6, 58.4], [0.6, -0.8], { tex: 'k2/p_trndoshan' })],
         steps: [
-          { type: 'scene', obj: 'Find out who is on your ship', trigger: [66.7, 44.8, 20],
-            actions: [['say', [{ d: 'k2/004ebo.ratrin', who: 'Ratrin (comm)', e: [4, 6, 10, 11] }, { d: 'k2/004ebo.ratrin', who: 'Red Eclipse Captain (comm)', e: [14] }]]] },
+          { type: 'scene', obj: 'Meanwhile, aboard the Ebon Hawk', exit: true,
+            actions: [['wait', 0.3], ['walk', 'ratrin', 53.4, 57.6, 1.2], ['say', [{ d: 'k2/004ebo.ratrin', own: 'Ratrin', tag: 'ratrin', shots: true, e: [2, 3] }]],
+              ['walk', 'rethug4', 53.6, 60.6, 1.6, false], ['walk', 'rethug5', 51.6, 57.1, 1.6], ['face', 'ratrin', 'rethug4'],
+              ['say', [{ d: 'k2/004ebo.ratrin', own: 'Ratrin', tag: 'ratrin', shots: true, e: [4, 5, 6] }]], ['strike', 'rethug5', 'ratrin'], ['wait', 0.8],
+              ['say', [{ d: 'k2/004ebo.ratrin', shots: true, e: [9] }]], ['wait', 0.6]] },
+        ],
+      },
+      {
+        // KOTOR's 004ebo (the same ship, another module): the Red Eclipse under Cahhmakt have taken the ship, with the pilot who
+        // claimed it, and locked up the crew
+        map: 'k2/003ebo', title: 'Nar Shaddaa: Slavers Aboard', at: [66.7, 44.4], face: [0, -1], allies: ['attonAlly', 'baodurAlly'],
+        cast: [person('recapt', 'n_trandoshan', [55.2, 62.5], [-0.8, -0.6], { tex: 'k2/p_trndoshan02' }), RATRIN([52.6, 60.7], [0, -1])],
+        steps: [
           { type: 'clear', obj: 'Clear the slavers out of the garage', trigger: [64, 37, 4],
             spawn: [['slaverGun', 63.8, 31], ['weequay', 58.9, 30.7], ['weequay', 67.3, 34.4], ['slaverGun', 66, 28]] },
           { type: 'clear', obj: 'Take back the main hold', trigger: [55, 43, 4],
             spawn: [['weequay', 48.7, 47], ['slaverGun', 44.7, 46], ['weequay', 46, 41.5], ['slaverGun', 50, 49]] },
           { type: 'clear', obj: 'Let the crew out of the cargo hold', trigger: [36, 33, 5],
             spawn: [['weequay', 31, 31], ['slaverGun', 29, 33], ['weequay', 33, 28]] },
+          // Cahhmakt (cahhmakt.dlg E0, E1, E3): the thief they caught is Ratrin
           { type: 'scene', obj: 'Find their captain', trigger: [51, 59.5, 3.5],
-            actions: [['spawn', 'recapt'], ['face', 'recapt', 'player'], ['say', [{ d: 'k2/004ebo.ratrin', who: 'Red Eclipse Captain', e: [16] }]]] },
-          { type: 'boss', obj: 'Beat the captain of the Red Eclipse', boss: 'slaverCapt', fromNpc: 'recapt', at: [55.2, 62.5],
+            actions: [['spawn', 'recapt'], ['spawn', 'ratrin'], ['play', 'ratrin', 'kneel', true], ['face', 'recapt', 'player'],
+              ['say', [{ d: 'k2/cahhmakt', own: 'Cahhmakt', e: [0, 1, 3] }]]] },
+          { type: 'boss', obj: 'Beat Cahhmakt', boss: 'slaverCapt', fromNpc: 'recapt', at: [55.2, 62.5],
             spawn: [['slaverGun', 49, 64], ['weequay', 48.2, 62]] },
-          { type: 'scene', obj: 'The ship is yours again', exit: true, actions: [['wait', 2.4]] },
+          // Ratrin, let go (ratrin.dlg E10-E13): the ship is hers, he is off
+          { type: 'scene', obj: 'The ship is yours again', exit: true,
+            actions: [['place', 'ratrin', 52.6, 60.7, 0, -1], ['face', 'ratrin', 'player'], ['say', [{ d: 'k2/004ebo.ratrin', own: 'Ratrin', e: [10, 11, 12] }]],
+              ['walk', 'ratrin', 57.6, 47, 2.2], ['remove', 'ratrin']] },
         ],
       },
     ],
@@ -318,6 +338,21 @@ export const K2B_CAMPAIGNS = {
         ],
       },
       {
+        // meanwhile Atton waits in the cantina (306nar attwarn.dlg, "{fade in from 303}{atton walks in first door of cantina}"):
+        // the Twin Suns sit down with him to keep him there as bait for the Exile; he draws on them and they get away
+        // (they meet him again on Goto's yacht: "Next time, strike to kill, not to wound")
+        map: 'k2/306nar', title: 'Nar Shaddaa: The Twin Suns', at: [28.4, -0.3], face: [1, 0], allies: [], play: PLAY_ATTON, people: true,
+        cast: [TWIN(1, [41.4, -6.9], [1, -0.4]), TWIN(2, [40.3, -6.8], [1, -0.4])],
+        steps: [
+          { type: 'scene', obj: 'Find a seat at the bar', trigger: [57.5, -14, 3.5],
+            actions: [['say', [{ d: 'k2/306nar.attwarn', e: [33, 34, 36] }]], ['spawn', 'twinsun1'], ['spawn', 'twinsun2'],
+              ['walk', 'twinsun1', 60.9, -12.9, 1.4, false], ['walk', 'twinsun2', 59.2, -13.7, 1.4], ['face', 'twinsun1', 'player'], ['face', 'twinsun2', 'player'],
+              ['say', [{ d: 'k2/306nar.attwarn', e: [38, 40, 42, 43, 44, 45, 46, 47, 48, 55, 56, 57, 58, 61, 62, 63, 64, 66, 67, 68, 69] }]]] },
+          { type: 'boss', obj: 'Fight off the Twin Suns', boss: 'twinSun1', fromNpc: 'twinsun1', at: [60.9, -12.9], from: [['twinSun2', 'twinsun2']], yieldAt: 0.3 },
+          { type: 'scene', obj: 'They got away', exit: true, actions: [['wait', 1.6]] },
+        ],
+      },
+      {
         map: 'k2/304nar', title: 'Nar Shaddaa: Jekk’Jekk Tarr', at: [3.4, 55.1], face: [-0.71, -0.71], allies: [], play: PLAY_MIRA,
         steps: [
           { type: 'scene', obj: 'Take the Exile’s place', trigger: [0.8, 52.4, 3],
@@ -326,7 +361,8 @@ export const K2B_CAMPAIGNS = {
             spawn: [['aqualish', -12.1, 49.6], ['aqualish', -18.9, 41.7], ['trandoshan', -9.6, 32.9], ['trandoshan', -12.3, 32.9], ['thugW', -10.6, 42.4]] },
           { type: 'clear', obj: 'Clear the second bar', trigger: [12, 22, 6],
             spawn: [['trandoshan', 18.4, 3.6], ['weequay', 11, 0.8], ['weequay', 15.8, 16.4], ['thugRodian', 11.6, 22.6]] },
-          { type: 'boss', obj: 'Beat the captain of the hunters', boss: 'weequayCaptain', at: [36, 10], trigger: [26, 11, 6],
+          // g_thug009: the Jekk'Jekk Tarr's drunk Weequay freighter captain (redcapt.dlg), not a hunters' leader
+          { type: 'boss', obj: 'Get past the drunk Weequay captain', boss: 'weequayCaptain', at: [36, 10], trigger: [26, 11, 6],
             spawn: [['weequay', 36.1, 15.8]] },
           { type: 'scene', obj: 'Go to Visquis’s private rooms', trigger: [-60, 46, 5], exit: true, actions: [['wait', 2.4]] },
         ],
@@ -598,7 +634,7 @@ export const K2B_CAMPAIGNS = {
         cast: [person('tobin', 'n_ondoffm1', [57.2, -45.3], [-0.3, -0.5], { head: 'k2/n_coltobinh' }), person('vaklu', 'n_ondoffm1', [55.9, -46.7], [0.5, 0.5], { head: 'k2/n_genvakluh' })],
         steps: [
           { type: 'scene', obj: 'Walk into the city', trigger: [8, -40, 4],
-            actions: [['spawn', 'tobin'], ['spawn', 'vaklu'], ['say', [{ d: 'k2/cs_vak_1', e: [0, 1, 2, 3, 4, 8, 6] }]], ['remove', 'tobin'], ['remove', 'vaklu']] },
+            actions: [['spawn', 'tobin'], ['spawn', 'vaklu'], ['say', [{ d: 'k2/cs_vak_1', shots: true, e: [0, 1, 2, 3, 4, 8, 6] }]], ['remove', 'tobin'], ['remove', 'vaklu']] },
           { type: 'exit', obj: 'Cross the quarter to the western square', at: [-1.9, 27], r: 3 },
         ],
       },

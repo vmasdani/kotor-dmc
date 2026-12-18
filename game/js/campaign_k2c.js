@@ -139,7 +139,8 @@ export const K2C_SPEAKERS = {
 
 const VISAS = (pos, face) => person('visasmarr', 'p_visasbb', pos, face, { head: 'k2/p_visash', female: true });
 const VROOK = (tag, pos, face) => person(tag, 'pmbnm', pos, face, { head: 'k2/n_vrookh', tex: 'k2/pfbn06' });
-const TRAYA = (tag, pos, face) => person(tag, 'p_kreiaevilbb', pos, face, { female: true });
+const TRAYA = (tag, pos, face) => person(tag, 'p_kreiaevilbb', pos, face, { female: true }); // Traya's robes: the tomb's vision, Trayus
+const KREIA1 = (tag, pos, face) => ({ ...KREIA(pos, face), resref: tag, tag }); // resref too: life.js finds a cast member by resref or tag, and 'kreia' found the first one // Kreia as she still looks at the Council and with Atris (one hand, her robe)
 const SION = (pos, face) => person('darthsion', 'n_darthsion', pos, face);
 const BOSTUCO = (pos, face) => person('bostuco', 'n_ondoffm1', pos, face, { head: 'k2/old_w_m' });
 // parts played as a teammate (see campaign_k2b.js)
@@ -222,7 +223,7 @@ export const K2C_CAMPAIGNS = {
         steps: [
           { type: 'clear', obj: 'Find the mercenaries’ camp', trigger: [297, 84, 6], spawn: [['kinrathG', 288, 97], ['kinrathK', 285, 101], ['kinrathG', 290, 102]] },
           { type: 'scene', obj: 'Speak to the Mandalorians', trigger: [308, 109, 4],
-            actions: [['face', 'mand_lead', 'player'], ['say', [{ d: 'k2/mandlead', own: 'Clan Leader', e: [5, 6, 7, 8, 9, 10, 13] }]]] },
+            actions: [['face', 'mand_lead', 'player'], ['say', [{ d: 'k2/605dan.mandlead', own: 'Clan Leader', e: [5, 6, 7, 8, 9, 10, 13] }]]] },
           { type: 'boss', obj: 'Show them who Mandalore is', boss: 'mandLead', fromNpc: 'mand_lead', at: [311.3, 110.7] },
           { type: 'scene', obj: 'The clan follows you again', exit: true, actions: [['wait', 2.4]] },
         ],
@@ -282,7 +283,7 @@ export const K2C_CAMPAIGNS = {
         steps: [
           { type: 'scene', obj: 'Speak to Zherron',
             actions: [['spawn', 'npc_zherron'], ['face', 'npc_zherron', 'player'], ['say', [{ d: 'k2/601dan.zherron', own: ZH, e: [48, 51, 52, 18, 19] }]],
-              ['spawn', 'npc_azkul'], ['spawn', 'g_merc_az'], ['say', [{ d: 'k2/601dan.azkul', own: AZ, e: [4, 5, 6, 7] }]], ['remove', 'npc_azkul'], ['remove', 'g_merc_az'], ['remove', 'npc_zherron']] },
+              ['spawn', 'npc_azkul'], ['spawn', 'g_merc_az'], ['say', [{ d: 'k2/601dan.azkul', own: AZ, shots: true, e: [4, 5, 6, 7] }]], ['remove', 'npc_azkul'], ['remove', 'g_merc_az'], ['remove', 'npc_zherron']] },
           { type: 'clear', obj: 'Hold the perimeter', join: [['militiaAlly', 318.9, 101.3], ['militiaAlly', 317.4, 99.8], ['militiaAlly', 319, 97.2]],
             spawn: [['merc', 304, 110], ['mercB', 303, 106], ['mercF', 305, 102], ['mercBladeM', 307, 107]] },
           { type: 'clear', obj: 'Stop the flank attack', spawn: [['mercBladeM', 316, 124], ['mercBladeM', 320, 126], ['mercScout', 312, 127], ['trandoshan', 322, 129]] },
@@ -317,16 +318,17 @@ export const K2C_CAMPAIGNS = {
     music: 'k2/mus_bat_700.mp3', par: 720,
     parts: [
       {
-        map: 'k2/701kor', title: 'Korriban: Valley of the Dark Lords', at: [72.6, 226], face: [0, -1], allies: ['visasAlly', 'kreiaAlly'],
+        // Kreia does not set foot on Korriban: her lines come through the Force (701kor's "Invisible Kreia", kreia_kr)
+        map: 'k2/701kor', title: 'Korriban: Valley of the Dark Lords', at: [72.6, 226], face: [0, -1], allies: ['visasAlly', 'mandaloreAlly'],
         steps: [
-          { type: 'scene', obj: 'Walk down into the valley', trigger: [73.8, 208, 5], actions: [['say', [{ d: 'k2/kreia_kr', who: KR, e: [6, 7] }]]] },
+          { type: 'scene', obj: 'Walk down into the valley', trigger: [73.8, 208, 5], actions: [['say', [{ d: 'k2/kreia_kr', who: KF, e: [6, 7] }]]] },
           { type: 'interact', obj: 'Search the dead anyway', at: [73.8, 176.4], r: 3, label: 'BODIES' },
-          { type: 'clear', obj: 'Survive the tombs’ guardians', say: [{ d: 'k2/kreia_kr', who: KR, e: [0, 1] }],
+          { type: 'clear', obj: 'Survive the tombs’ guardians', say: [{ d: 'k2/kreia_kr', who: KF, e: [0, 1] }],
             spawn: [['hssiss', 61.1, 179.3], ['hssiss', 70.9, 165.1], ['hssiss', 79.4, 168], ['hssiss', 88.1, 178]] },
-          { type: 'scene', obj: 'Pass the old excavation', trigger: [84, 141, 7], actions: [['say', [{ d: 'k2/kreia_kr', who: KR, e: [8, 9, 10] }]]] },
+          { type: 'scene', obj: 'Pass the old excavation', trigger: [84, 141, 7], actions: [['say', [{ d: 'k2/kreia_kr', who: KF, e: [8, 9, 10] }]]] },
           { type: 'clear', obj: 'Go on to the academy', trigger: [78, 100, 8], spawn: [['hssiss', 73.4, 116.7], ['hssiss', 80.5, 83]] },
           { type: 'clear', obj: 'Kill the beasts at the door', trigger: [46, 22, 7], spawn: [['tukataK', 36.4, 5.6], ['tukataK', 43, 6], ['tukataK', 38.2, 8], ['tukataK', 40.5, 5.3]] },
-          { type: 'scene', obj: 'Look at the academy’s door', trigger: [38.7, 3.5, 4], exit: true, actions: [['say', [{ d: 'k2/kreia_ac', who: VM, e: [7] }, { d: 'k2/kreia_ac', who: KR, e: [0] }]]] },
+          { type: 'scene', obj: 'Look at the academy’s door', trigger: [38.7, 3.5, 4], exit: true, actions: [['say', [{ d: 'k2/kreia_ac', who: VM, e: [7] }, { d: 'k2/kreia_ac', who: KF, e: [0] }]]] },
         ],
       },
       {
@@ -342,9 +344,10 @@ export const K2C_CAMPAIGNS = {
             ['say', [{ d: 'k2/702kor.sion', who: SI, e: [11, 12, 13, 14, 15, 16, 29, 30] }]]] },
           { type: 'boss', obj: 'Fight Darth Sion', boss: 'sionBoss', fromNpc: 'darthsion', at: [121.5, 73.3],
             spawn: [['sithAssassinD', 113.6, 75.5], ['sithAssassinD', 113.6, 70]], then: [{ d: 'k2/kreia_si', who: KF, e: [0, 1, 2] }] },
-          { type: 'scene', obj: 'He gets up again', actions: [['clearDead'], ['spawn', 'darthsion'], ['arm', 'darthsion', 'w_lghtsbr_001', 'red'], ['face', 'darthsion', 'player'], ['wait', 1.2]] },
-          { type: 'clear', obj: 'Run: cut through his assassins', trigger: [121.5, 96, 5], spawn: [['sithAssassinD', 119.7, 103.9], ['sithAssassinD', 123.4, 104.5], ['sithAssassinD', 121.5, 108]] },
-          { type: 'scene', obj: 'Get to the exit', trigger: [121.5, 152, 4], exit: true, actions: [['say', [{ d: 'k2/702kor.sion', who: SI, e: [2, 3, 4] }]]] },
+          // he rises and calls his assassins off (702kor sion e2-4: "Do not harm her. I command it."), here where he stands
+          { type: 'scene', obj: 'He gets up again', actions: [['clearDead'], ['spawn', 'darthsion'], ['arm', 'darthsion', 'w_lghtsbr_001', 'red'], ['face', 'darthsion', 'player'], ['wait', 1.2],
+            ['say', [{ d: 'k2/702kor.sion', who: SI, e: [2, 3, 4] }]]] },
+          { type: 'exit', obj: 'Get to the exit', at: [121.5, 152], r: 4 },
         ],
       },
     ],
@@ -357,7 +360,6 @@ export const K2C_CAMPAIGNS = {
     parts: [
       {
         map: 'k2/710kor', title: 'Korriban: Shyrack Cave', at: [10.6, 150.8], face: [1, 0], allies: ['visasAlly', 'mandaloreAlly'],
-        cast: [KREIA([236.5, 183.4], [-0.6, -0.8])],
         steps: [
           { type: 'clear', obj: 'Find a way through the cave', trigger: [41.8, 165.4, 7], spawn: [['shyrackK', 57, 164.3], ['shyrackK', 55.3, 167.6], ['tukataK', 59.5, 170.5], ['shyrackK', 64.1, 169.7]] },
           { type: 'clear', obj: 'Cross the first cavern', trigger: [60, 155, 6], spawn: [['shyrackK', 70.6, 147.1], ['shyrackK', 76, 143], ['shyrackK', 80, 146]] },
@@ -366,8 +368,9 @@ export const K2C_CAMPAIGNS = {
           { type: 'clear', obj: 'Fight on', trigger: [176, 138, 7], spawn: [['shyrackW', 183.4, 141.8], ['shyrackW', 190.5, 137.7], ['tukataK', 188.1, 143.2], ['tukataK', 190.8, 146]] },
           { type: 'clear', obj: 'You are being followed', trigger: [210, 136.3, 5], spawn: [['sithAssassinD', 202.1, 137.1], ['sithAssassinD', 203, 135.5], ['sithAssassinD', 222.6, 135.6], ['sithAssassinD', 225.7, 136]] },
           { type: 'clear', obj: 'Kill the guardians of the tomb', trigger: [230, 166, 7], spawn: [['hssiss', 232.9, 179.1], ['hssiss', 235.7, 177.2]] },
-          { type: 'scene', obj: 'Speak to Kreia', trigger: [234.5, 180, 4],
-            actions: [['spawn', 'kreia'], ['face', 'kreia', 'player'], ['say', [{ d: 'k2/sec_tomb', who: KR, e: [7, 8] }]]] },
+          // sec_tomb is the invisible Kreia's (kreia_invis.utp, "for telepathic conversation")
+          { type: 'scene', obj: 'Listen to Kreia’s voice at the door', trigger: [234.5, 180, 4],
+            actions: [['say', [{ d: 'k2/sec_tomb', who: KF, e: [7, 8] }]]] },
           { type: 'exit', obj: 'Enter the tomb, alone', at: [240.6, 186.6], r: 3 },
         ],
       },
@@ -398,8 +401,9 @@ export const K2C_CAMPAIGNS = {
     ],
   },
 
-  // Dxun again (410, 411): the Sith wake something in Freedon Nadd's tomb while the Exile is in Iziz. A
-  // teammates' mission in KOTOR too: Mandalore leads the attack outside, Visas goes in to the ritual
+  // Dxun again (410, 411): the Sith wake something in Freedon Nadd's tomb while the Exile is in Iziz. Played by the
+  // teammates (user: parts played as a teammate): Mandalore leads the attack outside, Visas goes in to the ritual. In
+  // KOTOR the Exile enters the tomb herself, before the civil war; the crew's fight there is the Sith attack on the camp
   dxunTomb: {
     ...K2S, name: 'Dxun: Tomb of Freedon Nadd', blurb: 'The Sith are waking an old tomb. The Exile is needed in Iziz: her crew goes instead',
     music: 'k2/mus_bat_400.mp3', par: 780,
@@ -436,7 +440,7 @@ export const K2C_CAMPAIGNS = {
             spawn: [['sithOfficer', 0, 244], ['sithElite', -2, 248], ['sithElite', 1.7, 248.2], ['sithTrooper2', -0.2, 252]] },
           { type: 'clear', obj: 'Kill the last guards', trigger: [0, 264, 6], spawn: [['dkJediDbl', 0, 278], ['dkJedi', -2.5, 280], ['dkJediF', 2.5, 280]] },
           { type: 'scene', obj: 'Break the ritual', trigger: [0.4, 291, 4],
-            actions: [['face', 'ritual_leader', 'player'], ['say', [{ d: 'k2/ritlead', who: 'Ritual Leader', e: [2, 3, 4, 6, 7, 8, 14, 15, 16, 19] }]]] },
+            actions: [['face', 'ritual_leader', 'player'], ['say', [{ d: 'k2/ritlead', who: 'Ritual Leader', e: [2, 6, 7, 8, 14, 15, 16, 19] }]]] },
           { type: 'boss', obj: 'Beat the ritual leader', boss: 'ritualLead', fromNpc: 'ritual_leader', at: [0.3, 298.5], spawn: [['dkJedi', -2.6, 302.3], ['dkJedi', 3.6, 302.1], ['dkJediF', 0.4, 303.7]] },
           { type: 'scene', obj: 'The tomb is silent', exit: true, actions: [['wait', 2.4]] },
         ],
@@ -510,7 +514,7 @@ export const K2C_CAMPAIGNS = {
       {
         map: 'k2/506ond', dropped: ['ff_outer'], title: 'Royal Palace: Throne Room', at: [0, 72], face: [0, 1], allies: ['kreiaAlly', 'discipleAlly'], people: ['vaklu', 'talia', 'tobin'],
         cast: [person('kavar', 'pmbnm', [3.8, 180], [-0.8, -0.3], { head: 'k2/n_mastkavarh', tex: 'k2/pfbn06' }), person('kadron', 'n_ondoffm1', [3, 187], [-1, -0.3], { head: 'k2/pmhc03' }),
-          KREIA([0.6, 95.5], [-0.8, -0.6])],
+        ],
         steps: [
           { type: 'scene', obj: 'Catch up with Colonel Tobin', trigger: [0, 86, 4],
             actions: [['face', 'tobin', 'player'], ['say', [{ d: 'k2/506ond.tobin', who: TB, e: [21, 22] }]], ['die', 'tobin'], ['wait', 0.8]] },
@@ -524,8 +528,19 @@ export const K2C_CAMPAIGNS = {
             actions: [['clearDead'], ['spawn', 'vaklu'], ['spawn', 'kadron'], ['say', [{ d: 'k2/506ond.vaklu', own: 'General Vaklu', e: [40, 41, 43, 44, 54, 55, 56, 58, 62, 49, 50] }]], ['remove', 'vaklu']] },
           { type: 'scene', obj: 'Speak to Master Kavar',
             actions: [['spawn', 'kavar'], ['face', 'kavar', 'player'], ['say', [{ d: 'k2/506ond.kavar', own: KV, e: [7, 8, 9, 10, 11, 12] }]], ['say', [{ d: 'k2/506ond.kavar', own: KV, e: [4, 5] }]]] },
-          { type: 'scene', obj: 'Leave Iziz', exit: true,
-            actions: [['wait', 0.6], ['spawn', 'kreia'], ['say', [{ d: 'k2/506kreia', own: KR, e: [1, 2, 3, 4, 5, 6, 7, 8] }]]] },
+          { type: 'scene', obj: 'Leave Iziz', exit: true, actions: [['wait', 1.2]] },
+        ],
+      },
+      {
+        // meanwhile (506kreia; 506ond's wp_tobin_dead / wp_kreia_t): Kreia finds Tobin alive where he fell, heals him and lies
+        // to him, "I am with Vaklu", so he runs to the Sith. The Exile never sees it
+        map: 'k2/506ond', dropped: ['ff_outer', 'ff_inner'], title: 'Meanwhile, in the palace', at: [0, 92], face: [0, 1], allies: [], meanwhile: true, people: ['tobin'],
+        cast: [KREIA([-1.2, 101.4], [0.56, -0.83])],
+        steps: [
+          { type: 'scene', obj: 'Meanwhile, in the palace', exit: true,
+            actions: [['place', 'tobin', -0.2, 99.7, 0.56, 0.83], ['die', 'tobin'], ['wait', 0.8], ['spawn', 'kreia'], ['face', 'kreia', 'tobin'],
+              ['say', [{ d: 'k2/506kreia', own: KR, tag: 'kreia', shots: true, e: [1, 2] }]], ['place', 'tobin', -0.2, 99.7, -0.56, 0.83], ['face', 'tobin', 'kreia'],
+              ['say', [{ d: 'k2/506kreia', own: KR, tag: 'kreia', shots: true, e: [3, 4, 5, 6, 7, 8] }]], ['walk', 'tobin', -0.4, 80, 2.4], ['remove', 'tobin']] },
         ],
       },
     ],
@@ -538,7 +553,7 @@ export const K2C_CAMPAIGNS = {
     parts: [
       {
         map: 'k2/650dan', title: 'Dantooine: The Council', at: [82.1, 117.5], face: [0, -1], allies: [], people: ['vrook', 'zezkaiell', 'kavar'],
-        cast: [{ ...KREIA([85.4, 99.5], [-0.4, 1]), tag: 'kreia_a' }, TRAYA('kreia', [95.5, 43], [0.7, -0.7])],
+        cast: [KREIA1('kreia_a', [85.4, 99.5], [-0.4, 1]), KREIA1('kreia', [95.5, 43], [0.7, -0.7])], // 650dan's p_kreia00x: appearance 627, one hand
         steps: [
           { type: 'scene', obj: 'Walk to the Council chamber', trigger: [83.5, 102, 4],
             actions: [['spawn', 'kreia_a'], ['face', 'kreia_a', 'player'], ['say', [{ d: 'k2/650kreia', who: KR, e: [17, 19, 22, 23, 24, 27] }]]] },
@@ -559,10 +574,16 @@ export const K2C_CAMPAIGNS = {
       },
       {
         map: 'k2/262tel', title: 'Telos: Atris', at: [2.7, -12], face: [0, -1], allies: [],
-        cast: [person('atris', 'p_atrisbb', [2.6, -55], [0, 1], { female: true }), TRAYA('kreia_t', [4.6, -57], [-0.6, 0.8])],
+        // Kreia: 262tel's p_kreia002 (KreiaEvil, kreatris), appearance 627
+        cast: [person('atris', 'p_atrisbb', [2.6, -55], [0, 1], { female: true }), KREIA1('kreia_t', [4.6, -57], [-0.6, 0.8]),
+          person('sister_r', 'p_handmaidenbb', [2.6, -23], [0, 1], { female: true })],
         steps: [
+          // her handmaidens meet the Exile first and attack (262tel sister.dlg: "You have returned. Why?" ... "Sisters, attack!")
+          { type: 'scene', obj: 'Return to the academy', trigger: [2.6, -17, 4],
+            actions: [['spawn', 'sister_r'], ['face', 'sister_r', 'player'], ['say', [{ d: 'k2/262tel.sister', who: 'Handmaiden', e: [2, 1] }]]] },
+          { type: 'clear', obj: 'Fight Atris’s handmaidens', from: [['echani', 'sister_r']], spawn: [['echani', 0.4, -27], ['echani', 4.8, -27], ['echaniStaff', 2.6, -31]] },
           { type: 'scene', obj: 'Find Atris among the holocrons', trigger: [2.6, -40, 5],
-            actions: [['spawn', 'atris'], ['spawn', 'kreia_t'], ['face', 'kreia_t', 'atris'], ['say', [{ d: 'k2/kreatris', own: KR, e: [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33] }]], ['remove', 'kreia_t'],
+            actions: [['spawn', 'atris'], ['spawn', 'kreia_t'], ['face', 'kreia_t', 'atris'], ['say', [{ d: 'k2/kreatris', own: KR, tag: 'kreia_t', e: [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33] }]], ['remove', 'kreia_t'],
               ['face', 'atris', 'player'], ['arm', 'atris', 'w_lghtsbr_001', 'blue'], ['say', [{ d: 'k2/262tel.atris', who: 'Atris', e: [26, 27, 28] }]]] },
           { type: 'boss', obj: 'Beat Atris', boss: 'atrisBoss', fromNpc: 'atris', at: [2.6, -55] },
           { type: 'scene', obj: 'Leave her with her holocrons', exit: true, actions: [['wait', 2.6]] },
@@ -621,8 +642,10 @@ export const K2C_CAMPAIGNS = {
     parts: [
       {
         map: 'k2/851nih', title: 'Ravager: Command Deck', at: [-3.5, 72], face: [0.2, -1], allies: ['mandaloreAlly', 'visasAlly'], people: ['tobin'],
+        // Zuka, who leads the boarding (851mand; 851nih's sp_zuka / wp_zuka_move): he reports to Mandalore in person
+        cast: [person('zuka', 'n_mandalorian', [-2.6, 67.6], [-0.2, 1], { tex: 'k2/n_mandalorian01' })],
         steps: [
-          { type: 'scene', obj: 'Hear the plan', actions: [['say', [{ d: 'k2/851mand', own: 'Zuka', e: [5, 6, 7, 8, 13, 14] }]]] },
+          { type: 'scene', obj: 'Hear the plan', actions: [['spawn', 'zuka'], ['face', 'zuka', 'player'], ['say', [{ d: 'k2/851mand', own: 'Zuka', e: [5, 6, 7, 8, 13, 14] }]], ['remove', 'zuka']] },
           { type: 'clear', obj: 'Fight into the ship', trigger: [-2.6, 62, 5], spawn: [['sithCommando', 12.1, 62.3], ['sithCommando', 14.5, 57], ['sithCommando', -13, 57.8], ['sithTrooper2', 17, 60]] },
           { type: 'clear', obj: 'Take the east corridor', trigger: [17, 56, 5], spawn: [['sithCommando', 21, 44], ['sithCommando', 23, 45], ['sithTrooper2', 19, 43]] },
           { type: 'clear', obj: 'Clear the crew deck', trigger: [21.1, 36, 4.5], spawn: [['sithOfficer', 21.5, 17.7], ['sithTrooper2', 23.4, 21.3], ['sithTrooper2', 19.1, 21.3], ['sithCommando', 25.6, 23.6], ['sithCommando', 17, 23.9]] },
@@ -658,7 +681,7 @@ export const K2C_CAMPAIGNS = {
         cast: [person('carth', 'pmbdm', [-57.6, -25.4], [0, -1], { head: 'k2/p_carthh', tex: 'k2/pmbd02' })],
         steps: [
           { type: 'scene', obj: 'Speak to Admiral Onasi', exit: true,
-            actions: [['spawn', 'carth'], ['face', 'carth', 'player'], ['say', [{ d: 'k2/carthend', who: CO, e: [7, 8, 10, 11, 48] }]], ['say', [{ d: 'k2/carthend', who: CO, e: [23, 24, 25, 27, 33, 35, 37] }]]] },
+            actions: [['spawn', 'carth'], ['face', 'carth', 'player'], ['say', [{ d: 'k2/221tel.carthend', who: CO, e: [7, 8, 10, 11, 48] }]], ['say', [{ d: 'k2/221tel.carthend', who: CO, e: [23, 24, 25, 27, 33, 35, 37] }]]] },
         ],
       },
     ],
