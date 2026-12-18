@@ -1768,8 +1768,7 @@ class Game {
         input.move = mv;
       }
       this.campaign.update(rawDt, input);
-      const cm = this.campaign.modal;
-      document.body.classList.toggle('talking', cm === 'talk' || cm === 'cut');
+      const cm = this.campaign.modal; // (the letterbox class: campaign.js update)
       const cc = (this.campaign.modal === 'cut' || this.campaign.modal === 'talk') && this.campaign.cutCam;
       this.setFov(cc ? cc.fov : 0);
       this.hemi.intensity = this.campaign.lit ? 2.6 : 0.9; // a scene in a dark corner: faces have to be seen
@@ -1791,9 +1790,6 @@ class Game {
     input.enabled = true;
     this.setFov(0);
     this.hemi.intensity = 0.9; this.key.intensity = 0;
-    if (this.campaign) {
-      document.body.classList.remove('talking');
-    }
 
     let dt = rawDt;
     if (this.hitstop > 0) { this.hitstop -= rawDt; dt = rawDt * 0.05; }

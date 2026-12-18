@@ -3056,7 +3056,7 @@ export class Campaign {
       mark: add('campMark', '<i></i><span></span>'),
       use: add('campUse', '<span></span><div><i></i></div>'),
       dlg: add('campDlg', '<b></b><p></p><ol></ol><small>A / Space ▶</small>', document.body),
-      bars: add('talkBars', '<i></i>', document.body),
+      bars: add('talkBars', '<i></i><i></i>', document.body),
       fade: add('campFade', '', document.body),
       res: add('campRes', '', document.body),
     };
@@ -3383,6 +3383,10 @@ export class Campaign {
     const g = this.game;
     this.life?.update(dt);
     this._lipTick(); // after everybody's own animation: it puts the face back at rest
+    // letterbox for the whole of a scene, not only while somebody speaks (user: the wordless stretches,
+    // people walking or shooting between two lines, played without the bars)
+    const inScene = this.step?.type === 'scene' && this.active?.started && !this.active.finished;
+    document.body.classList.toggle('talking', this.modal === 'talk' || this.modal === 'cut' || (inScene && this.modal !== 'movie' && this.modal !== 'results'));
     if (this.part.meanwhile) this._cutHide(true);
     this.tank?.update(dt);
     if (this.modal === 'movie') { this.movie?.tick(dt, input); return; }
