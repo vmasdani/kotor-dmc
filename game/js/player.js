@@ -996,8 +996,9 @@ export class Player {
             this._airDash = (this._airDash || 0) + 1;
             return true;
           }
-          // Yamato: B with the stick at rest = Trick Up (DMC5); with the stick = the Trick dodge
-          if (g.moveset === 'yamato' && !this.command() && this.moveDir.length() <= 0.3) return this.startAction('trickUp');
+          // Yamato: B with the stick = the Trick dodge; (user) with the stick at rest, nothing (it was Trick Up, the
+          // teleport straight up)
+          if (g.moveset === 'yamato' && !this.command() && this.moveDir.length() <= 0.3) return false;
           const c = this.command() || (this.moveDir.length() > 0.3 ? 'fwd' : 'back');
           return this.startAction({ fwd: 'trickF', back: 'trickB', left: 'trickL', right: 'trickR' }[c]);
         }

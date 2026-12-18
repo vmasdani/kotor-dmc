@@ -561,42 +561,43 @@ const TK_SHARED = {
   tkDuckL: { anim: 'tkDuckL', kind: 'evade', name: 'Ducking', iframes: 0.35, cancel: 0.4, end: 0.55 },
   tkDuckR: { anim: 'tkDuckR', kind: 'evade', name: 'Ducking', iframes: 0.35, cancel: 0.4, end: 0.55 },
 };
+// (user: Punch hit too hard: 5 s of mashing Y did 286, second only to Makashi) every damage value x0.7
 export const BALROG_ACTIONS = {
   ...TK_SHARED,
-  combo1: { ...TK, anim: 'combo1', name: 'Echani', dmg: 6, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo2', pauseNext: undefined },
-  combo2: { ...TK, anim: 'combo2', name: 'Echani', dmg: 6, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, pauseAt: 0.3, end: 0.42, next: 'combo3', pauseNext: 'tkBody1' },
-  combo3: { ...TK, anim: 'combo3', name: 'Echani', dmg: 7, push: 1.5, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo4', pauseNext: undefined },
-  combo4: { ...TK, anim: 'combo4', name: 'Echani Finisher', dmg: 12, push: 7, hits: [[0.02, 0.12]], cancel: 0.3, end: 0.5, next: null, pauseNext: undefined },
-  tkBody1: { ...TK, anim: 'tkBody1', name: 'Body Blow', dmg: 8, push: 1, hits: [[0.01, 0.08], [0.28, 0.35]], cancel: 0.42, end: 0.52, next: 'tkBody2' },
-  tkBody2: { ...TK, anim: 'tkBody2', name: 'Body Blow', dmg: 9, push: 6, hits: [[0.1, 0.24], [0.27, 0.34]], cancel: 0.42, end: 0.55, next: null, heavyFx: true },
+  combo1: { ...TK, anim: 'combo1', name: 'Echani', dmg: 4, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo2', pauseNext: undefined },
+  combo2: { ...TK, anim: 'combo2', name: 'Echani', dmg: 4, push: 1, hits: [[0.04, 0.14]], cancel: 0.18, pauseAt: 0.3, end: 0.42, next: 'combo3', pauseNext: 'tkBody1' },
+  combo3: { ...TK, anim: 'combo3', name: 'Echani', dmg: 5, push: 1.5, hits: [[0.04, 0.14]], cancel: 0.18, end: 0.42, next: 'combo4', pauseNext: undefined },
+  combo4: { ...TK, anim: 'combo4', name: 'Echani Finisher', dmg: 8, push: 7, hits: [[0.02, 0.12]], cancel: 0.3, end: 0.5, next: null, pauseNext: undefined },
+  tkBody1: { ...TK, anim: 'tkBody1', name: 'Body Blow', dmg: 6, push: 1, hits: [[0.01, 0.08], [0.28, 0.35]], cancel: 0.42, end: 0.52, next: 'tkBody2' },
+  tkBody2: { ...TK, anim: 'tkBody2', name: 'Body Blow', dmg: 6, push: 6, hits: [[0.1, 0.24], [0.27, 0.34]], cancel: 0.42, end: 0.55, next: null, heavyFx: true },
   streak: { name: 'Lothian Hook', ex: undefined, rootScale: 0.6 },              // (user: too long) ~2.5 m with the hit (clips: 2.6 + 2.3 m)
   // (user) the Lothian Hook strikes twice, DMC5 style: Y during the hook = the second strike
-  streakSlash: { name: 'Lothian Hook', dmg: 14, push: 4, hits: [[0.02, 0.16]], range: 3, cancel: 0.28, end: 0.42, next: 'tkHook2', nextAnyCmd: true, tk: true, rootScale: 0.5 },
-  tkHook2: { ...TK, anim: 'tkHook2', name: 'Lothian Hook', dmg: 16, push: 10, hits: [[0.1, 0.24]], range: 3, cancel: 0.42, end: 0.52, next: null, heavyFx: true },
+  streakSlash: { name: 'Lothian Hook', dmg: 10, push: 4, hits: [[0.02, 0.16]], range: 3, cancel: 0.28, end: 0.42, next: 'tkHook2', nextAnyCmd: true, tk: true, rootScale: 0.5 },
+  tkHook2: { ...TK, anim: 'tkHook2', name: 'Lothian Hook', dmg: 11, push: 10, hits: [[0.1, 0.24]], range: 3, cancel: 0.42, end: 0.52, next: null, heavyFx: true },
   // B: Middle Break (user: just one punch; the barrage persists while Dante keeps attacking; no
   // whirlwind, the effect like Niman's Y): one straight punch, then unseen blows keep landing on the
   // target (or the spot ahead) and whoever is next to it, each a flash of light like Niman's phantom
   // cuts (barrage: player.js updateBarrages). The punch recovers fast, so Y and the rest follow
-  tkWeave: { ...TK, anim: 'tkWeave', name: 'Middle Break', dmg: 8, push: 2, hits: [[0.02, 0.12]], range: 3, noExceed: true, cancel: 0.2, end: 0.35, magnet: 5,
-    barrage: { dur: 1.25, every: 0.15, dmg: 3, r: 1.8, ahead: 2.4 } }, // (user: half as long)
-  highRoller: { name: 'Beast Uppercut', dmg: 12, hits: [[0.12, 0.26]], followAt: 0.26, cancel: 0.36, end: 0.5, ex: undefined },
+  tkWeave: { ...TK, anim: 'tkWeave', name: 'Middle Break', dmg: 6, push: 2, hits: [[0.02, 0.12]], range: 3, noExceed: true, cancel: 0.2, end: 0.35, magnet: 5,
+    barrage: { dur: 1.25, every: 0.15, dmg: 2, r: 1.8, ahead: 2.4 } }, // (user: half as long)
+  highRoller: { name: 'Beast Uppercut', dmg: 8, hits: [[0.12, 0.26]], followAt: 0.26, cancel: 0.36, end: 0.5, ex: undefined },
   // lock-on + forward + B: Minimum Dragon; B again (lock-on still held is fine) = Rising Dragon,
   // up into the air with the enemy; B again = Divine Dragon (nextBAny: player.js cancel path)
-  tkMinDragon: { ...TK, anim: 'tkMinDragon', name: 'Minimum Dragon', dmg: 14, push: 2, hits: [[0.12, 0.26]], cancel: 0.3, end: 0.5, magnet: 5,
+  tkMinDragon: { ...TK, anim: 'tkMinDragon', name: 'Minimum Dragon', dmg: 10, push: 2, hits: [[0.12, 0.26]], cancel: 0.3, end: 0.5, magnet: 5,
     nextB: 'highRollerUp', nextBAny: true },
-  highRollerUp: { ...TK, anim: 'highRollerUp', name: 'Rising Dragon', dmg: 18, push: 1, launch: 9.5, launchSelf: 10, hits: [[0.08, 0.45]], cancel: 0.45, end: 1,
+  highRollerUp: { ...TK, anim: 'highRollerUp', name: 'Rising Dragon', dmg: 13, push: 1, launch: 9.5, launchSelf: 10, hits: [[0.08, 0.45]], cancel: 0.45, end: 1,
     nextB: 'tkDDragon', nextBAny: true, heavyFx: true, whirl: true }, // whirl: the rising whirlwind (player.js startAction)
-  tkDDragon: { ...TK, anim: 'tkDDragon', air: true, name: 'Divine Dragon', dmg: 10, push: 0.5, hover: 3, hits: [[0.1, 0.9]], speed: 0.5, cancel: 1, end: 1, then: 'tkDDragonEnd' },
-  tkDDragonEnd: { ...TK, anim: 'tkDDragonEnd', air: true, name: 'Divine Dragon', dmg: 9, push: 1, hover: 2.5, juggle: -6, range: 3,
+  tkDDragon: { ...TK, anim: 'tkDDragon', air: true, name: 'Divine Dragon', dmg: 7, push: 0.5, hover: 3, hits: [[0.1, 0.9]], speed: 0.5, cancel: 1, end: 1, then: 'tkDDragonEnd' },
+  tkDDragonEnd: { ...TK, anim: 'tkDDragonEnd', air: true, name: 'Divine Dragon', dmg: 6, push: 1, hover: 2.5, juggle: -6, range: 3,
     hits: [[0.04, 0.12], [0.18, 0.26], [0.32, 0.4], [0.46, 0.54], [0.62, 0.75]], lastMul: 3, cancel: 0.85, end: 0.9, grand: { stop: 0.2, last: true, scale: 0.7 } },
-  backFwd: { ...TK, anim: 'tkCork', name: 'Corkscrew Blow', skill: undefined, exByLv: undefined, ex: undefined, dmg: 26, push: 10,
+  backFwd: { ...TK, anim: 'tkCork', name: 'Corkscrew Blow', skill: undefined, exByLv: undefined, ex: undefined, dmg: 18, push: 10,
     hits: [[0.08, 0.18], [0.55, 0.62]], range: 3, cancel: 0.66, end: 0.7, next: null, magnet: 6, heavyFx: true },
-  air1: { name: 'Aerial Punch', dmg: 7, hits: [[0.15, 0.24], [0.27, 0.34]], range: 2.5, cancel: 0.42, end: 0.62, next: 'air2' },
-  air2: { pauseNext: undefined, name: 'Aerial Punch Finisher', dmg: 12, hits: [[0.3, 0.4]], range: 2.6, push: 6, juggle: -6, hover: 2, cancel: 0.5, end: 0.7, next: null },
+  air1: { name: 'Aerial Punch', dmg: 5, hits: [[0.15, 0.24], [0.27, 0.34]], range: 2.5, cancel: 0.42, end: 0.62, next: 'air2' },
+  air2: { pauseNext: undefined, name: 'Aerial Punch Finisher', dmg: 8, hits: [[0.3, 0.4]], range: 2.6, push: 6, juggle: -6, hover: 2, cancel: 0.5, end: 0.7, next: null },
   split: { name: 'Shocking', ex: undefined }, splitLand: { name: 'Shocking' },
   // air B: Cruiser Dive (user: it never hit an enemy in the air): homes in on the target and hits on
   // the way down (Payline's homing and hit window), then the Shocking slam on landing
-  payline: { name: 'Cruiser Dive', land: 'splitLand', dmg: 16, range: 2.8, dive: true, diveVel: [12, -14] },
+  payline: { name: 'Cruiser Dive', land: 'splitLand', dmg: 11, range: 2.8, dive: true, diveVel: [12, -14] },
   // lock-on + back + B: Real Impact (user: impact, pause freeze, impact, impact flying up). The
   // punch lands = the world freezes on the blow while Dante holds the pose; the clip's second
   // burst of motion = the second impact; then the flying uppercut (tkImpactUp): Dante rises with
@@ -604,15 +605,15 @@ export const BALROG_ACTIONS = {
   // first hit). endOnHit / thenOnHit: player.js update; grand.stop per hit window
   // (user: too slow; the first effect fired before the fist landed) the hit opens as the punch
   // reaches full extension (clip 0.465: its motion stops there), not while it is still travelling
-  tkImpact: { ...TK, anim: 'tkImpact', name: 'Real Impact', dmg: 10, push: 0.2, hits: [[0.465, 0.52], [0.79, 0.86]], range: 2.8, arc: 0, cancel: 1, end: 0.6,
+  tkImpact: { ...TK, anim: 'tkImpact', name: 'Real Impact', dmg: 7, push: 0.2, hits: [[0.465, 0.52], [0.79, 0.86]], range: 2.8, arc: 0, cancel: 1, end: 0.6,
     endOnHit: 0.87, thenOnHit: 'tkImpactUp', speed: 1.9, magnet: 6, noExceed: true, grand: { stop: [0.4, 0.12], scale: [1, 0.8] } },
-  tkImpactUp: { ...TK, anim: 'tkImpactUp', air: true, name: 'Real Impact', dmg: 60, push: 1, launch: 11, launchSelf: 10, hits: [[0.3, 0.6]], range: 3.4, arc: -0.3,
+  tkImpactUp: { ...TK, anim: 'tkImpactUp', air: true, name: 'Real Impact', dmg: 42, push: 1, launch: 11, launchSelf: 10, hits: [[0.3, 0.6]], range: 3.4, arc: -0.3,
     speed: 0.9, cancel: 1, end: 1, magnet: 4, noExceed: true, grand: { stop: 0.25, scale: 1.6 }, whirl: true },
-  tkImpactAir: { ...TK, anim: 'tkImpactAir', air: true, name: 'Real Impact', dmg: 30, push: 10, juggle: -8, hits: [[0.4, 0.62]], range: 3, arc: 0,
+  tkImpactAir: { ...TK, anim: 'tkImpactAir', air: true, name: 'Real Impact', dmg: 21, push: 10, juggle: -8, hits: [[0.4, 0.62]], range: 3, arc: 0,
     cancel: 0.75, end: 0.9, magnet: 6, heavyFx: true, noExceed: true },
-  tkSwitch: { ...TK, anim: 'tkSwitch', name: 'Switch Punch', dmg: 7, push: 3, hits: [[0.04, 0.1], [0.17, 0.22]], cancel: 0.35, end: 0.45 },
-  tkSwitchAir: { ...TK, anim: 'tkSwitchAir', air: true, hover: 2, name: 'Switch Punch', dmg: 8, push: 3, hits: [[0.05, 0.13], [0.21, 0.29]], cancel: 0.4, end: 0.55 },
-  tkFlare: { ...TK, anim: 'tkFlare', name: 'Flare-Up', dmg: 16, push: 9, hits: [[0.12, 0.24], [0.33, 0.42]], range: 3.6, arc: -1, cancel: 0.5, end: 0.62,
+  tkSwitch: { ...TK, anim: 'tkSwitch', name: 'Switch Punch', dmg: 5, push: 3, hits: [[0.04, 0.1], [0.17, 0.22]], cancel: 0.35, end: 0.45 },
+  tkSwitchAir: { ...TK, anim: 'tkSwitchAir', air: true, hover: 2, name: 'Switch Punch', dmg: 6, push: 3, hits: [[0.05, 0.13], [0.21, 0.29]], cancel: 0.4, end: 0.55 },
+  tkFlare: { ...TK, anim: 'tkFlare', name: 'Flare-Up', dmg: 11, push: 9, hits: [[0.12, 0.24], [0.33, 0.42]], range: 3.6, arc: -1, cancel: 0.5, end: 0.62,
     noExceed: true, heavyFx: true },
 };
 export const BALROG_KICK_ACTIONS = {

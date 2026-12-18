@@ -9,6 +9,10 @@ import * as THREE from 'three';
 import { KModel, KAnimator, fetchModels, makeProp, addSaberBlade, fetchRetry } from './kotor.js';
 import { txiFlags, flipbook } from './world.js';
 
+// about the light the scene gives a door's upright face, on the rooms' lightmap scale: the hemisphere light (0.9) reaches a
+// standard material as colour / PI, about 0.2
+const BASE_LIT = 0.2;
+
 const _v = new THREE.Vector3();
 const NEAR = 55;          // m: NPCs further than this from the player skip animation updates
 const MAX_NPCS = 40;
@@ -201,6 +205,7 @@ export class Life {
       m.root.position.set(p.pos[0], p.pos[1], p.pos[2]);
       w.group.add(m.root);
       this.props.push({ rec: p, model: m });
+      this._relight(m);
       if (p.model.startsWith('k2/') || /fccage/.test(p.model)) this._glow(m); // (KOTOR 1: the Leviathan's torture cages)
     }
   }
@@ -229,6 +234,23 @@ export class Life {
 
   // KOTOR 2 props with energy fields (Peragus force cages) and the force field doors of both games: those
   // panels are glow, not solid sheets. Their pictures are flipbooks
+  // doors and props carry no baked light, so the area's light knob (world.js LM_GAIN / LM_LIFT / LM_FILL) passed them
+  // by: in the areas made brighter they stayed dark against the walls (user). The same rise for them (World.lightBoost),
+  // as light of their own (emissive, their own texture) on top of what the scene lights give them (BASE_LIT)
+  async _relight(m, n = null) {
+    const w = this.game.world;
+    if (!w?.lightBoost) return;
+    m.root.updateMatrixWorld(true);
+    const b = await w.lightBoost(m.root.getWorldPosition(new THREE.Vector3()), n);
+    if (!b) return;
+    const k = Math.min(2.5, BASE_LIT * (b.mul - 1) + b.add);
+    if (k <= 0.02) return;
+    m.root.traverse((o) => {
+      const mt = o.isMesh && o.material;
+      if (!mt?.map || mt.isMeshBasicMaterial || !mt.emissive) return;
+      mt.emissive.setRGB(1, 1, 1); mt.emissiveMap = mt.map; mt.emissiveIntensity = k; mt.needsUpdate = true;
+    });
+  }
   _glow(m, opacity = 0.28) {
     txiFlags().then((f) => m.root.traverse((o) => {
       const t = o.isMesh && o.material?.map?.name;
@@ -283,6 +305,7 @@ export class Life {
       if (this.pass.has(d.tag)) m.root.visible = false;
       w.group.add(m.root);
       this._glow(m, 0.14);
+      this._relight(m, { x: -Math.sin(d.bearing), z: -Math.cos(d.bearing) }); // the door's normal (its plane: ax, az below)
       // KOTOR 2's force field doors: their clips push the field metres away through the walls while it
       // fades out; here it just switches off
       const A = /(dor_per0[46]|mydoor2)$/.test(d.model) ? null : K[doorAnim(d.model)];

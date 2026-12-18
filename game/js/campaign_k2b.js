@@ -229,8 +229,6 @@ export const K2B_CAMPAIGNS = {
           { type: 'scene', obj: 'Speak to the Red Eclipse’s crew', trigger: [-31.5, 48, 4],
             actions: [['face', 'redeclipsecrew1', 'player'], ['say', [{ d: 'k2/redcrew1', own: 'Red Eclipse Crewman', e: [1, 2] }]]] },
           { type: 'clear', obj: 'Beat the slavers', from: [['redEclipse', 'redeclipsecrew1'], ['redEclipse', 'redeclipsecrew2'], ['redEclipse', 'redeclipsecrew3']] },
-          { type: 'clear', obj: 'Shut down the rogue droids in Vogga’s warehouse', trigger: [54, 30, 6],
-            spawn: [['gotoDroid', 63.9, 31.6], ['gotoDroid', 61, 37.2], ['gotoDroid', 50.7, 47.9], ['gotoDroid', 57, 41]] },
           { type: 'clear', obj: 'Deal with the thieves after the launch codes', trigger: [58, 48, 6], say: [{ d: 'k2/303nar.hk50', who: 'HK-50', e: [3, 5, 6] }],
             spawn: [['hk50', 57, 58.8], ['hk50', 65.4, 55.1], ['hk50', 50, 58]] },
           { type: 'exit', obj: 'Take the news back to the refugees', at: [-84, -18.6], r: 3 },
@@ -371,24 +369,53 @@ export const K2B_CAMPAIGNS = {
             actions: [['spawn', 'hanharr'], ['spawn', 'visquis'], ['face', 'visquis', 'player'], ['face', 'hanharr', 'player'],
               ['say', [{ d: 'k2/305han2', e: [13, 14, 16, 17, 18, 20, 21, 22, 23, 24] }]], ['remove', 'visquis']] },
           { type: 'boss', obj: 'Beat Hanharr', boss: 'hanharr', fromNpc: 'hanharr', at: [-39.8, -7.3] },
-          { type: 'scene', obj: 'Wait for the Exile', exit: true, actions: [['wait', 2.4]] },
+          { type: 'scene', obj: 'Get out while you can', exit: true, actions: [['wait', 1.6]] },
         ],
       },
       {
-        map: 'k2/305nar', title: 'Nar Shaddaa: The Pit', at: [-39.8, -24], face: [0, 1], allies: [], people: ['mira'],
-        cast: [person('visquis_c', 'n_quarren', [-39.9, 5.8], [0, -1])],
+        // (user) Mira does not wait in the pit for the Exile: she breaks out herself, through the docks, back to Atton
+        // at the Ebon Hawk; the Exile goes on into the pit alone
+        map: 'k2/303nar', title: 'Nar Shaddaa: Mira Breaks Out', at: [-57.6, -20.3], face: [-1, 0], allies: [], play: PLAY_MIRA, people: true, skip: ['killer_droid'],
         steps: [
-          { type: 'scene', obj: 'Find Mira', trigger: [-39.8, -10, 4.5],
-            actions: [['face', 'mira', 'player'], ['say', [{ d: 'k2/305nar.305mira', who: MI, e: [3, 4, 6, 7] }]]] },
-          { type: 'clear', obj: 'Survive the pit', trigger: [-39.8, -10, 60],
+          { type: 'scene', obj: 'Out of the Jekk’Jekk Tarr', actions: [['say', [{ d: 'k2/305nar.305mira', who: MI, e: [7] }]]] },
+          { type: 'clear', obj: 'Lose Visquis’s hunters', trigger: [-66, -19.5, 5],
+            spawn: [['ubese', -74, -17.5], ['ubeseBlade', -75, -21], ['aqualish', -78, -19]] },
+          { type: 'exit', obj: 'Get back to the landing pad', at: [-84, -18.6], r: 3 },
+        ],
+      },
+      {
+        map: 'k2/301nar', title: 'Nar Shaddaa: Back to the Ship', at: [-75, 26.4], face: [-1, 0], allies: [], play: PLAY_MIRA, people: true,
+        skip: ['granthug', 'thugboss', 'tranthug', 'squik', 'exchangethug3', 'exchangethug4'],
+        cast: [ATTON([-100, 26.4], [1, 0])],
+        steps: [
+          { type: 'clear', obj: 'Get past the hunters watching the ship', trigger: [-82, 26.4, 6],
+            spawn: [['trandoshan', -90, 24], ['weequay', -91, 29], ['ubese', -94, 26.5]] },
+          { type: 'scene', obj: 'Find Atton', trigger: [-97, 26.4, 3.5], exit: true, actions: [['face', 'atton', 'player'], ['wait', 1.8]] },
+        ],
+      },
+      {
+        // (user) the Exile alone: Mira got out by herself. At the end Visquis's guards turn out to be Sith, who cut
+        // him down for Goto, and the Exile is taken
+        map: 'k2/305nar', title: 'Nar Shaddaa: The Pit', at: [-39.8, -24], face: [0, 1], allies: [],
+        cast: [person('visquis_c', 'n_quarren', [-39.9, 5.8], [0, -1]),
+          ...[[-42.8, 6], [-36.6, 6], [-42.8, -0.5], [-36.6, -0.5]].map((p, i) => person('vsith' + i, 'n_darkjlowm', p, [0, -1], { head: 'k2/n_darkjh01' }))],
+        steps: [
+          { type: 'clear', obj: 'Survive the pit', trigger: [-39.8, -10, 4.5],
             spawn: [['kathHound', -38.3, 8], ['kathHound', -41.1, 8], ['kathHoundB', -39.8, 10]] },
           { type: 'clear', obj: 'Finish the pack',
             spawn: [['kathHoundB', -41.3, 9], ['kathHoundB', -38.3, 9], ['kathHound', -39.9, 7], ['ubese', -42.8, 6.1], ['ubese', -35.6, 6]] },
-          // Goto, who has been listening, takes the bounty himself
+          // Goto, who has been listening, takes the bounty himself: the Sith in Visquis's pay close round him and cut him
+          // down, then turn to the Exile
           { type: 'scene', obj: 'Face Visquis', exit: true,
             actions: [['spawn', 'visquis_c'], ['walk', 'visquis_c', -39.8, 1.6, 1.8], ['face', 'visquis_c', 'player'],
-              ['say', [{ d: 'k2/305nar.visquis', own: VI, e: [35, 36, 37, 39, 40, 41] }]], ['die', 'visquis_c'], ['wait', 1.5],
-              ['say', [{ d: 'k2/305nar.visquis', own: GO, e: [45] }]]] },
+              ['spawn', 'vsith0'], ['spawn', 'vsith1'], ['spawn', 'vsith2'], ['spawn', 'vsith3'],
+              ...[0, 1, 2, 3].map((i) => ['arm', 'vsith' + i, 'w_qtrstaff_001']),
+              ['walk', 'vsith0', -41.6, 3.2, 2.4, false], ['walk', 'vsith1', -38, 3.2, 2.4, false], ['walk', 'vsith2', -41.8, 0.2, 2.4, false], ['walk', 'vsith3', -37.8, 0.2, 2.4],
+              ...[0, 1, 2, 3].map((i) => ['face', 'vsith' + i, 'visquis_c']),
+              ['say', [{ d: 'k2/305nar.visquis', own: VI, e: [35, 36, 37, 39, 40, 41] }]],
+              ['strike', 'vsith0', 'visquis_c'], ['wait', 1.2],
+              ...[0, 1, 2, 3].map((i) => ['face', 'vsith' + i, 'player']),
+              ['say', [{ d: 'k2/305nar.visquis', own: GO, e: [45] }]], ['wait', 0.8]] },
         ],
       },
     ],

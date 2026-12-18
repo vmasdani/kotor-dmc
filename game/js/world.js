@@ -3,7 +3,7 @@
 // position on walkable ground, sliding along walls).
 import * as THREE from 'three';
 import { TUNING } from './moves.js';
-import { KModel, K2G, textureHasAlpha } from './kotor.js';
+import { KModel, K2G, textureHasAlpha, LIGHTMAP_GAIN } from './kotor.js';
 
 // texture flags from their TXI (tools/kotor_txi.py, built by setup): alpha = mask, additive
 let _txi = null;
@@ -67,6 +67,25 @@ function fillLight(mat, fill, lift) {
       'reflectedLight.indirectDiffuse *= 1.0 + lmLift * exp( -3.0 * max( max( reflectedLight.indirectDiffuse.r, reflectedLight.indirectDiffuse.g ), reflectedLight.indirectDiffuse.b ) );\nreflectedLight.indirectDiffuse += vec3( lmFill );\nreflectedLight.indirectDiffuse *= diffuseColor.rgb;');
   };
   mat.customProgramCacheKey = () => 'lmFill';
+}
+
+// lightmap texels on the CPU (World.lightAt): each picture drawn once, its brightness read back as linear light
+const _lr = new THREE.Raycaster(), _lo = new THREE.Vector3(), _ld = new THREE.Vector3(), _lmPix = new Map();
+async function lmTexel(t, u, v) {
+  if (!(await t.userData?.ready) || !t.image) return null;
+  let px = _lmPix.get(t);
+  if (!px) {
+    const img = t.image, c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0);
+    px = { w: c.width, h: c.height, d: x.getImageData(0, 0, c.width, c.height).data };
+    _lmPix.set(t, px);
+  }
+  const fu = u - Math.floor(u), fv = v - Math.floor(v); // repeat wrap; flipY off: v runs down the rows as stored
+  const i = 4 * (Math.min(px.h - 1, Math.floor(fv * px.h)) * px.w + Math.min(px.w - 1, Math.floor(fu * px.w)));
+  const lin = (b) => Math.pow(b / 255, 2.2);
+  return 0.2126 * lin(px.d[i]) + 0.7152 * lin(px.d[i + 1]) + 0.0722 * lin(px.d[i + 2]);
 }
 
 const STEP = 0.7; // highest step a character walks up, meters
@@ -139,6 +158,7 @@ export class KotorWorld {
     this.nav = new NavGrid(this); // pathfinding grid (nav.js)
 
     const lmGain = LM_GAIN[map.module] ?? 1, lmFill = LM_FILL[map.module] || 0, lmLift = LM_LIFT[map.module] || 0;
+    this.lm = { gain: lmGain, fill: lmFill, lift: lmLift };
     for (const r of map.rooms) {
       const data = rooms[r.name];
       if (!data) continue;
@@ -192,6 +212,54 @@ export class KotorWorld {
     }
     scene.add(this.group);
     this.group.updateMatrixWorld(true);
+  }
+
+  // How bright the baked room lighting is around a spot (world space), before the area's knob: the floor's lightmap
+  // sampled at five points round it (null: no lightmapped floor there)
+  // n (a door's normal, game space): the floor 1.5 m in front of it and 1.5 m behind instead (under a door is the
+  // doorway's own baked shadow), the brighter side
+  async lightAt(p, spread = 1, n = null) {
+    const meshes = [];
+    for (const m of this.roomModels?.values() || []) m.root.traverse((o) => { if (o.isMesh && o.material?.lightMap) meshes.push(o); });
+    if (!meshes.length) return null;
+    const sample = async (pts) => {
+      const vals = [];
+      for (const [x, y, z, dx, dy, dz, far] of pts) {
+        _lr.set(_lo.set(x, y, z), _ld.set(dx, dy, dz));
+        _lr.far = far;
+        const hit = _lr.intersectObjects(meshes, false)[0];
+        const uv = hit && (hit.uv1 || hit.uv2);
+        if (!uv) continue;
+        const v = await lmTexel(hit.object.material.lightMap, uv.x, uv.y);
+        if (v != null) vals.push(v);
+      }
+      return vals;
+    };
+    const down = (x, z) => [x, p.y + 1.2, z, 0, -1, 0, 3];
+    let vals;
+    if (n) {
+      const sides = [];
+      for (const sg of [1, -1]) {
+        const cx = p.x + n.x * 1.5 * sg, cz = p.z + n.z * 1.5 * sg;
+        const v = await sample([down(cx, cz), down(cx - n.z * 0.8, cz + n.x * 0.8), down(cx + n.z * 0.8, cz - n.x * 0.8)]);
+        if (v.length) sides.push(v);
+      }
+      if (!sides.length) return null;
+      const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+      vals = sides.reduce((a, b) => (mean(b) > mean(a) ? b : a));
+    } else vals = await sample([[0, 0], [spread, 0], [-spread, 0], [0, spread], [0, -spread]].map(([dx, dz]) => down(p.x + dx, p.z + dz)));
+    if (!vals.length) return null;
+    return (vals.reduce((a, b) => a + b, 0) / vals.length) * LIGHTMAP_GAIN;
+  }
+  // How much this area's light knob (LM_GAIN, LM_LIFT, LM_FILL) raises the rooms around a spot: times the light, plus
+  // light added (null: the knob is untouched here). Doors and props follow it (life.js _relight; user: in the areas
+  // made brighter the doors stayed dark). The lift depends on how dark the baked light is there (lightAt)
+  async lightBoost(p, n = null) {
+    const { gain, lift, fill } = this.lm || {};
+    if (!this.lm || (gain === 1 && !lift && !fill)) return null;
+    let mul = gain;
+    if (lift) { const raw = await this.lightAt(p, 1, n); mul *= 1 + lift * Math.exp(-3 * (raw ?? 0.3) * gain); }
+    return { mul, add: fill };
   }
 
   _buildGrid() {
