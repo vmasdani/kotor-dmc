@@ -1111,6 +1111,8 @@ class Game {
         gunY: K[this.gun.rifle] || K.w_blstrrfl_001, gunFE: K.w_rptnblstr_001, // Vergil: Force Edge carries the rifle (gunY); Yamato has no gun (summoned swords); gunFE unused
         // soldier Yamato (user): the quarterstaff, collapsed like a hilt until the cut extends it
         vSaber: !!wdef.saber, yamato: wdef.saber ? K.w_dblsbr_001 : (K.w_qtrstaff_001 || K.w_vbrdblswd_001),
+        // a Jedi before her lightsaber (user): Niman's finisher stabs with a ghost of the double saber, not the staff
+        ghostCane: wdef.saber ? null : K.w_dblsbr_001, ghostColor: this.saberColor,
         // soldier Djem So (Tomboy, user): KOTOR's long sword instead of the vibroblade
         longSword: wdef.saber ? null : K.w_lngswrd_001,
         fe1: wdef.saber ? K.w_lghtsbr_001 : this.stage?.sword ? blade : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001,
@@ -1331,22 +1333,25 @@ class Game {
   // style tables -> the shared DEFAULT_BINDINGS / ACTIONS, plus the user's saved clip overrides
   _applyMoveset(m) {
     let S = this.movesets[m];
+    // V's own Final Attack (the cane stab), kept for both games before the swaps below
+    const vFin = m === 'niman' ? S.B.vFinal : null, vFinAir = m === 'niman' ? S.B.vFinalAir : null;
     // soldier V (user): Nero's animations (his shooting and aiming), V's command logic; Final
     // Attack becomes a point-blank shot
     if (m === 'niman' && (this.force === false || this.nimanNero) && this.movesets.nero) {
       const N = this.movesets.nero.B;
-      // Force (user: with a saber, not the open hand of Snatch): Split's landing, the blade driven down into the
-      // target; it is lit for the stab (stick.js caneLit), a spectral blade before she has a lightsaber
-      const fin = this.force && (N.splitLand || N.snatch);
-      S = { B: { ...structuredClone(N), vFinal: structuredClone(fin || N.shoot), vFinalAir: structuredClone(fin || N.shootAir || N.shoot) }, A: S.A };
+      // Force: V's cane stab (user), set below; the soldier: the shot
+      S = { B: { ...structuredClone(N), vFinal: structuredClone(N.shoot), vFinalAir: structuredClone(N.shootAir || N.shoot) }, A: S.A };
     }
     // Niman walks, runs and strafes like Vergil (user), in both games
     if (m === 'niman' && this.movesets.yamato) {
       const B = { ...structuredClone(S.B) }, Y = this.movesets.yamato.B;
       for (const k of ['idle', 'walk', 'run', 'strafeF', 'strafeB', 'strafeL', 'strafeR']) B[k] = Y[k];
-      // standing relaxed in a fight too, and no attack has a pose of its own (user): Final Attack is the
-      // step in front of the target with the hit, nothing else
-      B.battleIdle = B.vFinal = B.vFinalAir = Y.idle;
+      // standing relaxed in a fight too, and no attack has a pose of its own (user). Final Attack was the step in
+      // front of the target with the hit, nothing else; later (user: "cane finisher anim not playing?") it plays V's
+      // own cane stab again, in both games, with the saber lit backhanded (stick.js caneLit). The soldier: the shot
+      B.battleIdle = Y.idle;
+      if (this.force !== false && vFin) { B.vFinal = structuredClone(vFin); B.vFinalAir = structuredClone(vFinAir || vFin); }
+      else if (this.force !== false) B.vFinal = B.vFinalAir = Y.idle;
       delete B.walkBattle; delete B.runBattle;
       S = { B, A: S.A };
     }

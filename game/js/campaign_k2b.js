@@ -34,7 +34,8 @@ const F = {
   // Hanharr in the pit under the Jekk'Jekk Tarr (p_hanharr002: two ryyk blades)
   hanharr: { name: 'HANHARR', body: 'k2/p_hanharr', anim: 'anim_male', weapon: 'w_vbrdblswd_001', hp: 680, walk: 2.8, boss: true, armor: true, dmgMul: 0.95, cool: 0.45,
     reach: 2.4, chest: 1.5, radius: 0.8 },
-  azanti: { name: 'AZANTI ZHUG', body: 'k2/n_duros', tex: 'k2/n_duros04', anim: 'anim_male', weapon: 'w_blstrrfl_001', hp: 420, walk: 2.4, boss: true, ranged: true, boltDmg: 9,
+  azanti: { name: 'AZANTI ZHUG', body: 'k2/n_duros', tex: 'k2/n_duros04', anim: 'anim_male', weapon: 'w_blstrrfl_001', hp: 420, walk: 2.4, boss: true, boltDmg: 9,
+    ranged: { range: 16, shots: 1, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1.1 }, { clip: 'b0a2', hit: 0.5, speed: 1.1 }] }, // (was `ranged: true`: no shot list, he never spawned)
     dmgMul: 0.9, cool: 0.6 },
   // the Red Eclipse slavers who board the Ebon Hawk (004ebo)
   slaverCapt: { name: 'RED ECLIPSE CAPTAIN', body: 'k2/n_trandoshan', tex: 'k2/p_trndoshan02', anim: 'anim_male', weapon: 'w_vbrdblswd_001', hp: 480, walk: 2.5, boss: true, armor: true, dmgMul: 0.95, cool: 0.5 },

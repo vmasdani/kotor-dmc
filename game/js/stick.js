@@ -168,6 +168,16 @@ export class StickFigure {
     const swordY = vprop(m.yamato, m.saber || 'blue');
     // soldier Yamato = the quarterstaff (user): collapsed to a hilt, extended by the cut (_updateStaff)
     if (swordY && !m.vSaber) swordY.userData.staff = true;
+    // a Jedi without a lightsaber (user): Niman's Final Attack stabs with a ghost of the double-bladed saber, hilt
+    // and blade see-through, in place of the staff (shown by caneSpectral)
+    let swordGhost = null;
+    if (m.ghostCane && !m.vSaber) {
+      swordGhost = makeProp(m.ghostCane);
+      ghostHilt(swordGhost, SABER_COLORS[m.ghostColor] ?? SABER_COLORS.blue);
+      addSaberBlade(swordGhost, m.ghostCane, m.ghostColor || 'blue');
+      swordGhost.visible = false;
+      this.group.add(swordGhost);
+    }
     // soldier Djem So (Tomboy, user): KOTOR's long sword in place of the vibroblade
     let swordLong = null;
     if (m.longSword) { swordLong = makeProp(m.longSword); addTrailAnchor(swordLong); swordLong.visible = false; this.group.add(swordLong); }
@@ -180,7 +190,7 @@ export class StickFigure {
     const sword2 = vprop(m.fe1, this.lib.mirror ? feR : feL);
     const sword3 = vprop(m.fe2, this.lib.mirror ? feL : feR, 0.7); // shorter off-hand blade
     this.k = { model, rt: new Retarget(model, NERO_TO_KOTOR, src, { node: 'rootdummy', src: NERO_BONES.hips }),
-      sword, gun, gun2, swordMain: sword, swordY, sword2, sword3, swordLong, gunMain: gun, gunY, gunFE, gaunt,
+      sword, gun, gun2, swordMain: sword, swordY, sword2, sword3, swordLong, swordGhost, gunMain: gun, gunY, gunFE, gaunt,
       // KOTOR hand hooks: weapon hand = arm 32-35 (mount 55: Red Queen, and Blue Rose when
       // shooting); off hand carries the blaster, and the vibroblade while shooting
       swordHook: model.node(this.lib.mirror ? 'rhand' : 'lhand'), gunHook: model.node(this.lib.mirror ? 'lhand' : 'rhand'),
@@ -358,6 +368,15 @@ export class StickFigure {
     if (this.swordThrown || (this.noSword && !this.caneLit) || this.bare) { k.sword.visible = false; this._swHid = true; }
     else if (this._swHid) { this._swHid = false; if (!k.gun2) k.sword.visible = true; }
     if (k.swordLong && k.swordLong !== k.sword) k.swordLong.visible = false;
+    // the ghost saber takes the staff's place in the hand for the stab
+    if (k.swordGhost) {
+      const gh = this.cane && !!this.caneSpectral;
+      k.swordGhost.visible = gh;
+      if (gh) {
+        k.swordGhost.position.copy(k.sword.position); k.swordGhost.quaternion.copy(k.sword.quaternion); k.swordGhost.scale.copy(k.sword.scale);
+        k.sword.visible = false; this._swHid = true;
+      }
+    }
     this._placeFists();
     this._updateBlades();
   }
@@ -377,13 +396,14 @@ export class StickFigure {
     const inCombat = this._combatT > 0;
     const on = this.cane ? !!this.caneLit : this.iaido ? (this.swordActive && !this.offhandSword && !this.locoDrawn && !this.yamatoRest) : inCombat && !this.swordOnBack;
     const scene = this.group.parent;
-    for (const p of [k.swordMain, k.swordY, k.sword2, k.sword3]) {
+    for (const p of [k.swordMain, k.swordY, k.sword2, k.sword3, k.swordGhost]) {
       const bl = p && p.userData.blades;
       if (!bl) continue;
-      const lit = (p === k.sword || (this.dualSabers && p === k.sword3)) ? on : false;
+      const ghost = p === k.swordGhost;
+      const lit = ghost ? !!(this.cane && this.caneSpectral) : (p === k.sword || (this.dualSabers && p === k.sword3)) ? on : false;
       // Niman's Final Attack (user: a backhanded saber): the cane is the double-bladed hilt, and only the end
       // out of the little-finger side of the fist lights, the one pointing down as the stab starts
-      if (this.cane && p === k.sword && bl.length > 1) {
+      if (this.cane && (p === k.sword || ghost) && bl.length > 1) {
         if (!this.caneLit) this._caneBlade = null;
         else if (this._caneBlade == null) {
           let lo = Infinity;
@@ -397,7 +417,7 @@ export class StickFigure {
         const s = this._extStep(b.scale.z, lit && !(this.cane && this._caneBlade != null && bi !== this._caneBlade), inCombat, p === k.sword);
         b.scale.z = Math.max(s, 1e-4);
         b.visible = s >= 0.02;
-        if (this.cane) spectralBlade(b, !!this.caneSpectral);
+        if (this.cane || ghost) spectralBlade(b, ghost || !!this.caneSpectral);
         // Force Charge move: thicker, hotter blade + bright recoloured trail
         const th = this.forceMove ? 1.45 : 1;
         b.scale.x += (th - b.scale.x) * 0.3; b.scale.y += (th - b.scale.y) * 0.3;
@@ -658,6 +678,15 @@ const _g2 = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0 };
 const _gaA = new THREE.Vector3(), _gaB = new THREE.Vector3(), _gaD = new THREE.Vector3(), _gaZ = new THREE.Vector3(0, 0, 1), _gaQ = new THREE.Quaternion();
 // Echani: what goes with each bare fist (+Z = along the forearm, out past it). Nothing to see at rest: the line
 // its swing trail follows, and a halo + light for the flare-up
+// the ghost saber's hilt: see-through, tinted the blade's colour
+function ghostHilt(p, color) {
+  p.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = new THREE.MeshBasicMaterial({ map: o.material.map || null, color, transparent: true, opacity: 0.45,
+      blending: THREE.AdditiveBlending, depthWrite: false });
+  });
+}
+
 // Niman's Final Attack without a lightsaber (user): the cane's blade drawn see-through, a spectral saber
 function spectralBlade(b, on) {
   if (!!b.userData.spectral === on) return;
