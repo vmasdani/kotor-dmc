@@ -3433,7 +3433,12 @@ export class Campaign {
         this._left = '';
       } else {
         goal = this.spot(s.at[0], s.at[1]);
-        if (!a.started) this._begin();
+        if (!a.started) {
+          this._begin();
+          // the walk out at the end of a part (user: no long "leave from x" walks): over at once unless the way
+          // out is right here. A part's first step is its whole point and is walked (and `walk: true` keeps one)
+          if (s.type === 'exit' && this.stepIdx > 0 && !s.walk && Math.hypot(goal.x - pp.x, goal.z - pp.z) > 12) { this._done(); return; }
+        }
         let inside = near(s.at, s.r || 2);
         // an exit at an area transition: the door is shut now (life.js), so walking up to it counts
         if (s.type === 'exit' && a.door === undefined) a.door = this.life?.shutDoorNear(goal, 4) || null;

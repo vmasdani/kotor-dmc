@@ -83,6 +83,12 @@ F.excavatorC = { ...F.excavator, tex: 'k2/c_mk2_drd02' };
 F.hk50Boss = { ...F.hk50, hp: 560, boss: true, dmgMul: 0.9, cool: 0.5, ranged: { ...F.hk50.ranged, shots: 2 } };
 F.turretB = { ...F.turret, body: 'k2/c_turret01', anim: 'k2/anim_turret01' };
 F.echaniStaff = { ...F.echani, weapon: 'w_qtrstaff_001', hp: 150, cool: 0.9 };
+// Citadel Station before the gear comes back (user): Atton and Kreia fight with their hands too
+F.attonBare = { ...F.attonAlly, weapon: undefined, ranged: undefined, allyDmg: 7, cool: 0.6 };
+F.kreiaBare = { ...F.kreiaAlly, weapon: undefined, allyDmg: 8 };
+// the toughs in front of the cantina (202tel's durothug, the Exchange's warning), fists only
+F.durosThug = { name: 'Duros Thug', body: 'k2/n_duros', tex: 'k2/n_duros04', anim: 'anim_male', hp: 130, walk: 2.5, dmgMul: 0.55, cool: 0.8 };
+F.brawler = { name: 'Thug', body: 'k2/n_commm', head: 'k2/comm_a_m', tex: 'k2/n_commm06', anim: 'anim_male', hp: 95, walk: 2.5, dmgMul: 0.5, cool: 0.85 };
 Object.assign(FIGHTERS, F);
 
 // enemy kinds (main.js ENEMY_KINDS): the fighters above, and the gunmen who move like the Sith troopers
@@ -96,6 +102,9 @@ export const K2_KINDS = {
   thugW: gun('n_commm', 'comm_w_m', 'n_commm06', 'w_hvyblstr_001', 85),
   thugF: gun('n_commf', 'comm_a_f', 'n_commf09', 'w_hvyblstr_001', 75),
   thugRodian: gun('n_rodian', null, 'n_rodian04', 'w_blstrpstl_001', 85),
+  // the two killers from the cells next to the Exile's (rod_killer, dev_killer), met again on the surface
+  rodKiller: gun('n_rodian', null, 'n_rodian04', 'w_blstrpstl_001', 180),
+  devKiller: gun('n_commm', 'n_devh', 'n_commm06', 'w_blstrpstl_001', 180),
   czerkaGuard: gun('n_czerkaoff', 'comm_w_m', null, 'w_blstrrfl_001', 95),
   // mercenaries (203_merc*, g_mandalor00x)
   merc: gun('pmbgm', 'comm_a_m', 'pmbg01', 'w_blstrrfl_001', 105),
@@ -127,7 +136,7 @@ export const K2_MAPS = {
   'k2/231tel': { name: 'KOTOR 2: Telos Restoration Zone', ...SURFACE },
   'k2/232tel': { name: 'KOTOR 2: Telos Military Base', ...DARK },
   'k2/233tel': { name: 'KOTOR 2: Telos Czerka Site', ...SURFACE },
-  'k2/261tel': { name: 'KOTOR 2: Telos Polar Plateau', bg: 0xb9c6d2, fog: [50, 260] },
+  'k2/261tel': { name: 'KOTOR 2: Telos Polar Plateau', bg: 0xb9c6d2, fog: [70, 560] }, // far: the peaks 230 m out faded into pale slabs at 260 (user)
   'k2/262tel': { name: 'KOTOR 2: Secret Academy', bg: 0x10141a, fog: [45, 190] },
 };
 
@@ -135,7 +144,7 @@ export const K2_MAPS = {
 export const KF = 'Kreia (through the Force)', KR = 'Kreia', AT = 'Atton Rand', ATC = 'Atton Rand (comm)', HK = 'HK-50', BD = 'Bao-Dur';
 const GR = 'Lieutenant Grenn', HB = 'Chodo Habat', EC = 'Echani Handmaiden';
 export const K2_SPEAKERS = {
-  atton: AT, kreia: KR, baodur: BD, t3m4: 'T3-M4', remote: 'Remote', darthsion: 'Darth Sion', hk501: HK, hk502: HK, hk503: HK, '232_hk502': HK, '232_hk503': HK,
+  atton: AT, kreia: KR, baodur: BD, t3m4: 'T3-M4', remote: 'Remote', darthsion: 'Darth Sion', hk501: HK, hk502: HK, hk503: HK, '232_hk501': HK, '232_hk502': HK, '232_hk503': HK,
   repcapt: 'Harbinger Captain', '201_gren': GR, '202_gren': GR, '203_gren': GR, grennph: GR, '202_rem': 'Batu Rem', '202_tsf1': 'TSF Officer',
   '202_tsf2': 'TSF Officer', '203_tsf2': 'TSF Officer', '203_moza': 'Moza', '204_habat': HB, '203_luxa': 'Luxa', exthugl1: 'Exchange Enforcer',
   computerpanel: 'Terminal', handmaiden: 'Handmaiden', atris: 'Atris',
@@ -536,7 +545,7 @@ export const K2_CAMPAIGNS = {
               ['walk', '202_rem', -22.5, -4.7, 2], ['hideProp', 'cage_player'], ['hideProp', 'cage_party'], ['hideProp', 'forcecage_player'], ['hideProp', 'forcecage_kreia'], ['hideProp', 'forcecage_atton'],
               ['wait', 0.6], ['remove', 'atton'], ['remove', 'kreia']] },
           { type: 'boss', obj: 'Survive the assassin', boss: 'batuRem', fromNpc: '202_rem', at: [-22.5, -4.7], trigger: [-25.5, -4.8, 60],
-            join: [['attonAlly', -24.7, -1.8], ['kreiaAlly', -27.5, -7.7]] },
+            join: [['attonBare', -24.7, -1.8], ['kreiaBare', -27.5, -7.7]] }, // no weapons in the cells (user)
           { type: 'scene', obj: 'Answer to the security force', exit: true,
             actions: [['wait', 1.5], ['spawn', '202_gren'], ['spawn', '202_tsf1'], ['spawn', '202_tsf2'], ['walk', '202_gren', -25.2, -5.6, 2.4], ['face', '202_gren', 'player'],
               ['say', [{ d: 'k2/202grenn', own: GR, e: [103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 116, 117] }]]] },
@@ -554,17 +563,24 @@ export const K2_CAMPAIGNS = {
           { type: 'scene', obj: 'See who is at the door', opens: ['flat'],
             actions: [['wait', 1], ['spawn', '203_gren'], ['spawn', '203_tsf2'], ['face', '203_gren', 'player'],
               ['say', [{ d: 'k2/203tel.203atton', e: [20, 21, 22, 23, 24, 25, 29, 30, 31, 32, 33, 34] }]], ['remove', '203_gren'], ['remove', '203_tsf2']] },
-          { type: 'scene', obj: 'Speak to the Ithorian outside', trigger: [55.8, -18.6, 3],
+          { type: 'scene', obj: 'Speak to the Ithorian outside', trigger: [55.8, -18.6, 3], exit: true,
             actions: [['face', '203_moza', 'player'], ['say', [{ d: 'k2/203moza', own: 'Moza', e: [0, 1, 3, 5, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 22, 23, 25] }]]] },
-          { type: 'exit', obj: 'Go to the Ithorian compound', at: [-23.8, -12.4], r: 3 },
         ],
       },
+      // released (user): to the TSF station in Entertainment Module 081 for the gear, still bare-handed. The
+      // Exchange's toughs wait in front of the cantina (durothug); the gear back, the chapter is over
       {
-        map: 'k2/204tel', title: 'Citadel Station: Ithorian Compound', at: [-37.1, -15.8], face: [-0.9, -0.3], allies: ['kreiaAlly', 'attonAlly'], people: true,
+        map: 'k2/202tel', title: 'Citadel Station: Entertainment Module', at: [60, 6.5], face: [-1, 0], allies: ['kreiaBare', 'attonBare'], people: true,
+        skip: ['202_gren', '202_tsf1', '202_tsf2', 'merc01'],
+        cast: [person('durothug', 'n_duros', [6.5, -38.7], [1, 0], { tex: 'k2/n_duros04' }), person('bully1', 'n_commm', [4.6, -39.6], [1, 0], { head: 'k2/comm_a_m', tex: 'k2/n_commm06' }),
+          person('bully2', 'n_commm', [8.7, -38.1], [1, 0], { head: 'k2/comm_w_m', tex: 'k2/n_commm06' })],
         steps: [
-          { type: 'scene', obj: 'Meet Chodo Habat', trigger: [-57.6, -25.4, 3.5], exit: true,
-            actions: [['face', '204_habat', 'player'], ['face', '203_moza', 'player'], ['face', '204_habat', 'player'],
-              ['say', [{ d: 'k2/204habat', own: HB, e: [141, 142, 145, 146, 147, 149, 150, 153, 155, 156, 158, 159, 161, 162, 163, 165] }]]] },
+          // outside the cantina's main door, by the info terminal (from_207tel_main, wp_from_term)
+          { type: 'scene', obj: 'Go to the TSF station', trigger: [6.5, -38.7, 9],
+            actions: [['face', 'durothug', 'player'], ['face', 'bully1', 'player'], ['face', 'bully2', 'player'],
+              ['say', [{ d: 'k2/durothug', own: 'Duros Thug', tag: 'durothug', e: [0, 1, 2, 3] }]]] },
+          { type: 'clear', obj: 'Beat them with your bare hands', from: [['durosThug', 'durothug'], ['brawler', 'bully1'], ['brawler', 'bully2']] },
+          { type: 'interact', obj: 'Get your gear back at the TSF station', at: [-21.2, -33.5], r: 2.4, label: 'EQUIPMENT', exit: true },
         ],
       },
     ],
@@ -575,6 +591,14 @@ export const K2_CAMPAIGNS = {
     ...K2, name: 'Citadel Station: The Exchange', blurb: 'Bring in a droid everybody wants, then pay the local crime boss a visit',
     outfit: CLOTHES, music: 'k2/mus_bat_200.mp3', par: 480,
     parts: [
+      {
+        map: 'k2/204tel', title: 'Citadel Station: Ithorian Compound', at: [-37.1, -15.8], face: [-0.9, -0.3], allies: ['kreiaAlly', 'attonAlly'], people: true,
+        steps: [
+          { type: 'scene', obj: 'Meet Chodo Habat', trigger: [-57.6, -25.4, 3.5], exit: true,
+            actions: [['face', '204_habat', 'player'], ['face', '203_moza', 'player'], ['face', '204_habat', 'player'],
+              ['say', [{ d: 'k2/204habat', own: HB, e: [141, 142, 145, 146, 147, 149, 150, 153, 155, 156, 158, 159, 161, 162, 163, 165] }]]] },
+        ],
+      },
       {
         map: 'k2/201tel', title: 'Citadel Station: Dock Ambush', at: [66.5, -37.5], face: [0, 1], allies: ['kreiaAlly', 'attonAlly'], people: true, skip: ['201_tsf_ith'],
         steps: [
@@ -616,25 +640,12 @@ export const K2_CAMPAIGNS = {
     ],
   },
 
-  // Czerka's files (209), the mercenaries sent to the compound (204), and a shuttle to the surface (201)
+  // the mercenaries sent to the compound (204), and a shuttle to the surface (201). (Czerka's files: KOTOR has a droid
+  // copy them, so the Exile's own break-in at the mainframe (209) is gone, user)
   citCzerka: {
-    ...K2, name: 'Citadel Station: Czerka', blurb: 'Steal the proof against Czerka, and be back before their mercenaries finish the Ithorians',
+    ...K2, name: 'Citadel Station: Czerka', blurb: 'Czerka sends mercenaries to finish the Ithorians: get back to the compound first',
     outfit: CLOTHES, music: 'k2/mus_bat_200.mp3', par: 540,
     parts: [
-      {
-        map: 'k2/209tel', title: 'Citadel Station: Czerka Offices', at: [17.5, -22.5], face: [0, -1], allies: ['kreiaAlly', 'attonAlly'],
-        doors: { mainframe: [-10.3, -37.6, 0] }, locked: ['mainframe'],
-        steps: [
-          { type: 'clear', obj: 'Break into the Czerka offices', trigger: [17.6, -27, 4],
-            spawn: [['merc', 23, -23.3], ['mercB', 22, -34.9], ['mercF', 15.7, -34.2], ['merc', 18.4, -35.3]] },
-          { type: 'clear', obj: 'Push through the office', trigger: [15, -38.4, 5],
-            spawn: [['mercB', 7.2, -32.2], ['mercBlade', 5.9, -32.3], ['merc', 7.8, -24.1], ['mercF', 4.4, -24.6], ['warbot', 1.8, -24.5]] },
-          { type: 'clear', obj: 'Deal with the mainframe’s guards', trigger: [-7, -29, 5], opens: ['mainframe'],
-            spawn: [['czerkaGuard', -7.7, -35.2], ['czerkaGuard', -13.3, -35.2]] },
-          { type: 'interact', obj: 'Copy the files', at: [-10.2, -50.8], r: 2.4, label: 'CZERKA MAINFRAME' },
-          { type: 'exit', obj: 'Leave with the proof', at: [17.5, -21.8], r: 2.6 },
-        ],
-      },
       {
         map: 'k2/204tel', title: 'Citadel Station: Attack on the Compound', at: [-37.1, -15.8], face: [-0.9, -0.3], allies: ['kreiaAlly', 'attonAlly'], people: ['204_habat'],
         cast: [person('merc_leader', 'pmbdm', [-61.1, -25.3], [0.3, 0.9], { head: 'k2/pmhc03', tex: 'k2/pmbd04' })],
@@ -660,9 +671,15 @@ export const K2_CAMPAIGNS = {
       {
         map: 'k2/201tel', title: 'Citadel Station: The Shuttle', at: [66.5, -37.5], face: [0, 1], allies: ['kreiaAlly', 'attonAlly'], people: true,
         skip: ['201_ith_drd', '201_tsf_ith', 'drdith'],
+        // Carth calls the station from the Sojourn as the shuttle leaves (user: no Carth in sight). 201tel has no set
+        // for his bridge, so it is a cutaway: Grenn at the TSF post (wp_201_gren), Carth at the far bay (mn_bay_iii)
+        cast: [person('201_gren', 'n_repoff', [-13, 10], [0.6, -0.8], { head: 'k2/n_dolgrenh', tex: 'k2/n_tsfcmdr01' }),
+          person('carth', 'pmbdm', [117.5, -3], [-1, 0], { head: 'k2/p_carthh', tex: 'k2/pmbd02' }),
+          person('rep_aide', 'n_repsold', [115.6, -4.2], [0.8, 0.6])], // shots: the camera frames Carth past his aide
         steps: [
-          { type: 'interact', obj: 'Board the Ithorians’ shuttle', at: [29.1, 49], r: 3, label: 'ORBITAL SHUTTLE', exit: true,
-            then: [{ d: 'k2/201shu', own: 'Admiral Onasi', e: [16, 17, 18, 19, 20, 21, 24, 25, 26, 27] }] },
+          { type: 'interact', obj: 'Board the Ithorians’ shuttle', at: [29.1, 49], r: 3, label: 'ORBITAL SHUTTLE' },
+          { type: 'scene', obj: 'Board the Ithorians’ shuttle', exit: true,
+            actions: [['spawn', '201_gren'], ['spawn', 'carth'], ['spawn', 'rep_aide'], ['say', [{ d: 'k2/201shu', own: 'Admiral Onasi', shots: true, e: [16, 17, 18, 19, 20, 21, 24, 25, 26, 27] }]]] },
         ],
       },
     ],
@@ -676,7 +693,9 @@ export const K2_CAMPAIGNS = {
     parts: [
       {
         map: 'k2/231tel', title: 'Telos: Restoration Zone', at: [231.1, 275], face: [0.83, 0.56], allies: [], people: ['baodur', 'remote'],
-        cast: [ATTON([229.3, 275.7], [0.8, 0.2]), KREIA([231, 273.2], [0.4, 0.8])],
+        cast: [ATTON([229.3, 275.7], [0.8, 0.2]), KREIA([231, 273.2], [0.4, 0.8]),
+          person('rod_killer', 'n_rodian', [295.3, 249.8], [-0.5, -0.8], { tex: 'k2/n_rodian04' }),
+          person('dev_killer', 'n_commm', [296.7, 246.7], [-0.6, -0.7], { head: 'k2/n_devh', tex: 'k2/n_commm06' })],
         steps: [
           { type: 'scene', obj: 'Get back on your feet',
             actions: [['spawn', 'atton'], ['spawn', 'kreia'], ['face', 'baodur', 'player'],
@@ -685,8 +704,14 @@ export const K2_CAMPAIGNS = {
           { type: 'clear', obj: 'Deal with the droid that spotted you', trigger: [247, 256, 12], join: [['baodurAlly', 233.4, 272.6], ['attonAlly', 230, 272.6]], spawn: [['sentryDroid', 259.6, 242.9]] },
           { type: 'clear', obj: 'Break the mercenaries’ first post', trigger: [249, 214, 10], say: [{ d: 'k2/231bdur', e: [10, 11, 12, 13, 14] }],
             spawn: [['merc', 248.9, 199.1], ['mercB', 250.8, 198.4], ['mercBlade', 252.6, 199.4]] },
-          { type: 'clear', obj: 'Follow the valley', trigger: [284, 236, 9], say: [{ d: 'k2/231bdur', e: [3, 4] }],
-            spawn: [['sentryDroid', 282.8, 225.4], ['merc', 294.6, 250.3], ['mercF', 297.2, 245.6], ['mercB', 297, 248.5]] },
+          { type: 'clear', obj: 'Follow the valley', trigger: [278, 228, 8], say: [{ d: 'k2/231bdur', e: [3, 4] }], spawn: [['sentryDroid', 282.8, 225.4]] },
+          // a side story in place of the Czerka break-in (user): the two killers from the cells beside the Exile's,
+          // sent down to work, see the price Goto has put on her head (rodkill)
+          { type: 'scene', obj: 'Face the killers from the cells', trigger: [290, 243, 7],
+            actions: [['spawn', 'rod_killer'], ['spawn', 'dev_killer'], ['face', 'rod_killer', 'player'], ['face', 'dev_killer', 'player'],
+              ['say', [{ d: 'k2/231tel.rodkill', own: 'Rodian Killer', tag: 'rod_killer', e: [0, 2, 3, 4, 7, 8, 10, 11] }]]] },
+          { type: 'clear', obj: 'Stop the killers', from: [['rodKiller', 'rod_killer'], ['devKiller', 'dev_killer']],
+            spawn: [['merc', 299, 252], ['mercF', 300, 244.5]] },
           { type: 'clear', obj: 'Cross the meadow', trigger: [316.5, 284, 9],
             spawn: [['cannok', 314.1, 295.1], ['cannok', 319.1, 293.2], ['cannok', 322, 299]] },
           { type: 'clear', obj: 'Take the mercenary camp', trigger: [362, 259, 11], say: [{ d: 'k2/231bdur', e: [20, 21, 22, 23] }],
@@ -732,6 +757,7 @@ export const K2_CAMPAIGNS = {
       {
         map: 'k2/232tel', title: 'Telos: Underground Base', at: [-5, -5.7], face: [0, 1], allies: ['baodurAlly', 'attonAlly'],
         doors: { first: [-4.9, 9.5, 0] }, locked: ['first'], fieldsBy: 'Bao-Dur', // his arm gets through them
+        cast: [HK50('232_hk501', [66, 100.5], [0.6, -0.8]), HK50('232_hk502', [68.6, 103], [0, -1]), HK50('232_hk503', [70.8, 100], [-0.7, -0.7])],
         steps: [
           { type: 'scene', obj: 'Get through the shielded door', trigger: [-5, 4.6, 3.5], opens: ['first'],
             actions: [['say', [{ d: 'k2/232bdur', who: BD, e: [0, 1, 3, 4] }]]] },
@@ -757,8 +783,13 @@ export const K2_CAMPAIGNS = {
           // the power wakes the droids standing in the maintenance chamber (g_drd_inact)
           { type: 'clear', obj: 'Fight back to the shuttle', trigger: [-6, 197, 6],
             spawn: [['milDroid', -3.7, 207.5], ['milDroid', 2.9, 201.3], ['milDroid', 9.6, 207.5]] },
-          { type: 'interact', obj: 'Board the shuttle', at: [64, 97.6], r: 4, label: 'ORBITAL SHUTTLE', exit: true,
-            then: [{ d: 'k2/hk50_cut', own: HK, e: [0, 1, 2, 3, 4] }] },
+          { type: 'interact', obj: 'Board the shuttle', at: [64, 97.6], r: 4, label: 'ORBITAL SHUTTLE' },
+          // the HK-50s reach the empty pad after the shuttle has gone (user: they talked unseen). The Exile is moved
+          // off the pad, out of the shot
+          { type: 'scene', obj: 'Board the shuttle', exit: true,
+            actions: [['hideProp', 'telosshuttle'], ['place', 'player', -69.4, 118, 0, 1],
+              ['spawn', '232_hk501'], ['spawn', '232_hk502'], ['spawn', '232_hk503'],
+              ['say', [{ d: 'k2/hk50_cut', own: HK, tag: '232_hk501', shots: true, e: [0, 1, 2, 3, 4] }]]] },
         ],
       },
     ],
@@ -771,13 +802,20 @@ export const K2_CAMPAIGNS = {
     parts: [
       {
         map: 'k2/261tel', title: 'Telos: Polar Plateau', at: [-59.6, 43.3], face: [0, 1], allies: [], people: ['hk501', 'hk502', 'hk503'],
+        // Atris's handmaidens, who stop the party once the droids are down
+        cast: [person('sis_a', 'p_handmaidenbb', [-59.6, 59.5], [0, -1], { female: true }), person('sis_b', 'p_handmaidenbb', [-57.3, 58.6], [-0.4, -0.9], { female: true }),
+          person('sis_c', 'p_handmaidenbb', [-61.9, 58.6], [0.4, -0.9], { female: true })],
         steps: [
           { type: 'scene', obj: 'Climb out of the wreck', trigger: [-59.6, 53, 4.5],
             actions: [['face', 'hk502', 'player'], ['face', 'hk503', 'player'], ['face', 'hk501', 'player'],
               ['say', [{ d: 'k2/hk501', e: [7, 8, 9, 10, 11, 12, 15, 16, 17] }]]] },
           { type: 'clear', obj: 'Destroy the assassin droids', trigger: [-59.6, 53, 60], join: [['attonAlly', -57.7, 41], ['kreiaAlly', -62, 41]],
             from: [['hk50', 'hk501'], ['hk50', 'hk502'], ['hk50', 'hk503']] },
-          { type: 'exit', obj: 'Follow the ravine', at: [-14.2, -47.4], r: 4 },
+          // (user) "Lay down your weapons and you shall not be hurt": KOTOR 2 has it in the handmaiden's global dialogue
+          // (gbl handmaiden.dlg 310-313: her sisters' warning, Kreia's "Do as they say"); the Exile then wakes in the academy
+          { type: 'scene', obj: 'Meet the academy’s guards', exit: true,
+            actions: [['wait', 1], ['spawn', 'sis_a'], ['spawn', 'sis_b'], ['spawn', 'sis_c'], ['face', 'sis_a', 'player'], ['face', 'sis_b', 'player'], ['face', 'sis_c', 'player'],
+              ['say', [{ d: 'k2/handmaiden', own: 'Handmaiden', tag: 'sis_a', e: [310, 311, 312, 313] }]]] },
         ],
       },
       {

@@ -351,6 +351,9 @@ export class StickFigure {
     // the off-hand blade alone on the back out of combat: the soldier's pair, and a Jedi's short sword beside the
     // spectral main blade (user: no saber, so nothing to switch off)
     const offBack = !!this.dualSabers && !!this.swordOnBack && !(k.sword3?.userData.blades?.length);
+    // the spectral main blade (a Jedi's Force Edge) rests on the back out of combat, lit (user)
+    const specBack = !!this.dualSabers && !!this.swordOnBack && !!k.sword.userData.blades?.[0]?.userData.spectral;
+    this._specBack = specBack;
     k.swordW += ((this.swordActive && !shooting ? 1 : 0) - k.swordW) * 0.3;
     if (shooting) k.swordW = 0;
     if (this.offhandSword && !shooting) {
@@ -366,7 +369,7 @@ export class StickFigure {
       const g = this.swordGrip;
       _g3.rx = g.rx; _g3.ry = -g.ry; _g3.rz = -g.rz; _g3.x = -g.x; _g3.y = g.y; _g3.z = g.z;
       placeWeapon(k.sword, k.gunHook, this.world[NERO_BONES.offMount], _g3, 1);
-    } else if (this.swordOnBack && !shooting && (!this.iaido || feBack) && sheathOnBack(k.sword, k.back, k.swordHook, 1)) {
+    } else if (this.swordOnBack && !shooting && (!this.iaido || feBack || specBack) && sheathOnBack(k.sword, k.back, k.swordHook, 1, specBack ? 0.22 : 0)) {
       // Nero / Dante out of combat: sheathed on the back. Force Edge soldier: crossed pair
     } else placeWeapon(k.sword, shooting ? k.gunHook : k.swordHook, this.world[NERO_BONES.swordMount], this.swordGrip, k.swordW);
     // walking / running, Vergil Yamato only (user: not Nero / Dante; Force Edge pointing back
@@ -384,7 +387,7 @@ export class StickFigure {
     // splayed the blades out left and right. Held low instead: tips down and forward, a little out
     const low = feSaber && !this.swordActive && !shooting;
     this._lowW = (this._lowW || 0) + ((low ? 1 : 0) - (this._lowW || 0)) * 0.2;
-    if (this._lowW > 0.01) levelBlade(k.sword, this._lowW, LOW_DIR, swSide);
+    if (this._lowW > 0.01 && !specBack) levelBlade(k.sword, this._lowW, LOW_DIR, swSide); // (on the back: as sheathed)
     // Vergil's guard turning a bolt (player.js parry): the blade whirls once in front of him, round the grip
     if (this.guardSpin > 0 && !shooting) k.sword.quaternion.premultiply(_gsQ.setFromAxisAngle(_gsZ, this.guardSpin * swSide));
     const aimed = shooting && !this.gunLoose ? 1 : 0; // gunLoose (a dodge, lock-on held): in the hand's own grip
@@ -458,7 +461,7 @@ export class StickFigure {
       const bl = p && p.userData.blades;
       if (!bl) continue;
       const fin = p === k.swordFin;
-      const lit = fin ? !!(this.cane && this.caneLit) : (p === k.sword || (this.dualSabers && p === k.sword3)) ? on : false;
+      const lit = fin ? !!(this.cane && this.caneLit) : (p === k.sword || (this.dualSabers && p === k.sword3)) ? on || (p === k.sword && this._specBack) : false;
       for (const b of bl) {
         // ignite: eased extension to full length; retract: Vergil's slow slide back in after a
         // cut during combat, otherwise a quick switch-off
@@ -889,7 +892,8 @@ const _fa = new THREE.Vector3();
 const _sU = new THREE.Vector3(), _sR = new THREE.Vector3(), _sB = new THREE.Vector3(), _sP = new THREE.Vector3(),
   _sQ = new THREE.Vector3(), _sD = new THREE.Vector3(), _sS = new THREE.Vector3(), _sM1 = new THREE.Matrix4(), _sM2 = new THREE.Matrix4();
 // flip = -1: the mirror slant (hilt over the other shoulder), for a crossed pair
-function sheathOnBack(obj, bk, hand, flip = 1) {
+// tilt: the tip swung out from the back by that much (the long spectral blade cleared a robe's skirt only so, user)
+function sheathOnBack(obj, bk, hand, flip = 1, tilt = 0) {
   if (!bk || !bk.lo || !bk.up || !bk.top || !bk.l || !bk.r) return false;
   const gp = (node, out) => node.getWorldPosition(out).applyMatrix4(_gInv);
   gp(bk.top, _sU); gp(bk.lo, _sP);
@@ -905,6 +909,7 @@ function sheathOnBack(obj, bk, hand, flip = 1) {
   const side = bk.side * flip;
   // blade direction: down, slanting across the back toward the other hip
   _sD.copy(_sU).multiplyScalar(-1).addScaledVector(_sR, -side * 0.5).normalize();
+  if (tilt) _sD.addScaledVector(_sB, tilt).normalize();
   const flatN = _sQ.copy(_sB).addScaledVector(_sD, -_sB.dot(_sD)).normalize();
   // the blade's edge side (the vibroblade's hooked edge, KOTOR -Y) faces up and out over the
   // shoulder on either side: the frame below alone always put it toward the character's right,
@@ -919,7 +924,7 @@ function sheathOnBack(obj, bk, hand, flip = 1) {
   obj.quaternion.setFromRotationMatrix(_sM2.multiply(_sM1.transpose()));
   // grip (the prop's origin) just above the sword-hand shoulder blade, a hand's width off the
   // back; the blade runs down and across from there
-  obj.position.copy(_sP).addScaledVector(_sB, flip < 0 ? 0.19 : 0.16).addScaledVector(_sU, 0.22).addScaledVector(_sR, side * 0.14);
+  obj.position.copy(_sP).addScaledVector(_sB, (flip < 0 ? 0.19 : 0.16) + tilt * 0.12).addScaledVector(_sU, 0.22).addScaledVector(_sR, side * 0.14);
   return true;
 }
 // turn a held weapon (character space, facing +Z) so its blade lies level, pointing back and a

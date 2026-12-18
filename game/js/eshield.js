@@ -1,26 +1,30 @@
 // Energy shields on some enemies (user): a second, light blue bar over the health bar and KOTOR's force
 // field round the body. While it holds, no hit hurts or launches, and only
 // Djem So and Nero's Overture stagger. Every hit wears it down;
-// Djem So, the form that batters through a guard, is the answer to it: a few solid hits, where anything
-// else takes some forty (user). When it breaks, the enemy reels and is open to everything.
+// Djem So, the form that batters through a guard, is the answer to it: two hits break a soldier's (user: the best
+// choice by far), where every other style's shield breaker takes three to five, and anything else some forty (user).
+// When it breaks, the enemy reels and is open to everything.
 import * as THREE from 'three';
 
 const BLUE = 0x7fd4ff;
-// a shield's strength is counted in solid Djem So hits, whatever the enemy's health
-const HITS = 5, HEAVY = 7, BOSS = 11;    // HEAVY: from HEAVY_HP health up
+// a shield's strength is counted in Djem So hits, whatever the enemy's health: any Djem So hit counts as one at least
+const HITS = 2, HEAVY = 3, BOSS = 5;     // HEAVY: from HEAVY_HP health up (user: two hits; was 5, 7, 11)
 const HEAVY_HP = 220;
 const SOLID = 34;                         // the damage of one solid Djem So hit (its own x2.4 included)
-const OTHER = 0.22;                       // the other styles, against Djem So
+const OTHER = 0.088;                      // the other styles, against Djem So (some forty light hits on a soldier, as before)
+// every other style's breakers (below, SAP, EX, the Charge Shot) against Djem So: ~4 uses on a soldier, ~6 on a heavy
+// one, ~10 on a boss (user: 3 to 5 hits; they took about two before, as many as Djem So)
+const BRK = 0.2;
 const GUN_MUL = 0.5;                      // blasters and teammates are poorer still
 
-// Nero's Overture burns a shield out (user: easily), in either of his forms. In solid Djem So hits: the tap's strike and
-// its two jolts (2.6 in all: two taps for a soldier, three for a heavy one, five for a boss), the held one's
-// grab, kick and blast by charge level (level 1 opens a soldier, 2 a heavy one, 3 a boss)
-export const SAP = { strike: 2.2, jolt: 0.2, grab: 0.5, kick: 1, blast: [4, 7, 11] };
+// Nero's Overture wears a shield down, in either of his forms, as the other breakers do (user: Djem So is the best
+// choice; it used to burn one out in two taps). The numbers in the old scale, times BRK: the tap's strike and its two
+// jolts (2.6 in all: about four taps for a soldier), the held one's grab, kick and blast by charge level
+export const SAP = { strike: 2.2 * BRK, jolt: 0.2 * BRK, grab: 0.5 * BRK, kick: 1 * BRK, blast: [4, 7, 11].map((v) => v * BRK) };
 
 // Shield breakers (user): besides Djem So, every style has one or two committed moves of its own that take a
 // shield down as Djem So's blows do (the fist icon in the move lists, main.js FORM_CARDS). By the move's
-// name, in solid Djem So hits per hit that lands; a soldier's shield is 5, a heavy one 7, a boss's 11.
+// name, per hit that lands, in the old scale (a soldier's shield 5, a heavy one 7, a boss's 11), times BRK below.
 // Soresu has Overture (SAP), its Force (EX) moves and the level 3 Charge Shot; Niman the level 3 Force Storm
 export const BREAKERS = {
   ataru: { 'Helm Breaker': 2.6, 'Over Drive': 1.4 },                    // Over Drive: two cuts and their waves
@@ -30,17 +34,19 @@ export const BREAKERS = {
   tkPunch: { 'Real Impact': 1.8 },                                      // three blows on the way up
   tkKick: { 'Heat Up': 0.7 },                                           // every kick of the dance
 };
-export const EX_SAP = 1.2, SHOT_SAP = 2.6, STORM_SAP = 99;              // STORM_SAP: outright, whatever the shield
+// STORM_SAP: the level 3 Force Storm's slam, once per enemy: as a heavy breaker, no longer outright (user: Djem So the best)
+export const EX_SAP = 1.2 * BRK, SHOT_SAP = 2.6 * BRK, STORM_SAP = 2.6 * BRK;
 export function breakerSap(form, def) {
   if (!def || form === 'djemso') return undefined;                      // Djem So: every blow already counts in full
-  return BREAKERS[form]?.[def.name] || (form === 'soresu' && def.exceed ? EX_SAP : undefined);
+  const v = BREAKERS[form]?.[def.name];
+  return v ? v * BRK : form === 'soresu' && def.exceed ? EX_SAP : undefined;
 }
 
 // how much of a shield one hit takes (h.sap: an Overture hit, as above): no single blow breaks it, and weak ones still count
 function wear(g, h) {
   if (h.sap) return h.sap;
   const c = THREE.MathUtils.clamp(h.dmg / SOLID, 0.4, 1.4);
-  if (!h.gun && !h.ally && g.player.form === 'djemso') return c;
+  if (!h.gun && !h.ally && g.player.form === 'djemso') return Math.max(1, c); // two hits, light or heavy (user)
   return c * OTHER * (h.gun || h.ally ? GUN_MUL : 1);
 }
 

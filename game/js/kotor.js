@@ -132,6 +132,9 @@ function material(m, room) {
   else if (!room && m.uv) { mat.userData.noSkin = true; mat.color.setRGB(m.diffuse[0], m.diffuse[1], m.diffuse[2]); }
   // and no coordinates either: nothing the engine draws
   else if (!room && m.tex === 'null') mat.visible = false;
+  // a room's textured mesh without a lightmap: KOTOR lights it, the diffuse colour only weighs those lights. As a
+  // tint it turned Telos's snow pink (diffuse 0.72 0.58 0.58, user): its brightness only
+  else if (room && hasTex) { const d = m.diffuse, y = 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]; mat.color.setRGB(y, y, y); }
   else mat.color.setRGB(m.diffuse[0], m.diffuse[1], m.diffuse[2]);
   return mat;
 }

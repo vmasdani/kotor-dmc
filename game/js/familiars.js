@@ -367,8 +367,8 @@ export function royalFork(g, p) {
 }
 
 export class ForceStorm {
-  // level (user): how long B was held, 1 to 3. 2: a wider slam and a longer storm. 3: the slam also breaks
-  // every energy shield it lands on outright: Niman's shield breaker
+  // level (user): how long B was held, 1 to 3. 2: a wider slam and a longer storm. 3: the slam also wears down
+  // every energy shield it lands on, as a heavy breaker (eshield.js STORM_SAP): Niman's shield breaker
   constructor(g, player, at, level = 1) {
     this.g = g; this.p = player; this.pos = at.clone(); this.t = 0; this.tick = 0.5; this.dead = false;
     this.level = level;

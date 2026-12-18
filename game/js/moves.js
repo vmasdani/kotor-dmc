@@ -784,13 +784,13 @@ export const V_BINDINGS = {
 export const NIMAN_ACTIONS = {
   // Final Attack (B, player.js startFromInput): V appears in front of the target and thrusts. On an enemy his
   // attacks have stunned (stalemate.js) it is DMC5's kill instead (user: "the actual finisher"), vFinalKill
-  backFwd: { anim: 'vFinal', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true,
+  backFwd: { anim: 'vFinal', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true, trickDist: 2,
     dmg: 10, hits: [[0.06, 0.14]], range: 2.6, arc: 0, push: 6, heavyFx: true, cancel: 0.3, end: 0.45, next: null, magnet: 0, noExceed: true },
   // execute: the hit that ends a stunned enemy, as the blade comes down; untouchable while it plays
   // Royal Fork's gesture (the hits are familiars.js royalFork)
   vRoyalFork: { anim: 'vFork', kind: 'melee', name: 'Royal Fork', skill: undefined, exByLv: undefined, ex: undefined, dmg: 0, hits: [], range: 0, arc: 0, push: 0,
     iframes: 1.6, cancel: 0.45, end: 0.55, next: null, magnet: 0, noExceed: true },
-  vFinalKill: { anim: 'vFinalKill', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true,
+  vFinalKill: { anim: 'vFinalKill', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true, trickDist: 2, stopAt: 1.7, // the kill's lunge stops short of the body (user)
     dmg: 14, hits: [[0.05, 0.09], [0.17, 0.23]], range: 3, arc: -1, push: 0, lastPush: 2, execute: true, heavyFx: true, hitPause: 0.09, iframes: 2, cancel: 0.42, end: 0.5, next: null, magnet: 0, noExceed: true },
 };
 // finishers end right after their last hit; their sheathing tails (sheath: [from, at], clip

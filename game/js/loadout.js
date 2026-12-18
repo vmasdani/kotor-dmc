@@ -13,7 +13,7 @@ export const isStoryLoadout = () => localStorage.getItem(LOADOUT_KEY) !== 'all';
 // the eight styles: D-pad direction (tap / double tap), DMC moveset, lightsaber form (player.js FORMS)
 export const STYLES = {
   soresu: { dir: 'left', name: 'Soresu', who: 'Nero', form: 'soresu', icon: 'ifrm_saber03', moveset: 'nero', color: '#5fa8ff' },
-  djemso: { dir: 'left', dbl: true, name: 'Djem So', who: 'Nero · Tomboy', form: 'djemso', icon: 'ifrm_djemso' /* Form V's picture redrawn: tools/icon_djemso.py */, moveset: 'nero', color: '#ff8a30' },
+  djemso: { dir: 'left', dbl: true, name: 'Djem So', who: 'Nero · Tomboy', form: 'djemso', icon: 'ifrm_saber05' /* KOTOR 2's own Form V picture (user: back to it; tools/icon_djemso.py's redraw, ifrm_djemso, unused) */, moveset: 'nero', color: '#ff8a30' },
   ataru: { dir: 'right', name: 'Ataru', who: 'Dante', form: 'ataru', icon: 'ifrm_saber04', moveset: 'dante', color: '#ff5a4a' },
   shiicho: { dir: 'right', dbl: true, name: 'Shii-Cho', who: 'Dante · King Cerberus', form: 'shiicho', icon: 'ifrm_saber01', moveset: 'staff', color: '#ffd166' },
   makashi: { dir: 'up', name: 'Makashi', who: 'Vergil · Yamato', form: 'makashi', icon: 'ifrm_saber02', moveset: 'yamato', color: '#8fd0ff' },
@@ -21,7 +21,7 @@ export const STYLES = {
   juyo: { dir: 'down', name: 'Juyo', who: 'Vergil · Force Edge', form: 'juyo', icon: 'ifrm_saber07', moveset: 'forceedge', color: '#ff3a6a' },
   teraskasi: { dir: 'down', dbl: true, name: 'Echani', who: 'Dante · Balrog', form: 'tkPunch', icon: 'if_echstrike01', moveset: 'balrog', color: '#ff9a5a' },
 };
-// KOTOR 2's own pictures of the seven forms (Djem So: Form V's, its deflected bolts redrawn as a heavy swing; Niman: the purple Force form) and, for Echani,
+// KOTOR 2's own pictures of the seven forms (Djem So: Form V's as it is; Niman: the purple Force form) and, for Echani,
 // its Echani Strike fist. Without KOTOR 2 the files are missing and the picture takes itself out
 export const styleIcon = (id) => `<img class="sic" alt="" src="assets/kotor/k2/ui/${STYLES[id].icon}.png" onerror="this.remove()">`;
 export const styleOfForm = (f) => (f === 'tkKick' ? 'teraskasi' : Object.keys(STYLES).find((k) => STYLES[k].form === f));
@@ -79,9 +79,9 @@ const CHAPTERS2 = [
   ['perDorms', { at: { djemso: [1, 2, 'Excavation droids: thick plating, slow arms. Break them.'] }, ...MINER }],
   ['harbinger', { at: { makashi: [0, 1, 'Assassins with blades, out of nowhere. Answer with exact cuts.'] }, ...MINER }],
   ['perEscape', { at: { niman: [2, 0, 'Squad after squad of rifles at the ramp. Hold it from a distance.'] }, ...MINER }],
-  ['citadel', { at: { teraskasi: [1, 0, 'No weapons in a cell. You still have your hands.'] }, ...CIVIL, parts: { 1: { ...CELL, fresh: ['teraskasi'] }, 2: CELL } }],
+  ['citadel', { at: { teraskasi: [1, 0, 'No weapons in a cell. You still have your hands.'] }, ...CIVIL, parts: { 1: { ...CELL, fresh: ['teraskasi'] }, 2: CELL, 3: CELL /* to the TSF station for the gear (user) */ } }],
   ['citExchange', CIVIL], ['citCzerka', CIVIL],
-  ['telosSurface', { at: { shiicho: [0, 5, 'A whole camp at once. Wide swings, and they lose their rifles.'] }, ...PADAWAN }],
+  ['telosSurface', { at: { shiicho: [0, 7, 'A whole camp at once. Wide swings, and they lose their rifles.'] }, ...PADAWAN }],
   ['telosBase', { at: { juyo: [0, 6, 'A tank droid. Hold nothing back.'] }, ...NORRIS }],
   // the handmaidens' rule for the first two bouts (KOTOR 2's own): hands and feet only
   ['telosAcademy', { ...GRAY, limit: [{ part: 1, from: 2, to: 3, only: ['teraskasi'], fists: true }] }],
@@ -178,7 +178,7 @@ const TUTORIALS = {
     hint: ['CHARGE: three presses of T fill a bar, or one press just as a slash lands. Store up to three, then try every sword move. A normal slash spends one bar, Streak and High Roller spend them all, and change with two or more.',
       'Charge Shot: let X go at level 1, 2 and 3. From level 2 it leaves a bomb on the target.',
       'Charge Bomb: hold B, get close, let go. Each level is a bigger blast, so see who else you can catch in it.',
-      'Energy shields (the light blue bar) burn out fast under B: tap it twice, or plant a bomb.',
+      'Energy shields (the light blue bar) wear down under B: a few taps, or plant a bomb. Djem So breaks them in two blows.',
       'Mix them: the two rings at the bottom left show both charges, and a second bomb on the same enemy makes the first one bigger.'],
     rows: [
       ['Y Y Y Y', 'Red Queen combos', 'Pause between presses for other combos'],
@@ -324,16 +324,98 @@ export class StyleTutor {
     if (input.uiPressed('jump') || input.uiPressed('melee')) this._close();
   }
   _render() {
-    const g = this.g, S = STYLES[this.id], T = TUTORIALS[this.id], pad = !!g.input.padName;
-    const keys = pad ? { Y: 'Y', X: g.input.layout === 'B' ? 'LB' : 'X', B: 'B', L: 'RB', T: 'LT' } : { Y: 'J', X: 'K', B: 'L', L: 'Shift', T: 'E' };
-    const inp = (s) => s.replace(/\b[YXBLT]\b/g, (m) => ('LT'.includes(m) ? `<kbd>${keys[m]}</kbd>` : btnTag(m, keys[m])));
-    const key = DIRS[S.dir][pad ? 0 : 1];
-    const rows = [...T.rows, ...((g.force ? T.jedi : T.soldier) || [])];
-    this.el.style.setProperty('--c', S.color);
-    this.el.innerHTML = `<div class="box${T.hint ? ' wide' : ''}"><small>${this.force ? 'THE FORCE RETURNS' : 'NEW STYLE'}</small><h2>${styleIcon(this.id)}${S.name}</h2><h3>${S.who}</h3>
-      <p>${pad ? 'D-pad ' : ''}<kbd>${key}</kbd>${S.dbl ? ` <kbd>${key}</kbd> quickly` : ''} to switch to it</p>${!this.force && g.story?.why?.[this.id] ? `<p><i>${g.story.why[this.id]}</i></p>` : ''}<p>${T.trait}</p>
+    const g = this.g, pad = !!g.input.padName;
+    this.el.style.setProperty('--c', STYLES[this.id].color);
+    this.el.innerHTML = styleCardHTML(this.id, { pad, layout: g.input.layout, force: g.force, head: this.force ? 'THE FORCE RETURNS' : 'NEW STYLE',
+      why: (!this.force && g.story?.why?.[this.id]) || '', foot: `${pad ? btnTag('A') : 'Space / click'}: continue` });
+  }
+}
+
+// one style's card: the tutorial's, which the style book (the Styles page, Options > Styles) shows too (user)
+// force: the Jedi's moves, else the soldier's. extra: more under the trait (the Styles page: its numbers)
+export function styleCardHTML(id, { pad = false, layout = 'A', force = true, head = 'NEW STYLE', why = '', extra = '', foot = '' } = {}) {
+  const S = STYLES[id], T = TUTORIALS[id];
+  const keys = pad ? { Y: 'Y', X: layout === 'B' ? 'LB' : 'X', B: 'B', L: 'RB', T: 'LT' } : { Y: 'J', X: 'K', B: 'L', L: 'Shift', T: 'E' };
+  const inp = (s) => s.replace(/\b[YXBLT]\b/g, (m) => ('LT'.includes(m) ? `<kbd>${keys[m]}</kbd>` : btnTag(m, keys[m])));
+  const key = DIRS[S.dir][pad ? 0 : 1];
+  const rows = [...T.rows, ...((force ? T.jedi : T.soldier) || [])];
+  return `<div class="box${T.hint ? ' wide' : ''}"><small>${head}</small><h2>${styleIcon(id)}${S.name}</h2><h3>${S.who}</h3>
+      <p>${pad ? 'D-pad ' : ''}<kbd>${key}</kbd>${S.dbl ? ` <kbd>${key}</kbd> quickly` : ''} to switch to it</p>${why ? `<p><i>${why}</i></p>` : ''}<p>${T.trait}</p>${extra}
       <div class="cols"><table>${rows.map(([i, n, d]) => `<tr><td>${inp(i)}</td><td><b>${n}</b>${btnTags(d, keys)}</td></tr>`).join('')}</table>
-      ${T.hint ? `<div class="try"><b>Experiment</b><ul>${T.hint.map((h) => `<li>${inp(h.replaceAll('CHARGE', g.force ? 'Force Charge' : 'Overcharge'))}</li>`).join('')}</ul></div>` : ''}</div>
-      <small>${pad ? btnTag('A') : 'Space / click'}: continue</small></div>`;
+      ${T.hint ? `<div class="try"><b>Experiment</b><ul>${T.hint.map((h) => `<li>${inp(h.replaceAll('CHARGE', force ? 'Force Charge' : 'Overcharge'))}</li>`).join('')}</ul></div>` : ''}</div>
+      <small>${foot}</small></div>`;
+}
+
+// The style book (user: the styles as the tutorial shows them, page by page, by pad too): one card at a time over
+// whatever is on screen. ◀ ▶ (D-pad, stick, LB / RB, arrow keys) turn the page, Y / T switches Jedi and soldier moves,
+// the right stick / ▲ ▼ scroll, B / Esc closes. It reads the pad itself: the start menu has no game running
+export class StyleBook {
+  constructor() {
+    this.open = false;
+    this.el = document.createElement('div');
+    this.el.id = 'styleBook';
+    this.el.className = 'hidden';
+    document.body.appendChild(this.el);
+    addEventListener('keydown', (e) => {
+      if (!this.open) return;
+      const k = e.code, box = this.el.querySelector('.box');
+      if (k === 'ArrowLeft') this.flip(-1);
+      else if (k === 'ArrowRight') this.flip(1);
+      else if (k === 'ArrowUp' || k === 'ArrowDown') { if (box) box.scrollTop += k === 'ArrowUp' ? -60 : 60; }
+      else if (k === 'KeyT') this.toggleSide();
+      else if (k === 'Escape' || k === 'Backspace' || k === 'Tab') this.close();
+      else return;
+      e.preventDefault(); e.stopImmediatePropagation();
+    }, true);
+  }
+  // ids: the styles to page through; at: the one to open on; onClose: back to where it was opened from
+  show({ ids, at, pad = false, layout = 'A', force = true, extra = null, onClose = null }) {
+    this.ids = ids.length ? ids : Object.keys(STYLES);
+    this.i = Math.max(0, this.ids.indexOf(at));
+    Object.assign(this, { pad, layout, force, extra, onClose, open: true });
+    this.el.classList.remove('hidden');
+    document.exitPointerLock?.();
+    this.prev = null; // the press that opened it must not act here
+    this._render();
+    const poll = () => { if (!this.open) return; this._poll(); requestAnimationFrame(poll); };
+    requestAnimationFrame(poll);
+  }
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    this.el.classList.add('hidden');
+    const f = this.onClose; this.onClose = null; f?.();
+  }
+  flip(d) { this.i = (this.i + d + this.ids.length) % this.ids.length; this._render(); }
+  toggleSide() { this.force = !this.force; this._render(true); }
+  _render(keep = false) {
+    const id = this.ids[this.i], n = this.ids.length, top = keep ? this.el.querySelector('.box')?.scrollTop || 0 : 0;
+    const hint = this.pad
+      ? `<kbd>◀</kbd> <kbd>▶</kbd> styles · ${btnTag('Y')} ${this.force ? 'soldier' : 'Jedi'} moves · ${btnTag('B')} back`
+      : `← → styles · T: ${this.force ? 'soldier' : 'Jedi'} moves · Esc: back`;
+    this.el.style.setProperty('--c', STYLES[id].color);
+    this.el.innerHTML = `<button class="bkNav bkL" aria-label="previous style">‹</button>` +
+      styleCardHTML(id, { pad: this.pad, layout: this.layout, force: this.force, head: `STYLES · ${this.i + 1} / ${n} · ${this.force ? 'JEDI' : 'SOLDIER'}`,
+        extra: this.extra?.(id) || '', foot: hint }) + `<button class="bkNav bkR" aria-label="next style">›</button><button class="bkClose" aria-label="close">✕</button>`;
+    this.el.querySelector('.bkL').onclick = () => this.flip(-1);
+    this.el.querySelector('.bkR').onclick = () => this.flip(1);
+    this.el.querySelector('.bkClose').onclick = () => this.close();
+    const box = this.el.querySelector('.box');
+    if (box) box.scrollTop = top;
+  }
+  _poll() {
+    const pad = [...(navigator.getGamepads?.() || [])].find((p) => p);
+    if (!pad) return;
+    if (!this.pad) { this.pad = true; this._render(true); }
+    const b = (i) => !!pad.buttons[i]?.pressed;
+    const st = { l: b(14) || b(4) || pad.axes[0] < -0.6, r: b(15) || b(5) || pad.axes[0] > 0.6, back: b(1) || b(8), side: b(3) };
+    const p = this.prev || st; // first frame: everything already held counts as held
+    this.prev = st;
+    if (st.l && !p.l) this.flip(-1);
+    if (st.r && !p.r) this.flip(1);
+    if (st.side && !p.side) this.toggleSide();
+    if (st.back && !p.back) { this.close(); return; }
+    const box = this.el.querySelector('.box'), v = (Math.abs(pad.axes[3] || 0) > 0.2 ? pad.axes[3] : 0) || (b(13) ? 0.7 : b(12) ? -0.7 : 0);
+    if (box && v) box.scrollTop += v * 16;
   }
 }

@@ -10,7 +10,7 @@
 // The other files: see CLAUDE.md at the project root.
 import * as THREE from 'three';
 import { AnimLib } from './anim.js';
-import { Input } from './input.js';
+import { Input, LAYOUT_KEY } from './input.js';
 import { padDiagram } from './paddiagram.js';
 import { fxMat, fxSprite, fxTex, makeBoltVisual } from './kfx.js';
 import { Player, CHARGE_STEP, STYLE_FORM } from './player.js';
@@ -30,7 +30,7 @@ import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, gameOf } from '
 import { K2_KINDS, K2_MAPS } from './campaign_k2.js';
 import { K2B_KINDS, K2B_MAPS } from './campaign_k2b.js';
 import { K2C_KINDS, K2C_MAPS } from './campaign_k2c.js';
-import { btnTag, btnTags, STYLES, styleIcon, styleOfForm, DpadView, StyleTutor, storyLoadout, gunOf, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
+import { btnTag, btnTags, STYLES, styleIcon, styleOfForm, DpadView, StyleTutor, StyleBook, storyLoadout, gunOf, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
 import { maybeShield, SAP, SHOT_SAP } from './eshield.js';
 import { staleWatch } from './stalemate.js';
 import { loadLife, lifeModels, fetchSome } from './life.js';
@@ -1090,6 +1090,7 @@ class Game {
 
     this.dpad = new DpadView($('dpadView'), (id) => this.hasStyle(id));
     this.tutor = new StyleTutor(this);
+    this.book = new StyleBook(); // Options > Styles (loadout.js)
     this.player = new Player(this);
     this.player.fig.nimanNero = this.nimanNero;
     if (this.startStyle) this.player.setForm(STYLES[this.startStyle].form);
@@ -1727,6 +1728,12 @@ class Game {
     if (this.player?.fists && !this.campaign?.modal && !this.browser?.open) input.cur.gun = false; // Echani: no blaster either (user)
     if (this.story?.bare && !this.campaign?.modal) for (const n of this.story.fists ? FISTS_OFF : UNARMED_OFF) input.cur[n] = false;
 
+    // the style book over the paused game (it reads the pad itself; B / Back closes it, back to Options)
+    if (this.book.open) {
+      input.enabled = false;
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     // Tab / Back: Options (pause menu, gamepad-friendly); its Debug entry opens the clip browser.
     // Tab / Back in Debug closes it; in Options resumes.
     if (input.uiPressed('browser')) {
@@ -2092,6 +2099,12 @@ class OptionsMenu {
       { label: 'Restart from checkpoint', show: () => game.campaign?.canRestart(), confirm: true, act: () => game.campaign.restart() },
       { label: 'Restart this part', show: () => game.campaign?.canRestart(), confirm: true, act: () => game.campaign.restart(true) },
       sel('movesetSel', 'Style'),
+      // every style the player has, as its tutorial shows it, page by page (user)
+      { label: 'Styles', sub: 'the moves of every style you have', act: () => {
+        this.toggle();
+        game.book.show({ ids: Object.keys(STYLES).filter((id) => game.hasStyle(id)), at: styleOfForm(game.player.form), pad: !!game.input.padName,
+          layout: game.input.layout, force: game.force, extra: styleNumbers, onClose: () => this.toggle() });
+      } },
       sel('loadoutSel', 'Campaign loadout', true),
       chk('bTutor', 'Always show tutorials'),
       { label: 'Enemy fire', value: () => (game.enemyFire ? 'On' : 'Off'), step: () => game.setEnemyFire(!game.enemyFire) },
@@ -2221,7 +2234,16 @@ class OptionsMenu {
 // the mark of a shield-breaking move (user: a fist, like Bao-Dur's skill): KOTOR 2's own picture of his Shield Breaker
 // feat; a row's third field in FORM_CARDS, true or the name of the move that does it (eshield.js BREAKERS)
 const BRK_ICON = '<img class="sic brk" alt="" title="Shield breaker" src="assets/kotor/k2/ui/if_shieldbreak.png" onerror="this.outerHTML=\'<span class=brk>&#9994;</span>\'">';
-// Styles page: seven lightsaber forms (Vergil: Makashi / Niman = V) (Nero: Soresu / Djem So = Tomboy; Dante: Ataru / Shii-Cho), each with a DMC hunter's soul
+// the styles' cards: seven lightsaber forms (Vergil: Makashi / Niman = V) (Nero: Soresu / Djem So = Tomboy; Dante: Ataru / Shii-Cho), each with a DMC hunter's soul
+// what the style book shows of a card below, under the style's trait: its lore, its numbers, and the moves that
+// break shields (with BRK_ICON)
+const styleNumbers = (id) => {
+  const c = FORM_CARDS.find((f) => f.form.includes(STYLES[id].name));
+  if (!c) return '';
+  const brk = c.abilities.filter((a) => a[2]).map(([n, , w]) => btnTags(typeof w === 'string' ? n + ' (' + w + ')' : n));
+  return '<p class="bkLore">' + c.lore + '</p><div class="bkStats">' + c.stats.map((t) => '<span>' + btnTags(t) + '</span>').join('') + '</div>' +
+    (brk.length ? '<p class="bkBrk">' + BRK_ICON + '<b>Breaks shields</b> ' + brk.join(' · ') + '</p>' : '');
+};
 const FORM_CARDS = [
   { key: 'D-pad ◀ / 1', title: 'Nero', form: 'Form III · Soresu', color: '#5fa8ff',
     lore: 'The defensive form. Born when blasters became common, Soresu keeps the blade tight to the body and turns every bolt and blow aside, outlasting the enemy until an opening comes. Its masters were said to be all but untouchable.',
@@ -2238,7 +2260,7 @@ const FORM_CARDS = [
     abilities: [['Tomboy combo', 'Y: right, left, third strike, two-hit finisher; every hit flares with a heavy pause', true],
       ['Tomboy Streak', 'lock-on + forward + Y: the slash comes out at once as Nero flies forward and up at the target', true],
       ['Tomboy Split', 'in the air, lock-on + back + Y: a diving smash', true], ['Air slash', 'Y in the air: the Tomboy cut opens the aerial rave', true],
-      ['Shield breaker', 'enemies with a light blue bar wear an energy shield: every Djem So blow breaks it down, a few solid hits in all. The other styles have one or two marked moves each; everything else wears it slowly', true],
+      ['Shield breaker', 'enemies with a light blue bar wear an energy shield: two Djem So blows break it (three on a heavy enemy, five on a boss). The other styles have one or two marked moves each, three to five of them; everything else wears it slowly', true],
       ['Cross-guard', 'a Jedi\'s saber grows two short vents at the hilt; a soldier swings KOTOR\'s long sword'],
       ['Charge Shot · High Roller', 'as Soresu (no Snatch: Soresu only); lock-on + B = Force Lightning', true]] },
   { key: 'D-pad ▶ / 2', title: 'Dante', form: 'Form IV · Ataru', color: '#ff5a4a',
@@ -2282,7 +2304,7 @@ const FORM_CARDS = [
     abilities: [['Phantom Cuts', 'Y Y Y: unseen saber cuts land on the target: cut, double cut, spinning cuts around it. paced like Shadow (a press during a move waits for it). Lock-on + forward + Y = Piercer (a spear of Force drives through the target); lock-on, back then forward + Y = Hedgehog (spikes burst all around it); lock-on + back + Y = rising cut; in the air, Y = air cut. What the cuts hit is held in stasis, pale blue, until the move\'s last cut (Stasis Field, only for the move)'],
       ['Phantom Blades', 'hold Y, release: a storm of unseen blades around the target, heavy last cut'],
       ['Force Lightning', 'X: three bolts from the hand; lock-on + forward + X = Griffon Strike, a lightning line through the target and everyone behind it; hold X = Chain Lightning, a heavy bolt that arcs on to 4 more enemies'],
-      ['Force Storm', 'hold B, let go: a slam at the target, then lightning strikes around it for 7 s; then 8 s to recover (the B ring counts it down, a ping when ready). The hold charges in three levels: 2 = a wider slam and a longer storm, 3 = the slam also breaks every energy shield it lands on', 'level 3'],
+      ['Force Storm', 'hold B, let go: a slam at the target, then lightning strikes around it for 7 s; then 8 s to recover (the B ring counts it down, a ping when ready). The hold charges in three levels: 2 = a wider slam and a longer storm, 3 = the slam also wears down every energy shield it lands on', 'level 3'],
       ['Final Attack', 'B: V appears before the nearest stunned enemy (else the one ahead; lock-on: the target). A stunned one gets DMC5\'s kill: he flips up and drives a backhanded blade down into it, the only way he ends a stunned enemy; anyone else a thrust. The blade: the lightsaber, or the vibroblade carried on the back (a soldier, a Jedi before her saber)'],
       ['Stalemate', 'V\'s attacks never kill: an enemy with no health left freezes, white with static, for 8 s (a boss 5 s). End it with the cane, or it wakes with a fifth of its health (a boss a tenth). Teammates leave it to you; another style kills it as always'],
       ['Royal Fork', 'lock-on + a circle of the stick + B (or lock-on + back + B): spectral sabers rain down on every stunned enemy, then one drops through each and ends them all (a soldier: a ring of drone fire rains on them)'],
@@ -2596,7 +2618,11 @@ function startMenu() {
         lore, text: g.parts.map(([, c], j) => `${j + 1}. ` + c.name.replace(/^.*?:\s*/, '')).join(' · '), meta: 'A / click: choose a part' });
     });
     btn('Back', () => { camp.style.display = 'none'; main.style.display = 'flex'; focus(main); }, camp);
-    btn('Styles', () => { main.style.display = 'none'; fm.style.display = 'flex'; focus(fm); }, main, 'the four lightsaber forms and what each can do');
+    btn('Styles', () => {
+      const pad = [...(navigator.getGamepads?.() || [])].some((p) => p);
+      book.show({ ids: Object.keys(STYLES), pad, layout: localStorage.getItem(LAYOUT_KEY) === 'B' ? 'B' : 'A', force: true, extra: styleNumbers,
+        onClose: () => { main.querySelectorAll('button')[idx]?.focus(); } });
+    }, main, 'every style and its moves, page by page');
     btn('Loadout', () => { main.style.display = 'none'; lo.style.display = 'flex'; focus(lo); preview.show(true); }, main, 'campaign by story or everything unlocked, tutorials, lightsaber colour; outfits and weapons for arena stages and Unlock all');
     btn('Free play', () => { location.search = '?map=' + (game === 'k2' ? 'k2/101per' : localStorage.getItem('kotordmc.lastMap') || 'm14aa'); }, main, 'any map, any outfit and weapon, endless waves');
     btn('Back', () => { main.style.display = 'none'; pick.style.display = 'flex'; focus(pick); }, main, 'choose KOTOR 1 or KOTOR 2');
@@ -2609,16 +2635,8 @@ function startMenu() {
       text: 'A story fight in waves, with its own loadout.' + (s.boss ? ' Boss: ' + FIGHTERS[s.boss].name + '.' : ''), meta: kit });
   });
   btn('Back', () => { list.style.display = 'none'; main.style.display = 'flex'; focus(main); }, list);
-  // styles page: one card per form (D-pad in game switches them)
-  const fm = $('menuForms');
-  const cards = document.createElement('div');
-  cards.className = 'formCards';
-  cards.innerHTML = FORM_CARDS.map((c) => '<div class="formCard" style="--fc:' + c.color + '"><div class="fcKey">' + c.key + '</div><h3>' + c.title +
-    '</h3><div class="fcForm">' + styleIcon(Object.keys(STYLES).find((k) => c.form.includes(STYLES[k].name))) + c.form + '</div><p class="fcLore">' + c.lore + '</p><p class="fcSoul"><b>Inspiration · ' + c.title.replace(/ · .*/, '') + (c.title.includes('·') ? ' (' + c.title.split(' · ')[1] + ')' : '') + '</b> ' + c.soul + '</p><div class="fcStats">' + c.stats.map((s) => '<span>' + btnTags(s) + '</span>').join('') +
-    '</div><ul>' + c.abilities.map(([n, d, brk]) => '<li><b>' + (brk ? BRK_ICON : '') + btnTags(n) + '</b>' + btnTags(d) + (typeof brk === 'string' ? ' <i class="brkNote">Breaks shields: ' + brk + '.</i>' : '') + '</li>').join('') +
-    '</ul>' + (c.abilities.some((a) => a[2]) ? '<p class="brkKey">' + BRK_ICON + 'breaks energy shields (the light blue bar)</p>' : '') + '</div>').join('');
-  fm.appendChild(cards);
-  btn('Back', () => { fm.style.display = 'none'; main.style.display = 'flex'; focus(main); }, fm);
+  // the styles: the style book (loadout.js), opened by the Styles button above
+  const book = new StyleBook();
   // loadout: cycling buttons (click / A = next, gamepad left / right = previous / next)
   const lo = $('menuLoadout');
   const preview = loadoutPreview(m);
@@ -2668,7 +2686,8 @@ function startMenu() {
   (function poll() {
     if (m.style.display === 'none') return;
     const pad = [...(navigator.getGamepads?.() || [])].find((p) => p);
-    if (pad) {
+    if (pad && book.open) { prev = { up: true, down: true, a: true, back: true, left: true, right: true }; } // the book reads the pad meanwhile
+    else if (pad) {
       const b = (i) => !!pad.buttons[i]?.pressed;
       const st = { up: b(12) || pad.axes[1] < -0.6, down: b(13) || pad.axes[1] > 0.6, a: b(0), back: b(1),
         left: b(14) || pad.axes[0] < -0.6, right: b(15) || pad.axes[0] > 0.6 };

@@ -207,7 +207,27 @@ export class Life {
       this.props.push({ rec: p, model: m });
       this._relight(m);
       if (p.model.startsWith('k2/') || /fccage/.test(p.model)) this._glow(m); // (KOTOR 1: the Leviathan's torture cages)
+      this._solid(this.props[this.props.length - 1]);
     }
+  }
+
+  // a big prop standing on the floor (Telos's parked shuttle, 232tel) is solid: walls round its footprint, or
+  // fighters walked through it (user). KOTOR blocks it with the prop's own walkmesh, which isn't read here.
+  // Small things (chairs, barrels, crates) stay walk-through, as before
+  _solid(p) {
+    const root = p.model.root, q = root.quaternion.clone(), pos = root.position.clone();
+    root.quaternion.identity(); root.position.set(0, 0, 0); root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root);
+    root.quaternion.copy(q); root.position.copy(pos); root.updateMatrixWorld(true);
+    if (box.isEmpty()) return;
+    const sx = box.max.x - box.min.x, sy = box.max.y - box.min.y;
+    if (Math.max(sx, sy) < 6 || Math.max(sx, sy) > 40 || box.min.z > 1 || box.max.z - box.min.z < 1.5) return;
+    // 85 %: a box round wings and fins would stop people well short of the body
+    const w = this.game.world, cx = (box.min.x + box.max.x) / 2, cy = (box.min.y + box.max.y) / 2, hx = sx * 0.425, hy = sy * 0.425;
+    const c = Math.cos(p.rec.bearing), s = Math.sin(p.rec.bearing), [px, py, pz] = p.rec.pos;
+    const pt = (x, y) => w.toGame(px + c * (cx + x) - s * (cy + y), py + s * (cx + x) + c * (cy + y), pz);
+    const k = [pt(-hx, -hy), pt(hx, -hy), pt(hx, hy), pt(-hx, hy)];
+    p.walls = k.map((a, i) => w.addBlocker(a.x, a.z, k[(i + 1) % 4].x, k[(i + 1) % 4].z));
   }
 
   // force cages: with the field up nobody walks in or out, with it down the frame stays (user)

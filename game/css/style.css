@@ -171,10 +171,6 @@ body.talking #hud > :not(#talkBars), body.talking #minimap, body.talking #help {
 .formCard li b { display: block; color: #e8e2d0; }
 @media (max-width: 1600px) { .formCards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1000px) { .formCards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* Styles page: wide, cards fit the screen (the default menu column is only 520 px) */
-#menu #menuForms { width: min(1500px, 96vw); align-items: center; }
-#menu #menuForms > button { width: min(520px, 86vw); }
-#menuForms .formCards { width: 100%; max-height: calc(100vh - 260px); }
 /* Options pause menu (Tab / Back): same look as the start menu */
 #opts { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
   background: radial-gradient(ellipse at center, #120f18dd 0%, #050508f0 75%); }
@@ -230,7 +226,7 @@ body.photoClean > *:not(canvas) { visibility: hidden !important; }
 #dpadView.pics { width: 152px; }
 #dpadView.pics div { grid-template: repeat(5, 28px) / repeat(5, 28px); width: 148px; margin: 0 auto; }
 #dpadView .sic { display: block; width: 100%; height: 100%; }
-#tutor h2 .sic { width: 48px; height: 48px; margin: -6px 12px 0 0; }
+:is(#tutor, #styleBook) h2 .sic { width: 48px; height: 48px; margin: -6px 12px 0 0; }
 .formCard .fcForm .sic { width: 32px; height: 32px; margin-right: 8px; }
 /* shield breaker mark in the move lists (main.js BRK_ICON) */
 .formCard .brk { width: 18px; height: 18px; margin-right: 6px; }
@@ -244,29 +240,29 @@ body.photoClean > *:not(canvas) { visibility: hidden !important; }
 @keyframes deny { 0%, 60% { background: #ff5040; opacity: 1; } 30% { background: #05070ca0; } }
 
 /* pad buttons as coloured circles (loadout.js btnTag): styles page and style tutorials */
-kbd.pb, #tutor kbd.pb { display: inline-block; box-sizing: border-box; min-width: 19px; height: 19px; padding: 0 4px; margin: 0 1px; border: 2px solid var(--pb); border-radius: 10px;
+kbd.pb, :is(#tutor, #styleBook) kbd.pb { display: inline-block; box-sizing: border-box; min-width: 19px; height: 19px; padding: 0 4px; margin: 0 1px; border: 2px solid var(--pb); border-radius: 10px;
   background: #0b0d14; color: var(--pb); font: 700 11px/15px sans-serif; font-style: normal; letter-spacing: 0; text-align: center; vertical-align: middle; }
-#tutor kbd.pb { min-width: 22px; height: 22px; border-radius: 11px; font-size: 12px; line-height: 18px; }
+:is(#tutor, #styleBook) kbd.pb { min-width: 22px; height: 22px; border-radius: 11px; font-size: 12px; line-height: 18px; }
 kbd.pbY { --pb: #ffd23a; } kbd.pbB { --pb: #ff5048; } kbd.pbX { --pb: #4aa3ff; } kbd.pbA { --pb: #52d860; }
 /* new style tutorial (loadout.js StyleTutor) */
-#tutor { position: fixed; inset: 0; z-index: 44; display: flex; align-items: center; justify-content: center; background: #05070ccc; cursor: pointer; }
-#tutor .box { width: min(680px, 92vw); max-height: 94vh; overflow-y: auto; box-sizing: border-box; padding: 20px 28px; background: #0b0d14f2;
+#tutor, #styleBook { position: fixed; inset: 0; z-index: 44; display: flex; align-items: center; justify-content: center; background: #05070ccc; cursor: pointer; }
+:is(#tutor, #styleBook) .box { width: min(680px, 92vw); max-height: 94vh; overflow-y: auto; box-sizing: border-box; padding: 20px 28px; background: #0b0d14f2;
   border: 1px solid var(--c); border-radius: 6px; box-shadow: 0 0 40px -10px var(--c); text-align: center; }
-#tutor h2 { margin: 4px 0 0; font: 600 32px/1.2 serif; letter-spacing: 5px; color: var(--c); }
-#tutor .box.wide { width: min(1060px, 94vw); }
-#tutor .wide .cols { display: grid; grid-template-columns: 3fr 2fr; gap: 22px; align-items: start; }
-@media (max-width: 800px) { #tutor .wide .cols { display: block; } }
-#tutor .try { padding: 8px 12px; border-left: 3px solid #ff8a3d; background: #ff8a3d14; margin: 0 0 14px; text-align: left; font-size: 13px; line-height: 1.5; }
-#tutor .try ul { margin: 4px 0 0; padding-left: 18px; }
-#tutor .try li { margin: 3px 0; }
-#tutor h3 { margin: 0 0 8px; font-weight: 400; font-size: 14px; letter-spacing: 2px; opacity: 0.7; }
-#tutor small { letter-spacing: 2px; opacity: 0.6; }
-#tutor p { margin: 8px 0; font-size: 14px; line-height: 1.45; }
-#tutor table { width: 100%; margin: 10px 0 14px; border-collapse: collapse; text-align: left; font-size: 14px; }
-#tutor td { padding: 5px 8px; border-top: 1px solid #ffffff18; vertical-align: top; }
-#tutor td:first-child { width: 36%; }
-#tutor td b { margin-right: 8px; color: #f3d27a; }
-#tutor kbd { display: inline-block; min-width: 14px; padding: 1px 6px; text-align: center; font: 700 12px/1.4 sans-serif; color: #fff;
+:is(#tutor, #styleBook) h2 { margin: 4px 0 0; font: 600 32px/1.2 serif; letter-spacing: 5px; color: var(--c); }
+:is(#tutor, #styleBook) .box.wide { width: min(1060px, 94vw); }
+:is(#tutor, #styleBook) .wide .cols { display: grid; grid-template-columns: 3fr 2fr; gap: 22px; align-items: start; }
+@media (max-width: 800px) { :is(#tutor, #styleBook) .wide .cols { display: block; } }
+:is(#tutor, #styleBook) .try { padding: 8px 12px; border-left: 3px solid #ff8a3d; background: #ff8a3d14; margin: 0 0 14px; text-align: left; font-size: 13px; line-height: 1.5; }
+:is(#tutor, #styleBook) .try ul { margin: 4px 0 0; padding-left: 18px; }
+:is(#tutor, #styleBook) .try li { margin: 3px 0; }
+:is(#tutor, #styleBook) h3 { margin: 0 0 8px; font-weight: 400; font-size: 14px; letter-spacing: 2px; opacity: 0.7; }
+:is(#tutor, #styleBook) small { letter-spacing: 2px; opacity: 0.6; }
+:is(#tutor, #styleBook) p { margin: 8px 0; font-size: 14px; line-height: 1.45; }
+:is(#tutor, #styleBook) table { width: 100%; margin: 10px 0 14px; border-collapse: collapse; text-align: left; font-size: 14px; }
+:is(#tutor, #styleBook) td { padding: 5px 8px; border-top: 1px solid #ffffff18; vertical-align: top; }
+:is(#tutor, #styleBook) td:first-child { width: 36%; }
+:is(#tutor, #styleBook) td b { margin-right: 8px; color: #f3d27a; }
+:is(#tutor, #styleBook) kbd { display: inline-block; min-width: 14px; padding: 1px 6px; text-align: center; font: 700 12px/1.4 sans-serif; color: #fff;
   background: #ffffff1c; border: 1px solid #ffffff50; border-radius: 4px; }
 /* a security recording (campaign.js _footage) */
 body.footage canvas { filter: grayscale(0.85) sepia(0.25) hue-rotate(95deg) contrast(1.25) brightness(1.25); }
@@ -337,3 +333,17 @@ body.k2 #lvDetail .pic { aspect-ratio: 23 / 10; background-size: 100% 172.4%; ba
 #menuFig .smoke i:nth-child(4) { left: 10%; bottom: -45%; width: 85%; background: radial-gradient(ellipse at center, #fff 0%, transparent 60%); opacity: 0.1; animation-duration: 14s; animation-delay: -2s; }
 @keyframes smoke { 0% { transform: translate(-9%, 6%) scale(1); } 50% { transform: translate(6%, -10%) scale(1.18); } 100% { transform: translate(12%, 2%) scale(0.94); } }
 @media (max-width: 900px) { #menuFig { opacity: 0.35; left: auto; right: 0; } }
+/* the style book (loadout.js StyleBook): the tutorial's card, one style at a time, arrows either side */
+#styleBook { cursor: default; z-index: 55; gap: 10px; } /* over the start menu (50) */
+#styleBook.hidden { display: none; }
+#styleBook .bkNav { flex: none; width: 44px; height: 88px; font: 40px/1 serif; color: var(--c); background: #0b0d14cc; border: 1px solid #ffffff22; border-radius: 6px; cursor: pointer; }
+#styleBook .bkNav:hover { background: #1a1d28; }
+#styleBook .bkClose { position: fixed; top: 14px; right: 18px; width: 40px; height: 40px; font-size: 20px; color: #ddd; background: #0b0d14cc; border: 1px solid #ffffff22; border-radius: 50%; cursor: pointer; }
+#styleBook .box { scroll-behavior: smooth; }
+#styleBook .bkLore { font-size: 13px; font-style: italic; opacity: 0.75; }
+#styleBook .bkStats span { display: inline-block; font-size: 12px; padding: 2px 7px; margin: 0 4px 5px 0; border: 1px solid var(--c); border-radius: 3px; }
+#styleBook .bkBrk { font-size: 13px; text-align: left; }
+#styleBook .bkBrk .sic { width: 20px; height: 20px; vertical-align: -5px; margin-right: 6px; }
+#styleBook .bkBrk b { color: #9fe0ff; margin-right: 6px; }
+@media (max-width: 700px) { #styleBook .bkNav { position: fixed; bottom: 12px; } #styleBook .bkL { left: 12px; } #styleBook .bkR { right: 12px; } }
+

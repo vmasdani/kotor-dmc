@@ -1195,7 +1195,7 @@ export class Player {
     this.hitSet.clear();
     this.hitWindow = -1;
     this.firedShots = 0;
-    this._rmT = def.stopAt ? (this.locked || g.pickTarget(this.pos, this.facing(), 14, 0.3)) : null; // stopAt's target
+    this._rmT = def.stopAt ? (this.locked || this._finT || g.pickTarget(this.pos, this.facing(), 14, 0.3)) : null; // stopAt's target
     this._lungeDone = false; // def.lunge (Tomboy Streak): aim at the lock-on or the enemy ahead
     this._lungeT = def.lunge ? (this.locked || g.pickTarget(this.pos, this.facing(), 14, 0.3)) : null;
     this.wavesFired = 0;   // def.waves (Drive) fired so far
@@ -1242,7 +1242,8 @@ export class Player {
         if (_v.lengthSq() < 1e-4) _v.set(0, 0, 1);
         _v.normalize();
         // on the floor even when the target is up in the air (user: never on top of it)
-        const { x: gx, z: gz, y: gy } = this._trickSpot(t, _v, 1.4);
+        // trickDist: how far out (V's finishers: further, his thrust closes in and went through the body, user)
+        const { x: gx, z: gz, y: gy } = this._trickSpot(t, _v, def.trickDist ?? 1.4);
         this.pos.set(gx, gy, gz);
         this.groundY = gy; this.onGround = true;
         this.prev.copy(this.pos);
