@@ -8,7 +8,7 @@ const _tq = new THREE.Quaternion(), _tx = new THREE.Vector3(1, 0, 0), _tp = new 
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _caneDir = new THREE.Vector3(), _finAx = new THREE.Vector3(), _finQ = new THREE.Quaternion();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
 
 // unit cylinder spanning y = 0..1
 const SEG_GEO = new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0.5, 0);
@@ -168,14 +168,14 @@ export class StickFigure {
     const swordY = vprop(m.yamato, m.saber || 'blue');
     // soldier Yamato = the quarterstaff (user): collapsed to a hilt, extended by the cut (_updateStaff)
     if (swordY && !m.vSaber) swordY.userData.staff = true;
-    // Niman's Final Attack (user: a single-hilt saber, held backhanded): the player's own lightsaber, or before she
-    // has one a ghost of one (hilt and blade see-through), takes the cane's place for the stab (caneLit, player.js)
+    // Niman's Final Attack (user: a single blade, held backhanded): the player's own lightsaber takes the cane's
+    // place for the stab (caneLit, player.js); without one (the soldier, a Jedi before her saber) the vibroblade,
+    // which is carried on the back the rest of the time (user)
     let swordFin = null;
     if (m.finSaber) {
       swordFin = makeProp(m.finSaber);
-      if (m.finGhost) ghostHilt(swordFin, SABER_COLORS[m.finColor] ?? SABER_COLORS.blue);
-      addSaberBlade(swordFin, m.finSaber, m.finColor || 'blue');
-      swordFin.userData.ghost = !!m.finGhost;
+      if (m.finSteel) addTrailAnchor(swordFin); else addSaberBlade(swordFin, m.finSaber, m.finColor || 'blue');
+      swordFin.userData.steel = !!m.finSteel;
       swordFin.visible = false;
       this.group.add(swordFin);
     }
@@ -369,29 +369,16 @@ export class StickFigure {
     if (this.swordThrown || (this.noSword && !this.caneLit) || this.bare) { k.sword.visible = false; this._swHid = true; }
     else if (this._swHid) { this._swHid = false; if (!k.gun2) k.sword.visible = true; }
     if (k.swordLong && k.swordLong !== k.sword) k.swordLong.visible = false;
-    // the finisher's saber in the cane's place, turned once as the stab starts so its blade comes out of the
-    // little-finger side of the fist: a backhand grip. In V's Final Attack that is the end of the cane pointing UP as
-    // the stab starts (user: the first try, pointing down, came out as a forward grip)
+    // the finisher's blade in the cane's place, as the hilt sits: that is the backhand grip (user: turned the other
+    // way, its blade came out of the thumb side). Between stabs the vibroblade rides on the back
     if (k.swordFin) {
       const f = k.swordFin, fb = f.userData.blades?.[0];
-      const show = this.cane && (this.caneLit || (fb && fb.scale.z > 0.02));
-      f.visible = !!show;
-      if (!show) this._finFlip = undefined;
-      else {
+      const inHand = this.cane && (this.caneLit || (fb && fb.scale.z > 0.02));
+      if (inHand) {
         f.position.copy(k.sword.position); f.quaternion.copy(k.sword.quaternion); f.scale.copy(k.sword.scale);
-        if (this._finFlip === undefined) {
-          this._finFlip = null;
-          const d = fb ? fb.getWorldDirection(_caneDir) : null;
-          if (d && d.y < 0) {
-            d.applyQuaternion(f.getWorldQuaternion(_finQ).invert()); // the blade's axis in the hilt's own frame
-            const ax = _finAx.crossVectors(d, _tx);
-            if (ax.lengthSq() < 1e-4) ax.set(0, 1, 0);
-            this._finFlip = new THREE.Quaternion().setFromAxisAngle(ax.normalize(), Math.PI);
-          }
-        }
-        if (this._finFlip) f.quaternion.multiply(this._finFlip);
         k.sword.visible = false; this._swHid = true;
       }
+      f.visible = !!inHand || (this.cane && f.userData.steel && !this.bare && sheathOnBack(f, k.back, k.swordHook, 1));
     }
     this._placeFists();
     this._updateBlades();
@@ -424,7 +411,6 @@ export class StickFigure {
         const s = this._extStep(b.scale.z, lit, inCombat, p === k.sword);
         b.scale.z = Math.max(s, 1e-4);
         b.visible = s >= 0.02;
-        if (fin) spectralBlade(b, !!p.userData.ghost);
         // Force Charge move: thicker, hotter blade + bright recoloured trail
         const th = this.forceMove ? 1.45 : 1;
         b.scale.x += (th - b.scale.x) * 0.3; b.scale.y += (th - b.scale.y) * 0.3;
@@ -685,31 +671,6 @@ const _g2 = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0 };
 const _gaA = new THREE.Vector3(), _gaB = new THREE.Vector3(), _gaD = new THREE.Vector3(), _gaZ = new THREE.Vector3(0, 0, 1), _gaQ = new THREE.Quaternion();
 // Echani: what goes with each bare fist (+Z = along the forearm, out past it). Nothing to see at rest: the line
 // its swing trail follows, and a halo + light for the flare-up
-// the ghost saber's hilt (Niman's finisher before the lightsaber): see-through, tinted the blade's colour
-function ghostHilt(p, color) {
-  p.traverse((o) => {
-    if (!o.isMesh) return;
-    o.material = new THREE.MeshBasicMaterial({ map: o.material.map || null, color, transparent: true, opacity: 0.45,
-      blending: THREE.AdditiveBlending, depthWrite: false });
-  });
-}
-
-// Niman's Final Attack without a lightsaber (user): the blade drawn see-through, a spectral saber
-function spectralBlade(b, on) {
-  if (!!b.userData.spectral === on) return;
-  b.userData.spectral = on;
-  for (const o of b.children) {
-    if (o.isLight) { o.userData.i0 ??= o.intensity; o.intensity = o.userData.i0 * (on ? 0.4 : 1); continue; }
-    const m = o.material;
-    if (!m) continue;
-    m.userData.op0 ??= m.opacity; m.userData.tr0 ??= m.transparent;
-    m.transparent = on || m.userData.tr0;
-    m.opacity = m.userData.op0 * (on ? 0.4 : 1);
-    m.depthWrite = !m.transparent;
-    m.needsUpdate = true;
-  }
-}
-
 function makeFist() {
   const g = new THREE.Group();
   const anchor = new THREE.Object3D();

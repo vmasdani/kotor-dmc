@@ -522,9 +522,10 @@ export class Player {
     // combos, battle idle, strafes, follow-throughs; Blue Rose bank: shooting). Common-bank
     // locomotion leaves them meaningless, so the KOTOR hand grip is used there.
     this.fig.swordActive = !!guard || SWORD_BANKS.has(this.curBank);
-    // Niman's Final Attack (user): a single-hilt saber, backhanded, in the cane's place for the stab: the
-    // lightsaber when there is one, else a see-through ghost of one (stick.js swordFin)
-    this.fig.caneLit = g.moveset === 'niman' && g.force && this.action === 'backFwd' && this.anim.progress < 0.5; // soldier: a shot
+    // Niman's Final Attack (user): a single blade, backhanded, in the cane's place for the stab: the lightsaber when
+    // there is one, else the vibroblade (stick.js swordFin; the soldier too). The kill keeps it out through the plunge
+    // and the twirl after it
+    this.fig.caneLit = g.moveset === 'niman' && ((this.action === 'backFwd' && this.anim.progress < 0.5) || (this.action === 'vFinalKill' && this.anim.progress < 0.45));
     this._spinLeft = guard ? Math.max(0, (this._spinLeft || 0) - dt * Math.PI * 2 / 0.28) : 0; // a turn in 0.28 s
     this.fig.guardSpin = this._spinLeft;
     this.fig.guardStill = guard === 'hold' && !this._spinLeft; // no swing trail off a blade that is only held up
@@ -900,14 +901,14 @@ export class Player {
         // V (Niman), lock-on + B: Final Attack, the cane finisher (lock, back-forward + Y is Hedgehog)
         // lock-on + back + B: Royal Fork, every stunned enemy at once (nobody stunned: the Final Attack)
         if (b.lock && g.moveset === 'niman' && b.cmd === 'back' && royalFork(g, this)) { g.onPlayerAction('royalFork', { name: 'Royal Fork' }); return true; }
-        if (b.lock && g.moveset === 'niman' && !air) return this.startAction('backFwd');
-        // plain B (user): the same cane finisher, at the nearest stunned enemy, else the one ahead (none: a stab
-        // on the spot). In the air only with someone to land at
-        if (g.moveset === 'niman') {
-          const t = this.finisherTarget();
+        // plain B (user): the same finisher, at the nearest stunned enemy, else the one ahead (none: a thrust on the
+        // spot). In the air only with someone to land at. A stunned target gets DMC5's kill (vFinalKill), anyone
+        // else the thrust
+        if (g.moveset === 'niman' && (b.lock ? !air : true)) {
+          const t = b.lock ? this.locked : this.finisherTarget();
           if (air && !t) return !!(g.force && this.startAction('forcePushAir'));
           this._finT = t;
-          const ok = this.startAction('backFwd');
+          const ok = (t?.stale && this.startAction('vFinalKill')) || this.startAction('backFwd');
           this._finT = null;
           return ok;
         }

@@ -767,6 +767,9 @@ export const V_BINDINGS = {
   vSpike: VV('battle', 17), vLaunch: VV('battle', 42), vAirCmd: VV('battle', 19),
   vGriffon: VV('battle', 9), vGriffonAir: VV('battle', 12),           // Summon_Gryphon (gesture 0.06)
   vFinal: VV('battle', 21), vFinalAir: VV('battle', 27),              // Final_Attack: cane stab at 0.09
+  // Final_Attack_Hit (300 f): DMC5's kill once the stab connects: V flips up, drives the blade down (~0.19), lands,
+  // twirls it and poses. Sped up: the whole clip is 5 s
+  vFinalKill: { ...VV('battle', 22), speed: 1.3 },
   vNightmare: VV('special', 0),                                        // DT_Start (gesture 0.09)
   // V has no shooting poses: the gun button calls Griffon instead
   shoot: VV('battle', 9), shootAir: VV('battle', 12), lockAim: VV('battle', 0),
@@ -774,10 +777,13 @@ export const V_BINDINGS = {
 // Y / X never start actions in this style: player.js updateNimanInput casts them on release
 // (familiars.js). The only full-body move is the cane finisher:
 export const NIMAN_ACTIONS = {
-  // Final Attack (lock-on + B, player.js startFromInput): V appears in front of the target and stabs with the
-  // cane. execute: it ends an enemy V's attacks have stunned (stalemate.js); on anyone else it is a plain hit
+  // Final Attack (B, player.js startFromInput): V appears in front of the target and thrusts. On an enemy his
+  // attacks have stunned (stalemate.js) it is DMC5's kill instead (user: "the actual finisher"), vFinalKill
   backFwd: { anim: 'vFinal', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true,
-    dmg: 10, hits: [[0.06, 0.14]], range: 2.6, arc: 0, push: 6, execute: true, heavyFx: true, cancel: 0.3, end: 0.45, next: null, magnet: 0, noExceed: true },
+    dmg: 10, hits: [[0.06, 0.14]], range: 2.6, arc: 0, push: 6, heavyFx: true, cancel: 0.3, end: 0.45, next: null, magnet: 0, noExceed: true },
+  // execute: the hit that ends a stunned enemy, as the blade comes down; untouchable while it plays
+  vFinalKill: { anim: 'vFinalKill', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true,
+    dmg: 14, hits: [[0.17, 0.23]], range: 3, arc: -1, push: 2, execute: true, heavyFx: true, iframes: 2, cancel: 0.42, end: 0.5, next: null, magnet: 0, noExceed: true },
 };
 // finishers end right after their last hit; their sheathing tails (sheath: [from, at], clip
 // progress) play on after `end`, cancellable by the stick or any press (player.js), and the blade

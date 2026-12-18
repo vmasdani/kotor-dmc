@@ -1111,8 +1111,9 @@ class Game {
         gunY: K[this.gun.rifle] || K.w_blstrrfl_001, gunFE: K.w_rptnblstr_001, // Vergil: Force Edge carries the rifle (gunY); Yamato has no gun (summoned swords); gunFE unused
         // soldier Yamato (user): the quarterstaff, collapsed like a hilt until the cut extends it
         vSaber: !!wdef.saber, yamato: wdef.saber ? K.w_dblsbr_001 : (K.w_qtrstaff_001 || K.w_vbrdblswd_001),
-        // Niman's finisher (user: a single hilt, backhanded): the player's lightsaber, or a ghost of one before it
-        finSaber: (wdef.saber && K[wdef.model]) || K.w_lghtsbr_001, finGhost: !wdef.saber, finColor: this.saberColor,
+        // Niman's finisher (user: a single hilt, backhanded): the player's lightsaber; without one (the soldier, a Jedi
+        // before hers) the vibroblade, carried on the back
+        finSaber: wdef.saber ? K[wdef.model] : blade, finSteel: !wdef.saber, finColor: this.saberColor,
         // soldier Djem So (Tomboy, user): KOTOR's long sword instead of the vibroblade
         longSword: wdef.saber ? null : K.w_lngswrd_001,
         fe1: wdef.saber ? K.w_lghtsbr_001 : this.stage?.sword ? blade : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001,
@@ -1334,12 +1335,11 @@ class Game {
   _applyMoveset(m) {
     let S = this.movesets[m];
     // V's own Final Attack (the cane stab), kept for both games before the swaps below
-    const vFin = m === 'niman' ? S.B.vFinal : null, vFinAir = m === 'niman' ? S.B.vFinalAir : null;
-    // soldier V (user): Nero's animations (his shooting and aiming), V's command logic; Final
-    // Attack becomes a point-blank shot
+    const vFin = m === 'niman' ? S.B.vFinal : null, vFinAir = m === 'niman' ? S.B.vFinalAir : null, vKill = m === 'niman' ? S.B.vFinalKill : null;
+    // soldier V (user): Nero's animations (his shooting and aiming), V's command logic; Final Attack: V's stab
+    // with a backhanded vibroblade (user), set below
     if (m === 'niman' && (this.force === false || this.nimanNero) && this.movesets.nero) {
       const N = this.movesets.nero.B;
-      // Force: V's cane stab (user), set below; the soldier: the shot
       S = { B: { ...structuredClone(N), vFinal: structuredClone(N.shoot), vFinalAir: structuredClone(N.shootAir || N.shoot) }, A: S.A };
     }
     // Niman walks, runs and strafes like Vergil (user), in both games
@@ -1348,10 +1348,12 @@ class Game {
       for (const k of ['idle', 'walk', 'run', 'strafeF', 'strafeB', 'strafeL', 'strafeR']) B[k] = Y[k];
       // standing relaxed in a fight too, and no attack has a pose of its own (user). Final Attack was the step in
       // front of the target with the hit, nothing else; later (user: "cane finisher anim not playing?") it plays V's
-      // own cane stab again, in both games, with the saber lit backhanded (stick.js caneLit). The soldier: the shot
+      // own stab again, in both games, a backhanded blade in hand (stick.js caneLit), and on a stunned enemy DMC5's
+      // kill (vFinalKill). The soldier too (user), with the vibroblade
       B.battleIdle = Y.idle;
-      if (this.force !== false && vFin) { B.vFinal = structuredClone(vFin); B.vFinalAir = structuredClone(vFinAir || vFin); }
-      else if (this.force !== false) B.vFinal = B.vFinalAir = Y.idle;
+      if (vFin) { B.vFinal = structuredClone(vFin); B.vFinalAir = structuredClone(vFinAir || vFin); }
+      else B.vFinal = B.vFinalAir = Y.idle;
+      if (vKill) B.vFinalKill = structuredClone(vKill);
       delete B.walkBattle; delete B.runBattle;
       S = { B, A: S.A };
     }
@@ -2280,7 +2282,7 @@ const FORM_CARDS = [
       ['Phantom Blades', 'hold Y, release: a storm of unseen blades around the target, heavy last cut'],
       ['Force Lightning', 'X: three bolts from the hand; lock-on + forward + X = Griffon Strike, a lightning line through the target and everyone behind it; hold X = Chain Lightning, a heavy bolt that arcs on to 4 more enemies'],
       ['Force Storm', 'hold B, let go: a slam at the target, then lightning strikes around it for 7 s (25 s cooldown). The hold charges in three levels: 2 = a wider slam and a longer storm, 3 = the slam also breaks every energy shield it lands on', 'level 3'],
-      ['Final Attack', 'B: V appears before the nearest stunned enemy (else the one ahead; lock-on: the target) and stabs, the cane lit as a lightsaber (a spectral blade before you have one): the only way he ends a stunned enemy'],
+      ['Final Attack', 'B: V appears before the nearest stunned enemy (else the one ahead; lock-on: the target). A stunned one gets DMC5\'s kill: he flips up and drives a backhanded blade down into it, the only way he ends a stunned enemy; anyone else a thrust. The blade: the lightsaber, or the vibroblade carried on the back (a soldier, a Jedi before her saber)'],
       ['Stalemate', 'V\'s attacks never kill: an enemy with no health left freezes, white with static, for 8 s (a boss 5 s). End it with the cane, or it wakes with a fifth of its health (a boss a tenth). Teammates leave it to you; another style kills it as always'],
       ['Royal Fork', 'lock-on + back + B: a spectral saber drops through every stunned enemy at once (a soldier: his drones fire on them)'],
       ['Soldier', 'without Force powers: droid fire and steel cuts, Orbital Strike for the storm']] },
