@@ -195,7 +195,17 @@ export const K2C_CAMPAIGNS = {
           { type: 'clear', obj: 'Get past the red kinrath', trigger: [43, -20, 8], spawn: [['kinrathK', 44.8, -33.2], ['kinrathK', 47.9, -35.7], ['kinrathK', 41.3, 4]] },
           { type: 'boss', obj: 'Kill the kinrath matriarch', boss: 'kinrathMat', at: [82.1, -53.2], trigger: [70, -48, 7] },
           { type: 'interact', obj: 'Take a crystal from the cluster', at: [73, -51], r: 3, label: 'CRYSTAL CLUSTER' },
-          { type: 'scene', obj: 'Leave the cave', exit: true, actions: [['wait', 2.2]] },
+          { type: 'scene', obj: 'Leave the cave', exit: true, actions: [['wait', 0.6]] }, // straight out (user: no walk back)
+        ],
+      },
+      // the mercenaries who wait outside the cave for whoever comes out (user). KOTOR 2 gives them no words
+      {
+        map: 'k2/601dan', title: 'Khoonda Plains: Ambush', at: [557.5, 49.5], face: [-0.8, 0.6], allies: ['mandaloreAlly', 'visasAlly'],
+        steps: [
+          { type: 'clear', obj: 'Mercenaries were waiting outside: fight them off',
+            spawn: [['merc', 544, 58.4], ['mercB', 547.4, 63.8], ['mercBladeM', 543, 64], ['mercScout', 545.5, 61], ['mercBladeM', 540.5, 69]] },
+          { type: 'clear', obj: 'More of them, from the trail', spawn: [['mercHeavy', 538, 74], ['mercF', 541, 71.5], ['trandoshan', 536.5, 70.5]] },
+          { type: 'scene', obj: 'Head back to Khoonda', exit: true, actions: [['wait', 1.5]] },
         ],
       },
     ],

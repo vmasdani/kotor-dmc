@@ -171,6 +171,14 @@ export class Fighter {
     this.anim = new KAnimator(this.model, K[cfg.anim]);
     // only the attacks / recoils this animation set has
     this.attacks = (cfg.attacks || ATTACKS).filter((a) => this.anim.has(a.clip));
+    // the shots this body can play. A clip the animation set lacks never finishes: the fighter stood in his
+    // attack for good (user: the Khoonda militia and the Mercenary Captain, whose rifle clips b7a1 / b7a2
+    // only the troopers and HK-50 have). Then the pistol shots, which every human set has
+    this.shots = [];
+    if (cfg.ranged) {
+      this.shots = cfg.ranged.attacks.filter((a) => this.anim.has(a.clip));
+      if (!this.shots.length) this.shots = cfg.ranged.attacks.map((a, i) => ({ ...a, clip: ['b5a1', 'b5a2'][i % 2] })).filter((a) => this.anim.has(a.clip));
+    }
     this.reach = cfg.reach || REACH;        // creatures (rancor) swing from further out
     this.light = LIGHT.filter((c) => this.anim.has(c));
     if (!this.light.length) this.light = ['g1y1'];
@@ -383,7 +391,8 @@ export class Fighter {
       this.yaw += turn * Math.min(1, dt * 4);
       const reach = rng ? rng.range : REACH;
       if (!detour && t && !far && dist < reach && this.cool <= 0 && Math.abs(turn) < 0.5) {
-        const set = rng ? rng.attacks : this.attacks;
+        const set = rng ? this.shots : this.attacks;
+        if (!set.length) return;
         this.atk = set[(Math.random() * set.length) | 0];
         this.atkHit = false;
         this._set('attack', this.atk.clip, { loop: false, speed: this.atk.speed, blend: 0.12, restart: true });
@@ -582,9 +591,9 @@ export class Fighter {
           const press = !!this.cfg.boss && !fixed; // a boss comes for the player instead of waiting where he stands
           this.yaw += turn * Math.min(1, dt * (press ? 5 : 3));
           const rng = this.cfg.ranged;
-          if (rng && !detour && dist < rng.range && (!this.attacks.length || dist > this.reach) && this.cool <= 0 && Math.abs(turn) < 0.4 && this.game.enemyFire &&
+          if (rng && this.shots.length && !detour && dist < rng.range && (!this.attacks.length || dist > this.reach) && this.cool <= 0 && Math.abs(turn) < 0.4 && this.game.enemyFire &&
               (!fixed || this._sees(player))) {
-            this.atk = rng.attacks[(Math.random() * rng.attacks.length) | 0];
+            this.atk = this.shots[(Math.random() * this.shots.length) | 0];
             this.atkHit = false;
             this.atkRanged = true;
             this._set('attack', this.atk.clip, { loop: false, speed: this.atk.speed, blend: 0.12, restart: true });

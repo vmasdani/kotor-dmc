@@ -3118,6 +3118,16 @@ export class Campaign {
   _placeDormant() {
     const g = this.game, P = this.part;
     this.dormant ||= {};
+    // the people of a coming scene stand where it will find them: the ones it places before anyone speaks
+    // or moves (user: the caged Jedi was not in his cage until the talk began)
+    for (let i = this.stepIdx; i < Math.min(P.steps.length, this.stepIdx + 2); i++) {
+      const s = P.steps[i];
+      if (s.type !== 'scene' || !s.trigger) continue;
+      for (const act of s.actions || []) {
+        if (act[0] === 'spawn') this.life?.get(act[1]);
+        else if (act[0] !== 'face' && act[0] !== 'arm' && act[0] !== 'place') break;
+      }
+    }
     const taken = [];
     for (const [, list] of Object.entries(this.dormant)) for (const e of list) taken.push(e.pos);
     for (let i = this.stepIdx; i < Math.min(P.steps.length, this.stepIdx + 2); i++) {
