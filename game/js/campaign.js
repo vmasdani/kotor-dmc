@@ -3517,8 +3517,25 @@ export class Campaign {
         const p = this.spot(act[2], act[3]), yaw = Math.atan2(-act[4], act[5]);
         if (act[1] === 'player') {
           g.player.pos.copy(p); g.player.prev?.copy(p); g.player.yaw = yaw; g.camYaw = yaw + Math.PI;
+          // teammates beside the player: the first of a few spots with a clear line from the player and floor under it
+          // (user: Atton stood inside the door frame after the Kreia and Sion scene)
+          const W = g.world, eye = p.clone().setY(p.y + 1), q = new THREE.Vector3();
+          const used = [];
           for (const [k, al] of g.allies.entries()) {
-            al.pos.set(p.x + Math.sin(yaw) * 1.1 + Math.cos(yaw) * (k ? -1.8 : 1.8), p.y, p.z + Math.cos(yaw) * 1.1 - Math.sin(yaw) * (k ? -1.8 : 1.8));
+            const sd = k ? -1 : 1;
+            let pick = null;
+            for (const [f, r] of [[1.1, 1.8 * sd], [1.1, -1.8 * sd], [-1.2, 1.6 * sd], [-1.2, -1.6 * sd], [2, 0.8 * sd], [-2, 0]]) {
+              q.set(p.x + Math.sin(yaw) * f + Math.cos(yaw) * r, p.y, p.z + Math.cos(yaw) * f - Math.sin(yaw) * r);
+              if (used.some((u) => u.distanceTo(q) < 1)) continue;
+              const fy = W.floorAt?.(q.x, q.z, p.y + 1);
+              if (fy == null || Math.abs(fy - p.y) > 0.6) continue;
+              if (W.clearLine && !W.clearLine(eye, q.clone().setY(fy + 1))) continue;
+              const at = q.clone().setY(fy + 1); // not up against a wall or in a doorway: room on every side
+              if (W.wallDist && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => W.wallDist(at, new THREE.Vector3(x, 0, z), 0.7) < 0.55)) continue;
+              pick = q.clone().setY(fy); break;
+            }
+            al.pos.copy(pick || p);
+            used.push(al.pos.clone());
             al.yaw = yaw;
           }
           return true;
@@ -3708,14 +3725,21 @@ export class Campaign {
     for (const s of this.gestures || []) ent.anim.add(s);
   }
   _gesture(ent, clip, loop) {
-    if (!ent || ent === this.game.player) return;
+    // the player (who: 'player' in KOTOR's lines): their body plays it over the DMC pose (StickFigure.kGesture)
+    if (ent === this.game.player) {
+      const K = this.life?.K || this.game.kotor || {}, body = this.game.outfit || '';
+      const set = /(^|\/)(pf|p_mira|p_kreia|p_bastila|p_mission|p_juhani|p_visas|p_handmaiden|p_brianna)/.test(body) ? K.anim_female : K.anim_male;
+      if (ent.fig?.kGesture?.(clip, loop, set || K.anim_male, this.gestures)) (this._posed ||= new Set()).add(ent);
+      return;
+    }
+    if (!ent) return;
     this._learn(ent);
     if (!ent.anim?.has(clip)) return;
     (this._posed ||= new Set()).add(ent);
     if (ent.play && ent.rec) ent.play(clip, loop, 1, true); else ent.gesture = [clip, loop];
   }
   _unpose() {
-    for (const e of this._posed || []) { if (e.rec) { if (!e.dead && !e.removed && !e.goal) e.play('pause1'); } else { e.gesture = null; e.anim.play('pause1', { blend: 0.25 }); } }
+    for (const e of this._posed || []) { if (e === this.game.player) { e.fig?.kGesture?.(null); continue; } if (e.rec) { if (!e.dead && !e.removed && !e.goal) e.play('pause1'); } else { e.gesture = null; e.anim.play('pause1', { blend: 0.25 }); } }
     this._posed?.clear();
   }
   _stage(ln, ent) {
@@ -3726,7 +3750,7 @@ export class Campaign {
     this.cutCam = cam && this._sees(cam, want) ? cam : null;
     if (!ln.blank && !ln.player && ent && !ent.rec?.creature) this._gesture(ent, 'tlknorm', true); // KOTOR's own default while speaking
     for (const [who, clip, loop] of s.a || []) {
-      const e = who === 'owner' ? ent : who === 'player' ? null : this.life?.get(who, false) || g.allies.find((x) => x.cfg?.name?.toLowerCase().startsWith(who));
+      const e = who === 'owner' ? ent : who === 'player' ? g.player : this.life?.get(who, false) || g.allies.find((x) => x.cfg?.name?.toLowerCase().startsWith(who));
       this._gesture(e, clip, !!loop);
     }
   }

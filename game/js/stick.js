@@ -282,9 +282,25 @@ export class StickFigure {
     if (k.gun !== g) { k.gun.visible = false; k.gun = g; }
   }
 
+  // a KOTOR clip over the DMC-driven body, for dialogue gestures (KOTOR 2's 'horror': the Exile doubled over her hand
+  // while Sion cuts Kreia's off). animSet: the human clips for this body; extra: more clip sets (the talk gestures).
+  // clip null: back to the DMC body
+  kGesture(clip, loop, animSet, extra) {
+    const k = this.k;
+    if (!clip || !k) { this._kg = null; return !clip; }
+    if (!animSet) return false;
+    if (!this._ka || this._kaSet !== animSet) { this._ka = new KAnimator(k.model, animSet); this._kaSet = animSet; this._kaX = null; }
+    if (extra && this._kaX !== extra) { for (const e of extra) this._ka.add(e); this._kaX = extra; }
+    if (!this._ka.has(clip)) return false;
+    this._ka.play(clip, { loop, blend: 0.25, restart: true });
+    this._kg = { t: performance.now() };
+    return true;
+  }
+
   _updateKotor() {
     const k = this.k;
     k.rt.update();
+    if (this._kg) { const now = performance.now(); this._ka.update(Math.min(0.1, (now - this._kg.t) / 1000)); this._kg.t = now; }
     // weapons: held at Revan's hand hooks, oriented by DMC4's animated weapon-mount joints
     this.group.updateMatrixWorld(true);
     _gInv.copy(this.group.matrixWorld).invert();
