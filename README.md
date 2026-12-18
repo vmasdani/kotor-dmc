@@ -10,10 +10,42 @@ Republic enemies, in KOTOR's own areas, in your browser.
 > Lucasfilm, Disney, Aspyr, BioWare, or Capcom. *Star Wars: Knights of the Old Republic* and
 > *Devil May Cry* are trademarks of their respective owners.
 >
-> **No game content is included** (the screenshot above is from a local build). This download contains only original code and conversion
+> **No game content is included** (the screenshots here are from a local build). This download contains only original code and conversion
 > tools. The setup step builds the models, maps, textures, animations and audio on your own
 > computer from **your own legally owned copies** of the games. Never share the files it
 > generates (`game/assets/`, `extracted/`).
+
+## In-game screenshots
+
+| | |
+| --- | --- |
+| ![The Exile with a purple lightsaber in Khoonda, mercenaries with energy shields ahead](docs/shot-khoonda.png) | ![A sword swing on the plains of Dantooine, the Ebon Hawk behind](docs/shot-dantooine.png) |
+| <sub>KOTOR 2, the Battle of Khoonda: shielded mercenaries, Master Vrook fighting alongside.</sub> | <sub>KOTOR 2, Dantooine: before the lightsaber, a vibroblade.</sub> |
+| ![Force lightning chaining through Sand People on Tatooine's dunes](docs/shot-tatooine.png) | ![A launcher with a vibroblade in Ahto City on Manaan](docs/shot-manaan.png) |
+| <sub>KOTOR 1, the Dune Sea: Niman's chain lightning, Bastila and HK-47 at your side.</sub> | <sub>KOTOR 1, Manaan: an uppercut into an air combo.</sub> |
+
+<sub>Taken with the game's photo mode, from a local build. No game content is in this repository or its downloads.</sub>
+
+## Features
+
+- **Story campaigns for both games.** KOTOR 1 from the Endar Spire to the Star Forge, and (with KOTOR II
+  installed) The Sith Lords from Peragus to Malachor V. Each chapter follows the game's own mission:
+  objectives in order, checkpoints, a mission rank at the end.
+- **KOTOR's own places and people.** The games' areas, characters, loading screens, music and rendered
+  movies, converted from your install.
+- **The games' conversations.** Their lines and voice-over, with KOTOR's cameras and gestures, and the
+  reply list shown the way the games show it.
+- **Devil May Cry combat.** Launchers, air combos, lock-on, guards and parries, charged shots, a style
+  rank that climbs as you vary your moves.
+- **Eight styles** on the D-pad (below), switched in the middle of a combo.
+- **Soldier, then Jedi.** Before the Force: vibroblade, blaster, a small droid that stops bolts. With it:
+  lightsaber, Force powers, spectral sabers.
+- **Teammates fight beside you:** Bastila, Carth, HK-47, Kreia, Atton, Mandalore and the others, where
+  the story has them.
+- **Bosses and enemy kinds from the games,** some with energy shields that only heavy styles break fast.
+- **Arena stages and free play:** story fights in waves, or any area with any outfit and weapon.
+- **Comforts:** minimap with the route to the objective, objectives list, restart from checkpoint,
+  tutorials for each new style, photo mode, keyboard and mouse or gamepad.
 
 ## Styles
 
