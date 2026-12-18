@@ -2,6 +2,7 @@
 // stick-figure "Sith trooper" holding a blaster. Both get replaced by KOTOR models later.
 import * as THREE from 'three';
 import { KModel, Retarget, KAnimator, makeProp, addSaberBlade, addTrailAnchor, stepTrail, makeBlade, SaberTrail, SABER_COLORS, NERO_TO_KOTOR, setNeroToKotorSides, K2G } from './kotor.js';
+import { makeForceBlade } from './specials.js'; // (specials imports NERO_BONES from here: both used only at run time)
 
 const G2K = K2G.clone().invert();
 const _tq = new THREE.Quaternion(), _tx = new THREE.Vector3(1, 0, 0), _tp = new THREE.Vector3(), _tp2 = new THREE.Vector3();
@@ -34,6 +35,24 @@ export const NERO_BONES = { hips: 0, spine: 2, neck: 3, head: 4, rHand: 8, lHand
 // arm (5-8, also Blue Rose's arm), whichever side it ends up on. Call before creating figures.
 export function setNeroHandedness(mirror) {
   setNeroToKotorSides(mirror);
+}
+
+// V's finisher blade as a Jedi (user: a spectral saber, exactly like the summoned swords): the summoned sword's
+// see-through glowing blade and hilt (specials.js makeForceBlade) on the lightsaber's blade node, the KOTOR hilt
+// hidden. Its group is the prop's one "blade": _updateBlades extends and retracts it like a lightsaber's
+const SPECTRAL_FIN = 0x6fa8ff; // the summoned swords' colour
+function spectralFin(prop, data) {
+  const km = prop.userData.kmodel, n = data.nodes.find((x) => x.saber);
+  const anchor = (n && km.node(n.name)) || km.root;
+  km.root.traverse((o) => { if (o.isMesh) o.visible = false; });
+  const g = new THREE.Group(), b = makeForceBlade(SPECTRAL_FIN);
+  b.rotation.y = -Math.PI / 2; // its length runs along +X: along the node's +Z, out of the emitter
+  b.position.z = 0.525;        // the blade from the emitter out; its own hilt (0.62 back) in the hand
+  g.add(b);
+  g.userData = { spectral: true, base: 0, len: 1.05, color: SPECTRAL_FIN };
+  anchor.add(g);
+  prop.userData.blades = [g];
+  return g;
 }
 
 export class StickFigure {
@@ -174,7 +193,7 @@ export class StickFigure {
     let swordFin = null;
     if (m.finSaber) {
       swordFin = makeProp(m.finSaber);
-      if (m.finSteel) addTrailAnchor(swordFin); else addSaberBlade(swordFin, m.finSaber, m.finColor || 'blue');
+      if (m.finSteel) addTrailAnchor(swordFin); else spectralFin(swordFin, m.finSaber);
       swordFin.userData.steel = !!m.finSteel;
       swordFin.visible = false;
       this.group.add(swordFin);
@@ -432,7 +451,7 @@ export class StickFigure {
         b.scale.x += (th - b.scale.x) * 0.3; b.scale.y += (th - b.scale.y) * 0.3;
         // noOffTrail (Force Edge's Combo A, user): only Force Edge swings, so no trail off the Yamato hand
         const offQuiet = this.noOffTrail && this.dualSabers && p === k.sword3;
-        stepTrail(b, scene, p.visible && b.visible && this.swordActive && s > 0.6 && !offQuiet && this.sheathK == null && !this.guardStill, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
+        if (!b.userData.spectral) stepTrail(b, scene, p.visible && b.visible && this.swordActive && s > 0.6 && !offQuiet && this.sheathK == null && !this.guardStill, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
       }
     }
     this._updateQuillons(on);
