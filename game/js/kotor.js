@@ -185,6 +185,10 @@ export class KModel {
       // AABB nodes (flag 0x200) are a room's walkmesh: render flag set, texture "NULL", but the
       // engine never draws them (they showed as white floors / lavender blocks)
       if (n.type & 0x200) return;
+      // a room mesh with no texture and a light colour is a light blocker (box19 in the Ebon Hawk's cockpit,
+      // m44aa's 'lightblocker'): the engine draws none of them (user: a white bar in the cockpit). The dark
+      // ones are drawn: black voids behind openings (Nar Shaddaa, Telos)
+      if (this.room && (!m.tex || m.tex === 'null') && Math.max(...(m.diffuse || [1, 1, 1])) >= 0.2) return;
       const mat = material(m, this.room);
       this.materials.push(mat);
       let mesh;

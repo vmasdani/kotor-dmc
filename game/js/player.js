@@ -1860,6 +1860,9 @@ export class Player {
   vLater(delay, fn) { (this.vEvents ||= []).push({ at: this.game.time + delay, fn }); }
   updateNimanInput(input, cmd) {
     const g = this.game, h = (this.vHold ||= {});
+    // a scene took the controls (input disabled): a held button is dropped, not let go. Read as a release it cast
+    // the lightning in the middle of the talk
+    if (!input.enabled) { if (h.melee != null || h.gun != null) { h.melee = h.gun = null; this.fig.setGunGlow?.(0); } this.devilHeld = 0; return; }
     const busy = this.dead || this.action === 'hurt' || this.action === 'knockdown';
     for (const n of ['melee', 'gun']) {
       if (input.pressed(n)) { h[n] = g.time; h[n + 'Cue'] = false; }
@@ -1964,8 +1967,9 @@ export class Player {
     g.onPlayerAction('nightmare', { name: g.force ? 'Force Storm' : 'Orbital Strike' });
   }
   updateSpecials(dt) {
-    // Niman: timed hits (vLater) and the storm; both end with the style
-    const v = this.game.moveset === 'niman';
+    // Niman: timed hits (vLater) and the storm; both end with the style, and with a conversation or cutscene
+    // starting (user: lightning crackled through the Ebon Hawk's cockpit talk)
+    const v = this.game.moveset === 'niman' && !this.game.campaign?.modal;
     // a press queued while the previous command was still going
     if (v && this.vPend) {
       for (const n of ['melee', 'gun']) {
