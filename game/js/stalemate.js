@@ -4,6 +4,9 @@
 // or Royal Fork for every stunned enemy at once (lock-on + back + B). Left alone it wakes with part of its
 // health. Another style of the player's kills it as always; teammates leave it for the cane (in the first
 // test they cut every stunned enemy down before V got to it, and nothing was left to finish).
+// Final Attack is plain B too (user), with or without lock-on.
+// Y's cuts (user) also hold what they hit, like KOTOR 2's level 3 light-side stun (Force Stasis Field): frozen in a
+// pale blue shell, but only while the move lasts, not the long stun of the game (stasis()).
 import * as THREE from 'three';
 
 const HOLD = 8, HOLD_BOSS = 5;        // s stunned (user: fine)
@@ -35,6 +38,38 @@ function staticMaterial() {
       }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   });
+}
+
+// the stasis shell: KOTOR draws Stasis Field as a light glow over the frozen body (engine effect, not a model)
+// and v_stun_imp's fountain of white motes on impact; here a pale shell with bands of light drifting up it
+function stasisMaterial(color) {
+  return new THREE.ShaderMaterial({
+    uniforms: { time: { value: Math.random() * 9 }, fade: { value: 0 }, col: { value: new THREE.Color(color) } },
+    vertexShader: `varying vec3 vP; varying float vF;
+      void main() {
+        vP = position;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vF = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform float time, fade; uniform vec3 col; varying vec3 vP; varying float vF;
+      void main() {
+        float rim = pow(vF, 2.2);                                                     // bright towards the outline
+        float band = pow(0.5 + 0.5 * sin(vP.y * 14.0 - time * 7.0 + sin(atan(vP.z, vP.x) * 3.0) * 0.8), 6.0);
+        float a = (0.06 + rim * 0.55 + band * 0.22 * (1.0 - vF)) * fade;
+        gl_FragColor = vec4(col * a, 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+}
+const STASIS_FORCE = 0x9fd4ff, STASIS_DROID = 0xffd9a0; // light side blue; the soldier's droid: a stun ray's amber
+// hold e frozen until game time `until` (extends a hold already on it); staleWatch must have installed it
+export function stasis(g, e, until) {
+  if (!e || e.dead || e.stale || e.cfg?.ally || !e._staleOn) return;
+  if (!e.hold) {
+    e.hold = { until, mesh: null, lit: null };
+    g.fx.sparks?.(e.chestPos(new THREE.Vector3()), 0xffffff, 10, 3, 0.18); // v_stun_imp's motes
+  } else e.hold.until = Math.max(e.hold.until, until);
 }
 
 // every enemy gets the rule the first frame it is seen (whichever way it was spawned)
@@ -86,7 +121,36 @@ function install(g, e) {
     }
     return takeHit(h);
   };
+  // Y's stasis (stasis()): frozen until the move ends, then it reels from what it took meanwhile
+  const unhold = () => {
+    const h = e.hold;
+    if (!h) return;
+    e.hold = null;
+    if (h.mesh) { g.scene.remove(h.mesh); h.mesh.material.dispose(); }
+    if (!lit) for (const { m, hex, k } of h.lit || []) { m.emissive.setHex(hex); m.emissiveIntensity = k; }
+  };
+  const held = (dt) => {
+    const h = e.hold;
+    if (e.stale || e.dead || e.removed || g.moveset !== 'niman' || g.time >= h.until) { unhold(); return false; }
+    if (!h.mesh) {
+      const tall = (e.cfg?.chest || 1.45) / 1.45, mid = Math.max(0.45, e.chestPos(new THREE.Vector3()).y - e.pos.y) * 0.72;
+      const r = Math.max(0.6, (e.cfg?.radius || 0.4) + 0.3);
+      h.mesh = new THREE.Mesh(geo, stasisMaterial(g.force ? STASIS_FORCE : STASIS_DROID));
+      h.mesh.scale.set(r, Math.max(0.65, Math.min(1.15 * tall, mid + 0.6)), r);
+      h.mid = mid;
+      h.mesh.renderOrder = 4;
+      g.scene.add(h.mesh);
+      h.lit = (e.mats || e.fig?.mats || []).filter((m) => m.emissive).map((m) => ({ m, hex: m.emissive.getHex(), k: m.emissiveIntensity }));
+      for (const { m } of h.lit) { m.emissive.setHex(g.force ? STASIS_FORCE : STASIS_DROID); m.emissiveIntensity = 0.35; }
+    }
+    h.mesh.position.set(e.pos.x, e.pos.y + h.mid, e.pos.z);
+    const u = h.mesh.material.uniforms;
+    u.time.value += dt;
+    u.fade.value = Math.min(1, u.fade.value + dt * 10, (h.until - g.time) * 8); // quick in, quick out
+    return true;
+  };
   e.update = (dt, player) => {
+    if (e.hold && held(dt)) return;
     const s = e.stale;
     if (!s) return update(dt, player);
     if (e.dead || e.removed) { thaw(); return update(dt, player); }
@@ -102,5 +166,5 @@ function install(g, e) {
       g.fx.flash(e.chestPos(new THREE.Vector3()), 0xffffff, 0.8);
     }
   };
-  if (remove) e.remove = (...a) => { thaw(); return remove(...a); };
+  if (remove) e.remove = (...a) => { unhold(); thaw(); return remove(...a); };
 }

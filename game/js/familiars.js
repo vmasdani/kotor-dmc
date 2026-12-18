@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { makeDrone } from './specials.js';
 import { STORM_SAP } from './eshield.js';
+import { stasis } from './stalemate.js';
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 
@@ -48,7 +49,7 @@ const color = (g) => (g.force ? 0x9a7cff : 0xd8e0ea);
 
 // a cut lands on (and around) the target: a slash of light across it, sparks, the hit. at = the
 // target's last known chest spot (kept when it dies or vanishes mid-combo)
-function cutAt(g, p, t, at, m, [, dmg, push, launch], last) {
+function cutAt(g, p, t, at, m, [, dmg, push, launch], last, end = 0) {
   if (t && t.hittable) t.chestPos(at);
   const centre = at.clone();
   const heavy = last && m.heavy;
@@ -78,6 +79,7 @@ function cutAt(g, p, t, at, m, [, dmg, push, launch], last) {
   g.fx.sparks?.(centre.clone(), color(g), heavy ? 12 : 6, heavy ? 6 : 4, 0.12);
   g.audio.sfx(heavy ? 'swingBig' : 'sabSwing', heavy ? 0.6 : 0.4, 0.9 + 0.3 * Math.random());
   for (const e of enemiesNear(g, centre.clone().setY(centre.y - 1), m.r)) {
+    if (!last) stasis(g, e, end);
     nimanHit(g, p, e, p.pos, { dmg, name: g.force ? m.name : m.name.replace('Phantom', 'Droid'), push, launch, juggle: launch ? undefined : 1.5, heavy });
   }
 }
@@ -87,9 +89,13 @@ function cutAt(g, p, t, at, m, [, dmg, push, launch], last) {
 export function phantomCuts(g, p, t, move) {
   const m = CUTS[move] || CUTS.slash;
   const at = t ? t.chestPos(new THREE.Vector3()) : p.pos.clone().addScaledVector(p.facing(), 2.5).setY(p.pos.y + 1);
+  // (user) the target is held in stasis from the cast until the move is over (stalemate.js), anyone else cut
+  // from their first cut; the move's last cut is let through, so a launch or a heavy push still throws them
+  const end = g.time + m.lead + m.cuts[m.cuts.length - 1][0] - 0.01;
+  if (t && t.hittable) stasis(g, t, end);
   m.cuts.forEach((c, i) => {
     if (!g.force && p.droid) p.droid.lunge(t, at, m.lead + c[0], m.ring ? i : -1);
-    p.vLater(m.lead + c[0], () => cutAt(g, p, t, at, m, c, i === m.cuts.length - 1));
+    p.vLater(m.lead + c[0], () => cutAt(g, p, t, at, m, c, i === m.cuts.length - 1, end));
   });
   return m.dur;
 }

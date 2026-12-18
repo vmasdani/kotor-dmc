@@ -39,7 +39,7 @@ import { NavGrid } from './nav.js';
 // sewers 24 / 33, Undercity 48, Korriban academy 48 and tomb 43; user: the sewers were too dark.
 // Also the swoop platform 35, the Sand People enclave 44, the Leviathan 47-54, the Star Forge
 // command centre 37)
-const LM_GAIN = { m12aa: 1.5, 'k2/003ebo': 1.5, '003ebo': 1.5, m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m45ad: 2, m44aa: 2.1,
+const LM_GAIN = { m12aa: 1.3, 'k2/003ebo': 1.3, '003ebo': 1.3, m24aa: 2.1, m25aa: 1.8, m28aa: 2.6, m45aa: 2.1, m45ab: 1.9, m45ad: 2, m44aa: 2.1,
   m05aa: 3, m05ab: 2.3, m04aa: 1.5, m35aa: 1.5, m39aa: 1.6, m03af: 2, m20aa: 1.6, m40aa: 1.3, m40ab: 1.5, m40ad: 1.4,
   'k2/231tel': 2, 'k2/233tel': 2, 'k2/102per': 1.5,
   // (user: the caves were too dark) caves and tombs, measured on screen against the sewers above
@@ -47,11 +47,12 @@ const LM_GAIN = { m12aa: 1.5, 'k2/003ebo': 1.5, '003ebo': 1.5, m24aa: 2.1, m25aa
   'k2/305nar': 3, 'k2/411dxn': 3.5, 'k2/903mal': 1.8, 'k2/901mal': 1.5, m44ab: 2.6, 'k2/851nih': 3.5, 'k2/852nih': 3, m28ab: 3, m28ac: 2, m40ac: 3 };
 // Even light added to the baked lighting, for areas with corners baked fully black, where no gain helps
 // (share of the texture's own brightness)
-const LM_FILL = { m12aa: 0.35, 'k2/003ebo': 0.35, '003ebo': 0.35, m14ae: 0.1, 'k2/604dan': 0.14, 'k2/411dxn': 0.05, 'k2/851nih': 0.07, 'k2/852nih': 0.06, m28ab: 0.06 };
+// (user: the Ebon Hawk was too bright: 0.35 washed it flat grey) 0.1, with the dark corners lifted (LM_LIFT)
+const LM_FILL = { m12aa: 0.1, 'k2/003ebo': 0.1, '003ebo': 0.1, m14ae: 0.1, 'k2/604dan': 0.14, 'k2/411dxn': 0.05, 'k2/851nih': 0.07, 'k2/852nih': 0.06, m28ab: 0.06 };
 // Dark parts of the baked lighting raised, bright ones left alone: for areas that are black in one corner and
 // well lit in the next (user: Jekk'Jekk Tarr, the Taris sewers, the enclave sublevel, the Shadowlands and Malachor V were too dark). How many times
 // brighter the darkest parts get, on top of the gain
-const LM_LIFT = { 'k2/610dan': 2.6, 'k2/605dan': 0.6, m15aa: 0.5, m05aa: 1.6, m05ab: 1.6, 'k2/304nar': 2.5, 'k2/305nar': 0.8, m24aa: 1.6, m25aa: 2.5, 'k2/901mal': 2, 'k2/902mal': 2.8, 'k2/903mal': 0.6, 'k2/904mal': 0.8, 'k2/906mal': 1 };
+const LM_LIFT = { m12aa: 1, 'k2/003ebo': 1, '003ebo': 1, 'k2/610dan': 2.6, 'k2/605dan': 0.6, m15aa: 0.5, m05aa: 1.6, m05ab: 1.6, 'k2/304nar': 2.5, 'k2/305nar': 0.8, m24aa: 1.6, m25aa: 2.5, 'k2/901mal': 2, 'k2/902mal': 2.8, 'k2/903mal': 0.6, 'k2/904mal': 0.8, 'k2/906mal': 1 };
 Object.assign(LM_FILL, { 'k2/610dan': 0.06, m05aa: 0.05, m05ab: 0.05, 'k2/304nar': 0.05, m24aa: 0.04, m25aa: 0.07, 'k2/901mal': 0.07, 'k2/902mal': 0.06, 'k2/906mal': 0.04 });
 
 function fillLight(mat, fill, lift) {

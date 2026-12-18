@@ -8,7 +8,7 @@ const _tq = new THREE.Quaternion(), _tx = new THREE.Vector3(1, 0, 0), _tp = new 
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _caneDir = new THREE.Vector3();
 
 // unit cylinder spanning y = 0..1
 const SEG_GEO = new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0.5, 0);
@@ -248,7 +248,7 @@ export class StickFigure {
     // (user) Yamato with Force powers: no blaster, the gun button summons swords; Yamato without
     // powers and Force Edge: the blaster rifle (three-round burst)
     this.noGun = ((style === 'yamato' || style === 'niman') && powers) || tk; // V with powers: the gun button casts lightning; soldier V shoots the blaster
-    // V (Niman): the Yamato hilt as his cane, blade never lit
+    // V (Niman): the Yamato hilt as his cane, blade lit only for the Final Attack's stab (caneLit, player.js)
     this.cane = style === 'niman';
     // soldier V (user): no sword at all, only the blaster
     this.noSword = (style === 'niman' && (!powers || this.nimanNero)) || tk; // (nor Meetra: she casts with her hands)
@@ -354,7 +354,8 @@ export class StickFigure {
     }
     // Shii-Cho saber throw: the blade is out of the hand (specials.js ThrownSaber draws it)
     // (bare: unarmed until the story hands over the gear)
-    if (this.swordThrown || this.noSword || this.bare) { k.sword.visible = false; this._swHid = true; }
+    // (noSword: Niman's Exile and the soldier, except in a Force user's Final Attack, caneLit)
+    if (this.swordThrown || (this.noSword && !this.caneLit) || this.bare) { k.sword.visible = false; this._swHid = true; }
     else if (this._swHid) { this._swHid = false; if (!k.gun2) k.sword.visible = true; }
     if (k.swordLong && k.swordLong !== k.sword) k.swordLong.visible = false;
     this._placeFists();
@@ -374,19 +375,29 @@ export class StickFigure {
     else if (this.swordActive) this._combatT = COMBAT_HOLD;
     else this._combatT = Math.max(0, (this._combatT || 0) - 1 / 60);
     const inCombat = this._combatT > 0;
-    const on = this.cane ? false : this.iaido ? (this.swordActive && !this.offhandSword && !this.locoDrawn && !this.yamatoRest) : inCombat && !this.swordOnBack;
+    const on = this.cane ? !!this.caneLit : this.iaido ? (this.swordActive && !this.offhandSword && !this.locoDrawn && !this.yamatoRest) : inCombat && !this.swordOnBack;
     const scene = this.group.parent;
     for (const p of [k.swordMain, k.swordY, k.sword2, k.sword3]) {
       const bl = p && p.userData.blades;
       if (!bl) continue;
       const lit = (p === k.sword || (this.dualSabers && p === k.sword3)) ? on : false;
-      for (const b of bl) {
+      // Niman's Final Attack (user: a backhanded saber): the cane is the double-bladed hilt, and only the end
+      // out of the little-finger side of the fist lights, the one pointing down as the stab starts
+      if (this.cane && p === k.sword && bl.length > 1) {
+        if (!this.caneLit) this._caneBlade = null;
+        else if (this._caneBlade == null) {
+          let lo = Infinity;
+          bl.forEach((b, i) => { const y = b.getWorldDirection(_caneDir).y; if (y < lo) { lo = y; this._caneBlade = i; } });
+        }
+      }
+      for (const [bi, b] of bl.entries()) {
         // ignite: eased extension to full length; retract: Vergil's slow slide back in after a
         // cut during combat, otherwise a quick switch-off
         // Yamato A1-2 (hilt strikes, offhandSword): blade gone at once, never seen sliding in
-        const s = this._extStep(b.scale.z, lit, inCombat, p === k.sword);
+        const s = this._extStep(b.scale.z, lit && !(this.cane && this._caneBlade != null && bi !== this._caneBlade), inCombat, p === k.sword);
         b.scale.z = Math.max(s, 1e-4);
         b.visible = s >= 0.02;
+        if (this.cane) spectralBlade(b, !!this.caneSpectral);
         // Force Charge move: thicker, hotter blade + bright recoloured trail
         const th = this.forceMove ? 1.45 : 1;
         b.scale.x += (th - b.scale.x) * 0.3; b.scale.y += (th - b.scale.y) * 0.3;
@@ -647,6 +658,22 @@ const _g2 = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0 };
 const _gaA = new THREE.Vector3(), _gaB = new THREE.Vector3(), _gaD = new THREE.Vector3(), _gaZ = new THREE.Vector3(0, 0, 1), _gaQ = new THREE.Quaternion();
 // Echani: what goes with each bare fist (+Z = along the forearm, out past it). Nothing to see at rest: the line
 // its swing trail follows, and a halo + light for the flare-up
+// Niman's Final Attack without a lightsaber (user): the cane's blade drawn see-through, a spectral saber
+function spectralBlade(b, on) {
+  if (!!b.userData.spectral === on) return;
+  b.userData.spectral = on;
+  for (const o of b.children) {
+    if (o.isLight) { o.userData.i0 ??= o.intensity; o.intensity = o.userData.i0 * (on ? 0.4 : 1); continue; }
+    const m = o.material;
+    if (!m) continue;
+    m.userData.op0 ??= m.opacity; m.userData.tr0 ??= m.transparent;
+    m.transparent = on || m.userData.tr0;
+    m.opacity = m.userData.op0 * (on ? 0.4 : 1);
+    m.depthWrite = !m.transparent;
+    m.needsUpdate = true;
+  }
+}
+
 function makeFist() {
   const g = new THREE.Group();
   const anchor = new THREE.Object3D();

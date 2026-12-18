@@ -522,6 +522,11 @@ export class Player {
     // combos, battle idle, strafes, follow-throughs; Blue Rose bank: shooting). Common-bank
     // locomotion leaves them meaningless, so the KOTOR hand grip is used there.
     this.fig.swordActive = !!guard || SWORD_BANKS.has(this.curBank);
+    // Niman's Final Attack (user): the cane's blade lights for the stab: the lightsaber when there is one,
+    // else a see-through spectral blade (stick.js)
+    const caneStab = g.moveset === 'niman' && g.force && this.action === 'backFwd' && this.anim.progress < 0.5; // soldier: a shot
+    this.fig.caneLit = caneStab;
+    this.fig.caneSpectral = caneStab && !g.saber;
     this._spinLeft = guard ? Math.max(0, (this._spinLeft || 0) - dt * Math.PI * 2 / 0.28) : 0; // a turn in 0.28 s
     this.fig.guardSpin = this._spinLeft;
     this.fig.guardStill = guard === 'hold' && !this._spinLeft; // no swing trail off a blade that is only held up
@@ -898,6 +903,16 @@ export class Player {
         // lock-on + back + B: Royal Fork, every stunned enemy at once (nobody stunned: the Final Attack)
         if (b.lock && g.moveset === 'niman' && b.cmd === 'back' && royalFork(g, this)) { g.onPlayerAction('royalFork', { name: 'Royal Fork' }); return true; }
         if (b.lock && g.moveset === 'niman' && !air) return this.startAction('backFwd');
+        // plain B (user): the same cane finisher, at the nearest stunned enemy, else the one ahead (none: a stab
+        // on the spot). In the air only with someone to land at
+        if (g.moveset === 'niman') {
+          const t = this.finisherTarget();
+          if (air && !t) return !!(g.force && this.startAction('forcePushAir'));
+          this._finT = t;
+          const ok = this.startAction('backFwd');
+          this._finT = null;
+          return ok;
+        }
         // Echani = DMC5 Balrog's B commands (moves.js). Punch: B = Middle Break, air B =
         // Cruiser Dive, lock-on + forward + B = Minimum Dragon (B again: Rising / Divine Dragon),
         // lock-on + back + B = Real Impact. Kick: B = Break Spiral, air B = Firestorm, lock-on +
@@ -1192,7 +1207,8 @@ export class Player {
     }
     if (def.teleport && def.ground) {
       // Ground Trick: appear on the ground right in front of the locked target, facing it
-      const t = this.locked;
+      // (_finT: Niman's plain-B finisher, picked without lock-on)
+      const t = this.locked || this._finT;
       if (t) {
         g.fx.flash(this.pos.clone().setY(this.pos.y + 1), 0xff4040, 0.35);
         _v.subVectors(this.pos, t.pos).setY(0);
@@ -1892,6 +1908,17 @@ export class Player {
     }
     if (droneOnly) return;
     if (air) this.vel.y = Math.max(this.vel.y, 2.5); // a little hang time, like an aerial rave
+  }
+  // plain B's finisher (user): the nearest stunned enemy within 12 m, else whoever is ahead within 8 m
+  finisherTarget() {
+    const g = this.game;
+    let best = null, bd = 12;
+    for (const e of g.enemies) {
+      if (!e.stale || !e.hittable || e.dead) continue;
+      const d = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
+      if (d < bd && Math.abs(e.pos.y - this.pos.y) < 3) { bd = d; best = e; }
+    }
+    return best || g.pickTarget(this.pos, this.facing(), 8, 0.3) || null;
   }
   // where V's attacks come from: Force = the left hand; soldier = the droid
   vHand(n) {

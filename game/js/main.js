@@ -1335,7 +1335,9 @@ class Game {
     // Attack becomes a point-blank shot
     if (m === 'niman' && (this.force === false || this.nimanNero) && this.movesets.nero) {
       const N = this.movesets.nero.B;
-      const fin = this.force && N.snatch; // Force: an open hand instead of the shot
+      // Force (user: with a saber, not the open hand of Snatch): Split's landing, the blade driven down into the
+      // target; it is lit for the stab (stick.js caneLit), a spectral blade before she has a lightsaber
+      const fin = this.force && (N.splitLand || N.snatch);
       S = { B: { ...structuredClone(N), vFinal: structuredClone(fin || N.shoot), vFinalAir: structuredClone(fin || N.shootAir || N.shoot) }, A: S.A };
     }
     // Niman walks, runs and strafes like Vergil (user), in both games
@@ -2269,11 +2271,11 @@ const FORM_CARDS = [
     lore: 'The moderate form, the diplomat\'s form. Niman balances every earlier form and leaves the mind free for the Force itself: its masters fought as much with telekinesis and lightning as with the blade, the saber only one tool among many.',
     soul: 'A poet who points with his cane and lets the Force do the cutting: unseen blades, lightning from an open hand, and he never stops walking while they land.',
     stats: ['Attacks cast on the move', 'Hold Y / X: charged', 'Guard always up on lock-on (all sides): a ring of sabers, a soldier\'s drones', 'Attacks stun instead of killing: the cane finishes'],
-    abilities: [['Phantom Cuts', 'Y Y Y: unseen saber cuts land on the target: cut, double cut, spinning cuts around it. paced like Shadow (a press during a move waits for it). Lock-on + forward + Y = Piercer (a spear of Force drives through the target); lock-on, back then forward + Y = Hedgehog (spikes burst all around it); lock-on + back + Y = rising cut; in the air, Y = air cut'],
+    abilities: [['Phantom Cuts', 'Y Y Y: unseen saber cuts land on the target: cut, double cut, spinning cuts around it. paced like Shadow (a press during a move waits for it). Lock-on + forward + Y = Piercer (a spear of Force drives through the target); lock-on, back then forward + Y = Hedgehog (spikes burst all around it); lock-on + back + Y = rising cut; in the air, Y = air cut. What the cuts hit is held in stasis, pale blue, until the move\'s last cut (Stasis Field, only for the move)'],
       ['Phantom Blades', 'hold Y, release: a storm of unseen blades around the target, heavy last cut'],
       ['Force Lightning', 'X: three bolts from the hand; lock-on + forward + X = Griffon Strike, a lightning line through the target and everyone behind it; hold X = Chain Lightning, a heavy bolt that arcs on to 4 more enemies'],
       ['Force Storm', 'hold B, let go: a slam at the target, then lightning strikes around it for 7 s (25 s cooldown). The hold charges in three levels: 2 = a wider slam and a longer storm, 3 = the slam also breaks every energy shield it lands on', 'level 3'],
-      ['Final Attack', 'lock-on + B: V appears before the target and stabs with the cane: the only way he ends a stunned enemy'],
+      ['Final Attack', 'B: V appears before the nearest stunned enemy (else the one ahead; lock-on: the target) and stabs, the cane lit as a lightsaber (a spectral blade before you have one): the only way he ends a stunned enemy'],
       ['Stalemate', 'V\'s attacks never kill: an enemy with no health left freezes, white with static, for 8 s (a boss 5 s). End it with the cane, or it wakes with a fifth of its health (a boss a tenth). Teammates leave it to you; another style kills it as always'],
       ['Royal Fork', 'lock-on + back + B: a spectral saber drops through every stunned enemy at once (a soldier: his drones fire on them)'],
       ['Soldier', 'without Force powers: droid fire and steel cuts, Orbital Strike for the storm']] },
