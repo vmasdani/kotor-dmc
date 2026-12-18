@@ -3,12 +3,14 @@
 ![Revan facing Darth Malak on the Star Forge with Vergil's Force Edge style: purple and blue sabers](docs/banner.png)
 <sub>Revan against Darth Malak on the Star Forge, in Vergil's Force Edge style (Form VII, Juyo): a lightsaber in each hand, purple right, blue left.</sub>
 
-Play as Revan with Devil May Cry movesets (Nero, Dante, Vergil) against Knights of the Old
-Republic enemies, in KOTOR's own areas, in your browser.
+Play through both *Knights of the Old Republic* games with Devil May Cry movesets (Nero, Dante,
+Vergil, V): as **Revan** in KOTOR 1 and as **the Exile** in KOTOR II: The Sith Lords, against the
+games' own enemies, in their own areas, in your browser.
 
 > **Unofficial, non-commercial fan project.** Not affiliated with, endorsed or sponsored by
-> Lucasfilm, Disney, Aspyr, BioWare, or Capcom. *Star Wars: Knights of the Old Republic* and
-> *Devil May Cry* are trademarks of their respective owners.
+> Lucasfilm, Disney, Aspyr, BioWare, Obsidian, or Capcom. *Star Wars: Knights of the Old Republic*,
+> *Knights of the Old Republic II: The Sith Lords* and *Devil May Cry* are trademarks of their
+> respective owners.
 >
 > **No game content is included** (the screenshots here are from a local build). This download contains only original code and conversion
 > tools. The setup step builds the models, maps, textures, animations and audio on your own
@@ -28,9 +30,8 @@ Republic enemies, in KOTOR's own areas, in your browser.
 
 ## Features
 
-- **Story campaigns for both games.** KOTOR 1 from the Endar Spire to the Star Forge, and (with KOTOR II
-  installed) The Sith Lords from Peragus to Malachor V. Each chapter follows the game's own mission:
-  objectives in order, checkpoints, a mission rank at the end.
+- **Story campaigns for both games** (see the table below). Each chapter follows the game's own
+  mission: objectives in order, checkpoints, a mission rank at the end.
 - **KOTOR's own places and people.** The games' areas, characters, loading screens, music and rendered
   movies, converted from your install.
 - **The games' conversations.** Their lines and voice-over, with KOTOR's cameras and gestures, and the
@@ -38,14 +39,29 @@ Republic enemies, in KOTOR's own areas, in your browser.
 - **Devil May Cry combat.** Launchers, air combos, lock-on, guards and parries, charged shots, a style
   rank that climbs as you vary your moves.
 - **Eight styles** on the D-pad (below), switched in the middle of a combo.
-- **Soldier, then Jedi.** Before the Force: vibroblade, blaster, a small droid that stops bolts. With it:
-  lightsaber, Force powers, spectral sabers.
+- **Soldier, then Jedi.** Revan starts without the Force: vibroblade, blaster, a small droid that stops
+  bolts; later the lightsaber and Force powers. The Exile has the Force from the first chapter and
+  earns her lightsaber on the way.
 - **Teammates fight beside you:** Bastila, Carth, HK-47, Kreia, Atton, Mandalore and the others, where
   the story has them.
 - **Bosses and enemy kinds from the games,** some with energy shields that only heavy styles break fast.
 - **Arena stages and free play:** story fights in waves, or any area with any outfit and weapon.
 - **Comforts:** minimap with the route to the objective, objectives list, restart from checkpoint,
   tutorials for each new style, photo mode, keyboard and mouse or gamepad.
+
+## The two games
+
+| | KOTOR 1 | KOTOR II: The Sith Lords |
+| --- | --- | --- |
+| You play | Revan: a soldier on Taris, a Jedi from Dantooine on | The Exile: a Jedi from the start, a lightsaber only later |
+| Story | 32 chapters, the Endar Spire to the Star Forge | 30 chapters, Peragus to Malachor V |
+| Worlds | Taris, Dantooine, Manaan, Tatooine, Kashyyyk, Korriban, the Leviathan, Lehon, the Star Forge | Peragus, the Harbinger, Telos, Nar Shaddaa, Dxun, Onderon, Dantooine, Korriban, the Ravager, Malachor V |
+| At your side | Carth, Bastila, Mission, Zaalbar, Canderous, HK-47, Jolee, Juhani | Kreia, Atton, Bao-Dur, Mandalore, Visas, the Disciple and others; some parts are played as a teammate |
+| Final enemy | Darth Malak | Darth Traya |
+| Needs | KOTOR 1 and Devil May Cry 5 | KOTOR II as well (optional) |
+
+Pick the game on the first screen. Each has its own menu, its own save and its own Continue. Without
+KOTOR II installed, the KOTOR 1 side is complete on its own.
 
 ## Styles
 
@@ -67,8 +83,8 @@ To have everything from the start: **Loadout > Campaign: Unlock all**.
 Python, the conversion tools and everything else are inside the download.
 
 1. Own **Star Wars: Knights of the Old Republic** (PC, Steam or GOG) and **Devil May Cry 5**
-   (PC, Steam), installed. Optional: **KOTOR II: The Sith Lords** (PC, Steam or GOG) adds the
-   KOTOR 2 campaigns: the whole story, from Peragus to Malachor V.
+   (PC, Steam), installed. For the KOTOR 2 side, also **KOTOR II: The Sith Lords** (PC, Steam or
+   GOG): optional, it adds the whole second story.
 2. Download the latest `kotor-dmc-fanmod-*.zip` from
    [Releases](https://github.com/vmasdani/kotor-dmc/releases) and unzip it anywhere.
    Don't use GitHub's green "Code" button: that's the source code, without the launcher.
