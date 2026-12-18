@@ -522,11 +522,9 @@ export class Player {
     // combos, battle idle, strafes, follow-throughs; Blue Rose bank: shooting). Common-bank
     // locomotion leaves them meaningless, so the KOTOR hand grip is used there.
     this.fig.swordActive = !!guard || SWORD_BANKS.has(this.curBank);
-    // Niman's Final Attack (user): the cane's blade lights for the stab: the lightsaber when there is one,
-    // else a see-through spectral blade (stick.js)
-    const caneStab = g.moveset === 'niman' && g.force && this.action === 'backFwd' && this.anim.progress < 0.5; // soldier: a shot
-    this.fig.caneLit = caneStab;
-    this.fig.caneSpectral = caneStab && !g.saber;
+    // Niman's Final Attack (user): a single-hilt saber, backhanded, in the cane's place for the stab: the
+    // lightsaber when there is one, else a see-through ghost of one (stick.js swordFin)
+    this.fig.caneLit = g.moveset === 'niman' && g.force && this.action === 'backFwd' && this.anim.progress < 0.5; // soldier: a shot
     this._spinLeft = guard ? Math.max(0, (this._spinLeft || 0) - dt * Math.PI * 2 / 0.28) : 0; // a turn in 0.28 s
     this.fig.guardSpin = this._spinLeft;
     this.fig.guardStill = guard === 'hold' && !this._spinLeft; // no swing trail off a blade that is only held up

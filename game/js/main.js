@@ -1111,8 +1111,8 @@ class Game {
         gunY: K[this.gun.rifle] || K.w_blstrrfl_001, gunFE: K.w_rptnblstr_001, // Vergil: Force Edge carries the rifle (gunY); Yamato has no gun (summoned swords); gunFE unused
         // soldier Yamato (user): the quarterstaff, collapsed like a hilt until the cut extends it
         vSaber: !!wdef.saber, yamato: wdef.saber ? K.w_dblsbr_001 : (K.w_qtrstaff_001 || K.w_vbrdblswd_001),
-        // a Jedi before her lightsaber (user): Niman's finisher stabs with a ghost of the double saber, not the staff
-        ghostCane: wdef.saber ? null : K.w_dblsbr_001, ghostColor: this.saberColor,
+        // Niman's finisher (user: a single hilt, backhanded): the player's lightsaber, or a ghost of one before it
+        finSaber: (wdef.saber && K[wdef.model]) || K.w_lghtsbr_001, finGhost: !wdef.saber, finColor: this.saberColor,
         // soldier Djem So (Tomboy, user): KOTOR's long sword instead of the vibroblade
         longSword: wdef.saber ? null : K.w_lngswrd_001,
         fe1: wdef.saber ? K.w_lghtsbr_001 : this.stage?.sword ? blade : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001,

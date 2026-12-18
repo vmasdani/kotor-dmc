@@ -284,7 +284,7 @@ if ($Only -contains 'kotor') {
   Prog 81 'KOTOR: animations'
   PS1 'kotor_extract.ps1' @('extract', $KotorDir, $md, '^(s_male0\d|s_female0\d|n_darthmalak|c_rancor|c_drdwar|c_drdassassin|c_khounda|c_drdmkfour|n_selkath|c_kataarn|c_kinrath|c_terantanak|c_tukata|c_rakghoul|c_gammorean|c_drdprobe|c_drdprot|c_ithorian|c_drdmktwo|c_tach|c_jawa|c_ronto|c_dewback|c_kraytdragon|c_bantha|c_drdmkone|c_gizka|c_drdspyder|c_firixa|c_verkaal|c_twohead|p_t3m3)\.(mdl|mdx)$') | Select-Object -Last 1
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 's_male02.mdl'), (Join-Path $KA 'anim_trooper.json'),
-    '^(pause1|walk|run|g7r1|g7w1|g7g1|b7a1|b7a2|b7a3|g7d1|die|dead|die1|dead1|getupdead|spasm|prone|walkrf|runrf|hturnr|hturnl|turnleft|turnright|walkst|runst)$') | Select-Object -Last 1
+    '^(pause1|walk|run|g7r1|g7w1|g7g1|b7a1|b7a2|b7a3|g7d1|die|dead|die1|dead1|getupdead|spasm|prone|walkrf|runrf|hturnr|hturnl|turnleft|turnright|walkst|runst|paralyzed)$') | Select-Object -Last 1
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'n_darthmalak.mdl'), (Join-Path $KA 'anim_malak.json'),
     '^(pause1|pause2|g2r1|g2w1|walk|walkss|c2d2|f2d1|kd|die|dead|taunt|g1z1|c2a[1-5]|f2a[1-4]|castout1|castoutlp1)$') | Select-Object -Last 1
   # HK-47 (Tatooine ally): his model has no supermodel, his own human-named clips
@@ -295,8 +295,9 @@ if ($Only -contains 'kotor') {
     '^(pause1|pause2|walk|run|hturnl|hturnr|tlknorm|victory|die|dead|b5a1|g5r1|spasm)$') | Select-Object -Last 1
   Prog 84 'KOTOR: player animations'
   $an = Join-Path $T 'anims'; New-Item -ItemType Directory -Force $an | Out-Null
-  $reF = '^(pause1|pause2|walk|run|c2a[1-5]|f2a[1-4]|g1y1|g1z1|kd|die|dead|c2d2|f2d1|g2r1)$'
-  $reM = '^(pause1|pause2|walk|run|c2a[1-5]|f2a[1-4]|g1y1|g1z1|kd|die|dead|c2d2|f2d1|g2r1|b5a[1-4]|g5r1)$'
+  # paralyzed: the stance KOTOR holds a stunned body in (Force Stun / Stasis); Niman's stun and Y's hold (stalemate.js)
+  $reF = '^(pause1|pause2|walk|run|c2a[1-5]|f2a[1-4]|g1y1|g1z1|kd|die|dead|c2d2|f2d1|g2r1|paralyzed)$'
+  $reM = '^(pause1|pause2|walk|run|c2a[1-5]|f2a[1-4]|g1y1|g1z1|kd|die|dead|c2d2|f2d1|g2r1|b5a[1-4]|g5r1|paralyzed)$'
   foreach ($m in 's_female03', 's_female02', 's_female01') { PS1 'kotor_anim.ps1' @('export', (Join-Path $md "$m.mdl"), (Join-Path $an "$m.json"), $reF) | Select-Object -Last 1 }
   foreach ($m in 's_male02', 's_male01') { PS1 'kotor_anim.ps1' @('export', (Join-Path $md "$m.mdl"), (Join-Path $an "$m.json"), $reM) | Select-Object -Last 1 }
   PY 'kotor_anim_post.py' @('merge', $an, $KA)

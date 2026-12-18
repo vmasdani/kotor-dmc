@@ -1,73 +1,47 @@
 // Niman fights like DMC5's V (user): his attacks never kill. An enemy whose health they run out is stunned
-// instead: frozen in place as KOTOR freezes a stunned body (its `paralyzed` pose is a single held frame),
-// white, with the static of a dead screen running over it. The cane finishes it: Final Attack (lock-on + B),
-// or Royal Fork for every stunned enemy at once (lock-on + back + B). Left alone it wakes with part of its
-// health. Another style of the player's kills it as always; teammates leave it for the cane (in the first
-// test they cut every stunned enemy down before V got to it, and nothing was left to finish).
-// Final Attack is plain B too (user), with or without lock-on.
-// Y's cuts (user) also hold what they hit, like KOTOR 2's level 3 light-side stun (Force Stasis Field): frozen in a
-// pale blue shell, but only while the move lasts, not the long stun of the game (stasis()).
+// instead, held in the stance KOTOR puts a stunned body in (`paralyzed`, Force Stun / Stasis; user: no sphere,
+// just that), its body pale. The cane finishes it: Final Attack (B, lock-on or not), or Royal Fork for every
+// stunned enemy at once (lock-on + back + B). Left alone it wakes with part of its health. Another style of the
+// player's kills it as always; teammates leave it for the cane (in the first test they cut every stunned enemy
+// down before V got to it, and nothing was left to finish).
+// Y's cuts (user) also hold what they hit in that stance, like KOTOR 2's level 3 light-side stun (Force Stasis
+// Field), but only while the move lasts, not the long stun of the game (stasis()).
+// Bodies without the clip (droids, beasts) stop where they are.
 import * as THREE from 'three';
 
 const HOLD = 8, HOLD_BOSS = 5;        // s stunned (user: fine)
 const WAKE = 0.2, WAKE_BOSS = 0.1;    // share of its health it wakes with
 const LEAD = 0.25;                    // s of reeling from the blow before it freezes
 
-const geo = new THREE.SphereGeometry(1, 20, 16);
-function staticMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: { time: { value: Math.random() * 9 }, left: { value: 1 } },
-    vertexShader: `varying vec3 vP; varying float vF;
-      void main() {
-        vP = position;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vF = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `uniform float time, left; varying vec3 vP; varying float vF;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      void main() {
-        float frame = floor(time * 24.0);
-        float row = hash(vec2(floor(vP.y * 46.0), frame));                   // which scanlines are lit this frame
-        float grain = hash(floor(gl_FragCoord.xy * 0.5) + frame);            // the snow inside a line
-        float roll = smoothstep(0.42, 0.5, abs(fract(vP.y * 0.7 - time * 0.9) - 0.5)); // a band rolling up, as on a bad signal
-        float blink = left < 0.25 ? 0.5 + 0.5 * step(0.5, fract(time * 6.0)) : 1.0;    // about to wake
-        float body = 1.0 - pow(vF, 3.0);                                     // fades towards the outline: no hard ball
-        float a = (0.07 + step(0.5, row) * grain * 0.5 + roll * 0.16) * body * blink;
-        gl_FragColor = vec4(vec3(a), 1.0);
-      }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
+// KOTOR's stun stance for a humanoid: Fighters (boss.js) animate through e.anim, troopers through their figure.
+// The clip a Fighter was in is put back on release: its state machine only picks a clip when its state changes
+function animOf(e) { return e.anim?.has ? e.anim : e.fig?.k?.ka || null; }
+function stunPose(e, dt, mem) {
+  const A = animOf(e);
+  if (!A?.has('paralyzed')) return;
+  if (!mem.prev && A.clip && A.clip !== A.clips.get('paralyzed')) mem.prev = { clip: A.clip, loop: A.loop, speed: A.speed, k: A.time / (A.clip.length || 1) };
+  A.play('paralyzed', { loop: true, blend: 0.15 });
+  A.update(dt);
 }
+function unPose(e, mem) {
+  const A = animOf(e), p = mem.prev;
+  mem.prev = null;
+  if (!A || !p) return;
+  for (const [n, c] of A.clips) if (c === p.clip) { A.play(n, { loop: p.loop, speed: p.speed, blend: 0.2, restart: true, start: p.loop ? p.k : 0 }); break; }
+}
+function tint(e, hex, k) {
+  const lit = (e.mats || e.fig?.mats || []).filter((m) => m.emissive).map((m) => ({ m, hex: m.emissive.getHex(), k: m.emissiveIntensity }));
+  for (const { m } of lit) { m.emissive.setHex(hex); m.emissiveIntensity = k; }
+  return lit;
+}
+function untint(lit) { for (const { m, hex, k } of lit || []) { m.emissive.setHex(hex); m.emissiveIntensity = k; } }
 
-// the stasis shell: KOTOR draws Stasis Field as a light glow over the frozen body (engine effect, not a model)
-// and v_stun_imp's fountain of white motes on impact; here a pale shell with bands of light drifting up it
-function stasisMaterial(color) {
-  return new THREE.ShaderMaterial({
-    uniforms: { time: { value: Math.random() * 9 }, fade: { value: 0 }, col: { value: new THREE.Color(color) } },
-    vertexShader: `varying vec3 vP; varying float vF;
-      void main() {
-        vP = position;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vF = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `uniform float time, fade; uniform vec3 col; varying vec3 vP; varying float vF;
-      void main() {
-        float rim = pow(vF, 2.2);                                                     // bright towards the outline
-        float band = pow(0.5 + 0.5 * sin(vP.y * 14.0 - time * 7.0 + sin(atan(vP.z, vP.x) * 3.0) * 0.8), 6.0);
-        float a = (0.06 + rim * 0.55 + band * 0.22 * (1.0 - vF)) * fade;
-        gl_FragColor = vec4(col * a, 1.0);
-      }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
-}
-const STASIS_FORCE = 0x9fd4ff, STASIS_DROID = 0xffd9a0; // light side blue; the soldier's droid: a stun ray's amber
+const STASIS_FORCE = 0x9fd4ff, STASIS_DROID = 0xffd9a0; // body tint: light side blue; the soldier's droid: a stun ray's amber
 // hold e frozen until game time `until` (extends a hold already on it); staleWatch must have installed it
 export function stasis(g, e, until) {
   if (!e || e.dead || e.stale || e.cfg?.ally || !e._staleOn) return;
   if (!e.hold) {
-    e.hold = { until, mesh: null, lit: null };
+    e.hold = { until, on: false, lit: null };
     g.fx.sparks?.(e.chestPos(new THREE.Vector3()), 0xffffff, 10, 3, 0.18); // v_stun_imp's motes
   } else e.hold.until = Math.max(e.hold.until, until);
 }
@@ -81,25 +55,20 @@ function install(g, e) {
   e._staleOn = true;
   const takeHit = e.takeHit.bind(e), update = e.update.bind(e), remove = e.remove?.bind(e);
   const boss = !!e.cfg?.boss;
-  let field = null, lit = null;
+  let frozen = false, lit = null, blinkT = 0;
+  const mem = { prev: null }; // the clip to go back to
 
   const freeze = () => {
-    if (field) return;
-    const tall = (e.cfg?.chest || 1.45) / 1.45, mid = Math.max(0.45, e.chestPos(new THREE.Vector3()).y - e.pos.y) * 0.72;
-    field = new THREE.Mesh(geo, staticMaterial());
-    field.scale.set(Math.max(0.6, (e.cfg?.radius || 0.4) + 0.25), Math.max(0.6, Math.min(1.1 * tall, mid + 0.55)), Math.max(0.6, (e.cfg?.radius || 0.4) + 0.25));
-    field.position.set(e.pos.x, e.pos.y + mid, e.pos.z);
-    field.renderOrder = 4;
-    g.scene.add(field);
-    // the body itself goes white
-    lit = (e.mats || e.fig?.mats || []).filter((m) => m.emissive).map((m) => ({ m, hex: m.emissive.getHex(), k: m.emissiveIntensity }));
-    for (const { m } of lit) { m.emissive.setHex(0xffffff); m.emissiveIntensity = 0.55; }
+    if (frozen) return;
+    frozen = true;
+    lit = tint(e, 0xffffff, 0.45); // pale: waiting for the cane
     g.audio.sfx('parryBlast', 0.5, 0.6);
   };
   const thaw = () => {
     e.stale = null;
-    if (field) { g.scene.remove(field); field.material.dispose(); field = null; }
-    for (const { m, hex, k } of lit || []) { m.emissive.setHex(hex); m.emissiveIntensity = k; }
+    if (frozen) unPose(e, mem);
+    frozen = false;
+    untint(lit);
     lit = null;
   };
 
@@ -121,32 +90,19 @@ function install(g, e) {
     }
     return takeHit(h);
   };
-  // Y's stasis (stasis()): frozen until the move ends, then it reels from what it took meanwhile
+  // Y's stasis (stasis()): held until the move ends, then it reels from what it took meanwhile
   const unhold = () => {
     const h = e.hold;
     if (!h) return;
     e.hold = null;
-    if (h.mesh) { g.scene.remove(h.mesh); h.mesh.material.dispose(); }
-    if (!lit) for (const { m, hex, k } of h.lit || []) { m.emissive.setHex(hex); m.emissiveIntensity = k; }
+    if (h.on && !frozen) unPose(e, mem);
+    if (!lit) untint(h.lit);
   };
   const held = (dt) => {
     const h = e.hold;
     if (e.stale || e.dead || e.removed || g.moveset !== 'niman' || g.time >= h.until) { unhold(); return false; }
-    if (!h.mesh) {
-      const tall = (e.cfg?.chest || 1.45) / 1.45, mid = Math.max(0.45, e.chestPos(new THREE.Vector3()).y - e.pos.y) * 0.72;
-      const r = Math.max(0.6, (e.cfg?.radius || 0.4) + 0.3);
-      h.mesh = new THREE.Mesh(geo, stasisMaterial(g.force ? STASIS_FORCE : STASIS_DROID));
-      h.mesh.scale.set(r, Math.max(0.65, Math.min(1.15 * tall, mid + 0.6)), r);
-      h.mid = mid;
-      h.mesh.renderOrder = 4;
-      g.scene.add(h.mesh);
-      h.lit = (e.mats || e.fig?.mats || []).filter((m) => m.emissive).map((m) => ({ m, hex: m.emissive.getHex(), k: m.emissiveIntensity }));
-      for (const { m } of h.lit) { m.emissive.setHex(g.force ? STASIS_FORCE : STASIS_DROID); m.emissiveIntensity = 0.35; }
-    }
-    h.mesh.position.set(e.pos.x, e.pos.y + h.mid, e.pos.z);
-    const u = h.mesh.material.uniforms;
-    u.time.value += dt;
-    u.fade.value = Math.min(1, u.fade.value + dt * 10, (h.until - g.time) * 8); // quick in, quick out
+    if (!h.on) { h.on = true; h.lit = tint(e, g.force ? STASIS_FORCE : STASIS_DROID, 0.3); }
+    stunPose(e, dt, mem);
     return true;
   };
   e.update = (dt, player) => {
@@ -157,9 +113,10 @@ function install(g, e) {
     // still falling, or still reeling: it freezes where it comes to rest
     if (e.air || (s.lead -= dt) > 0) return update(dt, player);
     freeze();
+    stunPose(e, dt, mem);
     s.t -= dt;
-    field.material.uniforms.time.value += dt;
-    field.material.uniforms.left.value = s.t / s.max;
+    // about to wake: the pale body flickers
+    if (s.t < s.max * 0.25 && (blinkT += dt) > 0.12) { blinkT = 0; for (const { m } of lit || []) m.emissiveIntensity = m.emissiveIntensity > 0.2 ? 0.05 : 0.45; }
     if (s.t <= 0) {
       thaw();
       e.hp = Math.max(e.hp, (e.maxHp || 100) * (boss ? WAKE_BOSS : WAKE));
