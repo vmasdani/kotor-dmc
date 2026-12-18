@@ -1116,7 +1116,7 @@ class Game {
         finSaber: wdef.saber ? K[wdef.model] : blade, finSteel: !wdef.saber, finSpectral: K.w_lghtsbr_001, finColor: this.saberColor,
         // soldier Djem So (Tomboy, user): KOTOR's long sword instead of the vibroblade
         longSword: wdef.saber ? null : K.w_lngswrd_001,
-        fe1: wdef.saber ? K.w_lghtsbr_001 : this.stage?.sword ? blade : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001,
+        fe1: wdef.saber ? K.w_lghtsbr_001 : this.stage?.sword ? blade : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001, feSpectral: K.w_lghtsbr_001, // (the Force: the spectral main blade, stick.js sword2S)
         feRight: feColor(FE_RIGHT_KEY, 'purple'), feLeft: feColor(FE_LEFT_KEY, 'blue') });
       if (this.outfit === this.story?.outfit) this.player.fig.k.model.retexture(this.story.tex);
       this.player.fig.bare = !!this.story?.bare;

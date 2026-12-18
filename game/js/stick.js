@@ -49,7 +49,7 @@ function spectralFin(prop, data) {
   b.rotation.y = -Math.PI / 2; // its length runs along +X: along the node's +Z, out of the emitter
   b.position.z = 0.525;        // the blade from the emitter out; its own hilt (0.62 back) in the hand
   g.add(b);
-  g.userData = { spectral: true, base: 0, len: 1.05, color: SPECTRAL_FIN };
+  g.userData = { spectral: true, base: 0, len: 1.05, color: new THREE.Color(SPECTRAL_FIN) };
   anchor.add(g);
   prop.userData.blades = [g];
   return g;
@@ -195,7 +195,7 @@ export class StickFigure {
     if (m.finSaber) {
       const mk = (data, steel) => {
         const f = makeProp(data);
-        if (steel) addTrailAnchor(f); else spectralFin(f, data);
+        if (steel) addTrailAnchor(f); else spectralFin(f, data).userData.noTrail = true; // the stab leaves no trail
         f.userData.steel = steel;
         f.visible = false;
         this.group.add(f);
@@ -217,8 +217,12 @@ export class StickFigure {
     const feR = m.feRight || 'purple', feL = m.feLeft || 'blue';
     const sword2 = vprop(m.fe1, this.lib.mirror ? feR : feL);
     const sword3 = vprop(m.fe2, this.lib.mirror ? feL : feR, 0.7); // shorter off-hand blade
+    // a Jedi's Force Edge (user): the main blade is a spectral saber like the summoned swords, summoned for the
+    // cut and gone between them; the off hand keeps its real blade (saber, or the short sword without one)
+    let sword2S = null;
+    if (m.feSpectral) { sword2S = makeProp(m.feSpectral); spectralFin(sword2S, m.feSpectral); sword2S.visible = false; this.group.add(sword2S); }
     this.k = { model, rt: new Retarget(model, NERO_TO_KOTOR, src, { node: 'rootdummy', src: NERO_BONES.hips }),
-      sword, gun, gun2, swordMain: sword, swordY, sword2, sword3, swordLong, swordFin, finSteel, finSpectral, gunMain: gun, gunY, gunFE, gaunt,
+      sword, gun, gun2, swordMain: sword, swordY, sword2, sword2S, sword3, swordLong, swordFin, finSteel, finSpectral, gunMain: gun, gunY, gunFE, gaunt,
       // KOTOR hand hooks: weapon hand = arm 32-35 (mount 55: Red Queen, and Blue Rose when
       // shooting); off hand carries the blaster, and the vibroblade while shooting
       swordHook: model.node(this.lib.mirror ? 'rhand' : 'lhand'), gunHook: model.node(this.lib.mirror ? 'lhand' : 'rhand'),
@@ -302,7 +306,7 @@ export class StickFigure {
     if (!k) return;
     // Nero's Djem So as a soldier: the long sword (setTomboy re-runs this)
     const main = this.tomboy && style === 'nero' && k.swordLong ? k.swordLong : k.swordMain;
-    const use = (style === 'forceedge' && k.sword2) || ((style === 'yamato' || style === 'niman' || (style === 'staff' && this.staffClips) /* Shii-Cho: the double blade */) && k.swordY) || main;
+    const use = (style === 'forceedge' && ((powers && k.sword2S) || k.sword2)) || ((style === 'yamato' || style === 'niman' || (style === 'staff' && this.staffClips) /* Shii-Cho: the double blade */) && k.swordY) || main;
     if (k.sword !== use) {
       k.sword.visible = false;
       use.visible = true;
@@ -344,6 +348,9 @@ export class StickFigure {
     // Force Edge: vibrosword pair (soldier) or saber pair (Jedi)
     const feSaber = !!this.dualSabers && !!(k.sword.userData.blades && k.sword.userData.blades.length);
     const feBack = !!this.dualSabers && !feSaber && !!this.swordOnBack; // soldier pair crossed on the back
+    // the off-hand blade alone on the back out of combat: the soldier's pair, and a Jedi's short sword beside the
+    // spectral main blade (user: no saber, so nothing to switch off)
+    const offBack = !!this.dualSabers && !!this.swordOnBack && !(k.sword3?.userData.blades?.length);
     k.swordW += ((this.swordActive && !shooting ? 1 : 0) - k.swordW) * 0.3;
     if (shooting) k.swordW = 0;
     if (this.offhandSword && !shooting) {
@@ -392,7 +399,7 @@ export class StickFigure {
       if (k.sword3.visible) {
         const g = this.swordGrip;
         _g3.rx = g.rx; _g3.ry = -g.ry; _g3.rz = -g.rz; _g3.x = -g.x; _g3.y = g.y; _g3.z = g.z;
-        if (!(feBack && !shooting && sheathOnBack(k.sword3, k.back, k.swordHook, -1))) {
+        if (!(offBack && !shooting && sheathOnBack(k.sword3, k.back, k.swordHook, -1))) {
           placeWeapon(k.sword3, k.gunHook, this.world[NERO_BONES.offMount], _g3, k.swordW);
           if (this._lowW > 0.01) levelBlade(k.sword3, this._lowW, LOW_DIR, -swSide);
         }
@@ -447,7 +454,7 @@ export class StickFigure {
     const inCombat = this._combatT > 0;
     const on = this.cane ? false : this.iaido ? (this.swordActive && !this.offhandSword && !this.locoDrawn && !this.yamatoRest) : inCombat && !this.swordOnBack;
     const scene = this.group.parent;
-    for (const p of [k.swordMain, k.swordY, k.sword2, k.sword3, k.swordFin]) {
+    for (const p of [k.swordMain, k.swordY, k.sword2, k.sword2S, k.sword3, k.swordFin]) {
       const bl = p && p.userData.blades;
       if (!bl) continue;
       const fin = p === k.swordFin;
@@ -464,7 +471,7 @@ export class StickFigure {
         b.scale.x += (th - b.scale.x) * 0.3; b.scale.y += (th - b.scale.y) * 0.3;
         // noOffTrail (Force Edge's Combo A, user): only Force Edge swings, so no trail off the Yamato hand
         const offQuiet = this.noOffTrail && this.dualSabers && p === k.sword3;
-        if (!b.userData.spectral) stepTrail(b, scene, p.visible && b.visible && this.swordActive && s > 0.6 && !offQuiet && this.sheathK == null && !this.guardStill, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
+        if (!b.userData.noTrail) stepTrail(b, scene, p.visible && b.visible && this.swordActive && s > 0.6 && !offQuiet && this.sheathK == null && !this.guardStill, this.forceMove ? (this.redCharge ? OVER_TRAIL : FORCE_TRAIL) : null);
       }
     }
     this._updateQuillons(on);
