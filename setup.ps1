@@ -264,7 +264,7 @@ if ($Only -contains 'kotor') {
     'w_blstrpstl_001,w_blstrrfl_001,w_lghtsbr_001,w_dblsbr_001,w_vbrdblswd_001,w_warblade_001,w_qtrstaff_001,w_hvyblstr_001,' +
     'w_hldoblst_001,w_blstrcrbn_001,w_ionblstr_001,w_ionrfl_001,w_sonicpstl_001,w_sonicrfl_001,w_dsrptpstl_001,w_dsrptrfl_001,w_hvrptbltr_001,' + # blasters per stage (game/js/loadout.js)
     'w_rptnblstr_001,w_bowcstr_001,w_shortswrd_001,w_lngswrd_001,n_sithcomm,n_sithoffmh,n_sithcomf,n_sithofffh,n_sithappren,sith_app,c_drdwar,c_drdassassin,n_duros,n_davikh,n_trandoshan,c_khounda,c_drdmkfour,n_selkath,n_darthband,darthband_h,n_tusken,w_gaffi_001,c_kataarn,c_kinrath,c_terantanak,n_utharh,n_uthurah,c_tukata,comm_b_m,' +
-    'c_rakghoul,c_gammorean,c_drdprobe,n_smuggler,rep_soldier,n_jedicounf,pfhc01,n_darthrevanm,c_firixa,c_verkaal,n_xorh,n_jorakh,' +
+    'c_rakghoul,c_gammorean,c_drdprobe,n_smuggler,rep_soldier,n_jedicounf,pfhc01,n_darthrevanm,n_darthrevan,c_firixa,c_verkaal,n_xorh,n_jorakh,' +
     'p_t3m3,n_dodonna,n_dodonnah,n_yoda,n_twilekm,twilek_m' # people of the added story scenes
   $maps = 'm01aa,m01ab,m03aa,m09aa,m09ab,m10aa,m10ab,m14aa,m45ad,m03af,m14ad,m14ac,m17aa,m18ac,m23ad,m40ad,m42aa,m45aa,m05ab,m41ad,m10ac,m08aa,m27aa,m28aa,m20aa,m24aa,m25aa,m40aa,m40ab,m44aa,m44ac,m45ab,m35aa,m36aa,m39aa,m02af,m02aa,m02ac,m02ab,m04aa,m05aa,m13aa,m14ab,m14ae,m15aa,m16aa,m17ab,m17ac,m17ad,m17ae,m17af,m18aa,m18ab,m22aa,m22ab,m23aa,m26ad,m26ae,m28ab,m28ac,m28ad,m33aa,m33ab,m34aa,m37aa,m38aa,m38ab,m40ac,m45ac,m41aa,m41ab,m41ac,m43aa,m44ab,m03ae,m11aa,m12aa'
   Slice 30 40 'KOTOR: characters and weapons'

@@ -2334,18 +2334,19 @@ function loadoutPreview(host) {
 // then Darth Malak; KOTOR 2: Darth Traya, then the Exile), in their own ready stance or idle clip, lightsaber
 // lit where they carry one; the coloured smoke at their feet is CSS (#menuFig .smoke).
 const MENU_FIGS = {
-  k1: [{ body: 'n_darthrevanm', anim: 'anim_male', saber: 'red' }, { body: 'n_darthmalak', anim: 'anim_malak', saber: 'red' }],
+  // n_darthrevan: the masked Revan of the visions (n_darthrevanm / f are the unmasking scene's: an open hood, the mask a separate effect)
+  k1: [{ body: 'n_darthrevan', anim: 'anim_female', saber: 'red' }, { body: 'n_darthmalak', anim: 'anim_malak', saber: 'red' }],
   k2: [{ body: 'k2/p_kreiaevilbb', anim: 'anim_female' },
     { body: 'k2/pfbnm', head: 'k2/pfhc07', tex: 'k2/pfbn01', anim: 'anim_female', saber: () => localStorage.getItem(SABER_KEY) || 'blue' }],
 };
-const MENU_FIG_RIM = { k1: 0x2f8fff, k2: 0x3fdc7a }, MENU_FIG_TURN = 9000; // ms each one stands there
+const MENU_FIG_RIM = { k1: 0x2f8fff, k2: 0x3fdc7a };
 function menuFigure(host) {
   const box = document.createElement('div');
   box.id = 'menuFig';
   box.innerHTML = '<div class="smoke"><i></i><i></i><i></i><i></i></div>';
   host.appendChild(box);
   let renderer = null, scene, camera, rim, holder, cur = null, anim = null, last = 0, turn = 0, timer = 0;
-  const made = new Map();
+  const made = new Map(), pick = {};
   function init() {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -2405,14 +2406,14 @@ function menuFigure(host) {
       anim = m.a;
       setTimeout(() => { if (cur === game && turn === i) box.classList.add('ready'); }, 250); // textures arrive a moment after the mesh
     }
-    if (list.length > 1) timer = setTimeout(() => { if (cur === game) show(game, ++turn); }, m ? MENU_FIG_TURN : 1000);
+    if (!m && list.length > 1) timer = setTimeout(() => { if (cur === game) show(game, ++turn); }, 1000); // not built: the other one
   }
   return {
     set(game) {
       if (game === cur) return;
-      cur = game; turn = 0;
+      cur = game; turn = pick[game] ??= Math.floor(Math.random() * MENU_FIGS[game].length); // one per page load, at random (user: no cycling)
       if (!renderer) init();
-      show(game, 0);
+      show(game, turn);
     },
   };
 }
