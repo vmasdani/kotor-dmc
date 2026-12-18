@@ -274,8 +274,10 @@ if ($Only -contains 'kotor') {
   Prog 80 'KOTOR: effect textures'
   # effect sprites (game/js/kfx.js: blaster bolts, muzzle flash, impacts, Force Charge bursts)
   $fxTex = 'fx_laser_01,fx_laser_02,fx_flare01,fx_flare02,fx_flare03,fx_flare08,fx_muzflash,spark,fx_spark,fx_ring,fx_lensring,fx_star,fx_slash,fx_lightning,fx_distortion'
-  $fxTex += ',pmbi02,pmbi03,pmbj02' # story outfits (game/js/loadout.js): dark robe, Knight robe, Star Forge robes
+  $fxTex += ',pmbi02,pmbi03,pmbi04,pmbj02' # story outfits (game/js/loadout.js): dark robe, red robe, blue robe, Star Forge robes
   PS1 'stage_assets.ps1' @('-Textures', $fxTex, '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 3
+  # the game's loading screens: the level pictures of the start menu
+  PS1 'load_screens.ps1' @('-Game', $KotorDir) | Select-Object -Last 1
 
   # animations (supermodels hold the shared human clips)
   $md = Join-Path $K 'models'
@@ -424,8 +426,9 @@ if ($need.kotor2 -and $Kotor2Dir) {
   PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $tpl2, '\.(utp|utc|utd|uti)$') | Select-Object -Last 1
   # the pictures of the lightsaber forms and the Echani Strike fist: the styles on the D-pad
   $ico = Join-Path $K2 'ui'
-  PS1 'kotor_extract.ps1' @('extract', (Join-Path $Kotor2Dir 'TexturePacks\swpc_tex_gui.erf'), $ico, '^(ifrm_saber0[1-7]|if_echstrike01)\.tpc$') | Select-Object -Last 1
+  PS1 'kotor_extract.ps1' @('extract', (Join-Path $Kotor2Dir 'TexturePacks\swpc_tex_gui.erf'), $ico, '^(ifrm_saber0[1-7]|ifrm_force04|if_echstrike01)\.tpc$') | Select-Object -Last 1
   PS1 'kotor_tpc.ps1' (@(Join-Path $KA2 'ui') + @(Get-ChildItem (Join-Path $ico '*.tpc') | ForEach-Object FullName)) | Select-Object -Last 1
+  PY 'icon_djemso.py' @(Join-Path $KA2 'ui') # Form V's picture redrawn for Djem So (the game's own shows Shien)
   $n = 0; $all2 = $maps2 -split ','
   foreach ($m in $all2) {
     Prog (97.2 + 0.4 * $n / $all2.Count) "KOTOR 2: area $m"; $n++
@@ -457,6 +460,7 @@ for s in (m - {'k2/plc_invis'}, t, d, b): print(','.join(sorted(x[3:] for x in s
   if ($lists[1] -ne '-') { PS1 'stage_assets.ps1' @('-K2', '-Textures', $lists[1], '-Game', $Kotor2Dir, '-Python', $Py) | Select-Object -Last 1 }
   Slice 98.2 99 'KOTOR 2: areas'
   PS1 'stage_assets.ps1' @('-K2', '-Maps', $maps2, '-Game', $Kotor2Dir, '-Python', $Py) | Select-Object -Last 2
+  PS1 'load_screens.ps1' @('-K2', '-Game', $Kotor2Dir) | Select-Object -Last 1 # level pictures of the start menu
   Prog 99 'KOTOR 2: animations, dialogue and music'
   foreach ($dm in ($lists[2] -split ',')) {
     PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 "$dm.mdl"), (Join-Path $KA2 "danim_$dm.json"), '^(opening1|closing1)$') | Out-Null

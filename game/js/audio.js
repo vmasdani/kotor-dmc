@@ -265,13 +265,14 @@ const BODY_VOICE = {
   'k2/c_zakkeg': 'k2/c_boma', 'k2/c_verkaal': 'k2/c_cannok', 'k2/n_darkjhim': 'k2/n_darkjedim', 'k2/n_darkjlowm': 'k2/n_darkjedim', 'k2/n_darkjmidm': 'k2/n_darkjedim',
   'k2/n_darkjmidf': 'k2/n_sthapprnf', 'k2/n_darthrevan': 'k2/n_darkjedim', 'k2/n_duros': 'k2/a_duro', 'k2/n_mandalorian': 'k2/n_mndlorian',
   'k2/n_ondoffm1': 'k2/n_repoff', 'k2/n_ondsoldm1': 'k2/n_repsold', 'k2/n_quarren': 'k2/a_aliengen', 'k2/n_repsold': 'k2/n_repsold', 'k2/n_sithassn': 'k2/a_sithass',
-  'k2/n_smuggler': 'k2/n_commonkm', 'k2/n_trandoshan': 'k2/a_trando', 'k2/n_twiassasin': 'k2/a_twifem', 'k2/n_twilekf': 'k2/a_twifem', 'k2/n_weeq': 'k2/a_weequay',
+  'k2/n_smuggler': 'k2/n_commm', 'k2/n_trandoshan': 'k2/a_trando', 'k2/n_twiassasin': 'k2/a_twifem', 'k2/n_twilekf': 'k2/a_twifem', 'k2/n_weeq': 'k2/a_weequay',
   'k2/p_attonbb': 'k2/p_atton', 'k2/p_baodurbb': 'k2/p_baodur', 'k2/p_disciplebb': 'k2/p_disciple', 'k2/p_g0t0': 'k2/p_g0t0', 'k2/p_handmaidenbb': 'k2/p_hand',
   'k2/p_hanharr': 'k2/p_hanharr', 'k2/p_hk47': 'k2/p_hk47', 'k2/p_kreiabb': 'k2/p_kreia', 'k2/p_kreiaevilbb': 'k2/p_kreia', 'k2/p_mandalorebb': 'k2/p_mand',
   'k2/p_mirabb': 'k2/p_mira', 'k2/p_visasbb': 'k2/p_visas', 'k2/p_t3m4': 'k2/p_t3m3',
 };
-// KOTOR 2's fighters on the plain human bodies (mercenaries, thugs) shout as its commoners do
+// KOTOR 2's fighters on the plain human bodies (mercenaries, thugs) shout as its commoners do. The men's set
+// is n_commm: n_commonkm is soundset.2da's Commoner_Male_Kid, a boy's voice (user: men cried out like women)
 export function voiceFor(body) {
   const m = /^k2\/p([mf])b/.exec(body || '');
-  return BODY_VOICE[body] || (m ? (m[1] === 'f' ? 'k2/n_commonf' : 'k2/n_commonkm') : null);
+  return BODY_VOICE[body] || (m ? (m[1] === 'f' ? 'k2/n_commonf' : 'k2/n_commm') : null);
 }

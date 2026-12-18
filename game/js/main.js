@@ -1,3 +1,13 @@
+// The game itself: one page, one Game. Where things are in this file:
+//   STAGES, ENEMY_KINDS        arena stages (?stage=<id>) and every enemy kind (campaigns use them too)
+//   OUTFITS, WEAPONS, *_KEY    Tab-menu choices and their localStorage keys
+//   PlayerBolt, PlantedCharge  the player's shots
+//   FX                         every visual effect (g.fx.*)
+//   Game                       load (constructor: stage / campaign / story loadout), the frame loop, hits,
+//                              tokens, styles (setMoveset), `force` and `saber` (see usePowers)
+//   PhotoMode, OptionsMenu     pause screens
+//   loadoutPreview, menuFigure, PLANET_LORE, startMenu   the start menu (no ?stage / ?campaign / ?map)
+// The other files: see CLAUDE.md at the project root.
 import * as THREE from 'three';
 import { AnimLib } from './anim.js';
 import { Input } from './input.js';
@@ -12,7 +22,7 @@ import { ClipBrowser } from './browser.js';
 import { NERO_BONES, setNeroHandedness } from './stick.js';
 import { Robe } from './robe.js';
 import { droidModel, setDroids } from './specials.js';
-import { fetchModels, fetchRetry, SABER_COLORS, KModel, makeProp, addSaberBlade } from './kotor.js';
+import { fetchModels, fetchRetry, SABER_COLORS, KModel, KAnimator, makeProp, addSaberBlade } from './kotor.js';
 import { GameAudio, trackLabel } from './audio.js';
 import { ArenaWorld, KotorWorld } from './world.js';
 import { Fighter, FIGHTERS } from './boss.js';
@@ -119,44 +129,44 @@ const MAPS = {
 // allies: teammates (boss.js FIGHTERS with ally). music: the module's own battle track
 // (MusicBattle in its .git -> ambientmusic.2da).
 const STAGES = {
-  endar: { name: 'Endar Spire', map: 'm01aa', outfit: 'pmbbm', weapon: 'vibro', powers: false, allies: ['trask'], music: 'mus_bat_sithbs.mp3',
+  endar: { name: 'Endar Spire', map: 'm01aa', outfit: 'pmbbm', saber: false, force: false, allies: ['trask'], music: 'mus_bat_sithbs.mp3',
     waves: [[['trooper', 2]], [['trooper', 2], ['sithBlade', 1]], [['trooper', 2], ['sithBlade', 2]]] },
-  taris: { name: 'Taris: Swoop Platform', map: 'm03af', outfit: 'pmbbm', weapon: 'vibro', powers: false, allies: ['bastila', 'carth'], music: 'mus_bat_gang.mp3',
+  taris: { name: 'Taris: Swoop Platform', map: 'm03af', outfit: 'pmbbm', saber: false, force: false, allies: ['bastila', 'carth'], music: 'mus_bat_gang.mp3',
     waves: [[['vulkarGun', 2], ['vulkar', 1]], [['vulkar', 2], ['vulkarGun', 2]]], boss: 'brejik' },
-  vulkarbase: { name: 'Taris: Black Vulkar Base', map: 'm10ac', outfit: 'pmbbm', weapon: 'vibro', powers: false, at: [107.7, 42],
+  vulkarbase: { name: 'Taris: Black Vulkar Base', map: 'm10ac', outfit: 'pmbbm', saber: false, force: false, at: [107.7, 42],
     allies: ['carth', 'mission'], music: 'mus_bat_gang.mp3',
     waves: [[['vulkar', 2], ['vulkarGun', 1]], [['vulkar', 1], ['vulkarGun', 1], ['twilekGuard', 1]]], boss: 'kandon',
     bossAt: { pos: [107.66, 54.52, 0.79], dir: [0, -1] } },
-  dantooine: { name: 'Dantooine: Mandalorian Raiders', map: 'm14ad', outfit: 'pmbim', weapon: 'saber', powers: true, at: [474.7, 113.2], // the raiders' camp floor (z 56; 462,118 was a hilltop)
+  dantooine: { name: 'Dantooine: Mandalorian Raiders', map: 'm14ad', outfit: 'pmbim', saber: true, force: true, at: [474.7, 113.2], // the raiders' camp floor (z 56; 462,118 was a hilltop)
     allies: ['bastila', 'carth'], music: 'mus_bat_acad.mp3',
     waves: [[['mando', 2], ['mandoBlade', 1]], [['mando', 2], ['mandoBlade', 2]], [['mando', 3], ['mandoBlade', 2]]] },
-  juhani: { name: 'Dantooine: The Grove', map: 'm14ac', outfit: 'pmbim', weapon: 'saber', powers: true, at: [431, 380],
+  juhani: { name: 'Dantooine: The Grove', map: 'm14ac', outfit: 'pmbim', saber: true, force: true, at: [431, 380],
     allies: ['bastila', 'carth'], music: 'mus_bat_acad.mp3',
     waves: [], boss: 'juhani', bossAt: { pos: [441.386, 380.159, 62.531], dir: [-1, 0] } },
-  tatooine: { name: 'Tatooine: Dark Jedi Ambush', map: 'm17aa', outfit: 'pmbim', weapon: 'saber', powers: true, at: [151, 70],
+  tatooine: { name: 'Tatooine: Dark Jedi Ambush', map: 'm17aa', outfit: 'pmbim', saber: true, force: true, at: [151, 70],
     allies: ['carth', 'canderous'], music: 'mus_bat_townint.mp3',
     waves: [[['darkJedi', 1], ['darkJediDbl', 1]], [['darkJedi', 2], ['darkJediDbl', 1]]] },
-  calo: { name: 'Tatooine: Calo Nord', map: 'm18ac', outfit: 'pmbim', weapon: 'saber', powers: true, at: [300, 280], // by the rock ruins, not mid-dune
+  calo: { name: 'Tatooine: Calo Nord', map: 'm18ac', outfit: 'pmbim', saber: true, force: true, at: [300, 280], // by the rock ruins, not mid-dune
     allies: ['mission', 'canderous'], music: 'mus_bat_desert.mp3',
     waves: [[['walrus', 2], ['rodian', 1]], [['walrus', 1], ['rodian', 2]]], boss: 'calo',
     bossAt: { pos: [320, 285, 81.8], dir: [-0.97, -0.24] } },
-  kashyyyk: { name: 'Kashyyyk: Slavers & Chuundar', map: 'm23ad', outfit: 'pmbim', weapon: 'saber', powers: true, at: [24, 16],
+  kashyyyk: { name: 'Kashyyyk: Slavers & Chuundar', map: 'm23ad', outfit: 'pmbim', saber: true, force: true, at: [24, 16],
     allies: ['zaalbar', 'mission'], music: 'mus_bat_kash.mp3',
     waves: [[['czerka', 2], ['czerkaA', 1]], [['czerka', 2], ['wookie', 2]]], boss: 'chuundar',
     bossAt: { pos: [13.98, 6.97, 3.79], dir: [0.56, 0.83] } },
-  leviathan: { name: 'Leviathan: Saul Karath', map: 'm40ad', outfit: 'pmbim', weapon: 'saber', powers: true, at: [262, 55],
+  leviathan: { name: 'Leviathan: Saul Karath', map: 'm40ad', outfit: 'pmbim', saber: true, force: true, at: [262, 55],
     allies: ['carth', 'canderous'], music: 'mus_bat_sithbs.mp3',
     waves: [[['trooper', 2], ['sithBlade', 1]], [['trooper', 2], ['darkJedi', 1]]], boss: 'saul',
     bossAt: { pos: [276.36, 54.81, 9.0], dir: [-1, 0] } },
   // Lehon north beach: young rancors hunting the Rakata (save them), then the big one
-  lehon: { name: 'Lehon: Rancors on the Beach', map: 'm41ad', outfit: 'pmbim', weapon: 'saber', powers: true, at: [176, 128],
+  lehon: { name: 'Lehon: Rancors on the Beach', map: 'm41ad', outfit: 'pmbim', saber: true, force: true, at: [176, 128],
     allies: ['juhaniAlly', 'rakataAlly', 'rakataAlly'], music: 'mus_bat_ruins.mp3',
     waves: [[['rancorS', 2]], [['rancorS', 3]]], boss: 'rancor', bossAt: { pos: [220.11, 157.39, 36.94], dir: [-0.71, -0.71] } },
-  starforge: { name: 'Star Forge: Assault', map: 'm45aa', outfit: 'pmbim', weapon: 'saber', powers: true,
+  starforge: { name: 'Star Forge: Assault', map: 'm45aa', outfit: 'pmbim', saber: true, force: true,
     allies: ['juhaniAlly', 'jolee'], music: 'mus_bat_slehey.mp3',
     waves: [[['trooper', 2], ['sithBlade', 2]], [['darkJedi', 1], ['darkJediF', 1], ['trooper', 2]], [['darkJediF', 2], ['darkJediDbl', 1]]] },
   // the final duel: alone
-  malak: { name: 'Star Forge: Darth Malak', map: 'm45ad', outfit: 'pmbim', weapon: 'saber', powers: true,
+  malak: { name: 'Star Forge: Darth Malak', map: 'm45ad', outfit: 'pmbim', saber: true, force: true,
     allies: [], music: 'mus_bat_malak.mp3',
     waves: [], boss: 'malak', bossAt: { pos: [202.176, 247.608, 0.157], dir: [0, -1] } },
 };
@@ -972,7 +982,7 @@ class Game {
     if (this.campaignId) { this.stage = campaignStage(this.campaignId, this.campaignPart); this.stageId = null; if (!this.stage) this.campaignId = null; }
     // Force powers (Devil Bringer moves, Spiral Swords vs drones, Summoned Swords vs rifle): the
     // stage decides; free play has an Options switch (saved)
-    this.powers = this.stage ? this.stage.powers && this._resumeStep() >= (this.stage.forceAt || 0) : localStorage.getItem(POWERS_KEY) !== '0';
+    this.force = this.stage ? this.stage.force && this._resumeStep() >= (this.stage.forceAt || 0) : localStorage.getItem(POWERS_KEY) !== '0';
     // KOTOR 2's Meetra (user): no Nero voice lines; Niman with the Force, but on Nero's animations
     this.nimanNero = this.stage?.game === 'k2';
     // story loadout: the chapter decides outfit, weapon and styles. The last style used stays if the
@@ -999,10 +1009,11 @@ class Game {
       const st = this.stage;
       if (st) {
         const pickO = (key, def) => (OUTFITS[localStorage.getItem(key)] ? localStorage.getItem(key) : def);
-        this.outfit = st.forceOutfit || (st.game === 'k2' ? st.outfit /* the outfits to pick in the menu are male bodies */ : st.powers ? pickO(JEDI_OUTFIT_KEY, st.outfit) : pickO(SOLDIER_OUTFIT_KEY, st.outfit));
-        const wk = localStorage.getItem(st.powers ? JEDI_WEAPON_KEY : SOLDIER_WEAPON_KEY);
-        this.weapon = WEAPONS[wk] ? wk : st.weapon;
-        if (this.story) { this.outfit = st.outfit; this.weapon = st.weapon; }
+        this.outfit = st.forceOutfit || (st.game === 'k2' ? st.outfit /* the outfits to pick in the menu are male bodies */ : st.force ? pickO(JEDI_OUTFIT_KEY, st.outfit) : pickO(SOLDIER_OUTFIT_KEY, st.outfit));
+        const wk = localStorage.getItem(st.force ? JEDI_WEAPON_KEY : SOLDIER_WEAPON_KEY);
+        const own = st.saber ? 'saber' : 'vibro';
+        this.weapon = WEAPONS[wk] ? wk : own;
+        if (this.story) { this.outfit = st.outfit; this.weapon = own; }
       }
       this.headId = this.stage?.head || PLAYER_HEAD; // KOTOR 2: the Exile's own face
       const names = [this.outfit, this.headId, 'n_sithsoldier', WEAPONS[this.weapon].model, ...(this.stage?.sword ? [this.stage.sword] : []), 'w_lghtsbr_001', 'w_blstrrfl_001', 'w_rptnblstr_001', 'w_dblsbr_001', 'w_vbrdblswd_001', 'w_vbroswrd_001', 'w_shortswrd_001', 'w_blstrpstl_001', 'w_blstrrfl_001', 'anim_trooper',
@@ -1083,8 +1094,8 @@ class Game {
     if (this.startStyle) this.player.setForm(STYLES[this.startStyle].form);
     // Force Charge is a Force power: a soldier (no powers yet) overcharges the vibroblade's
     // power cell instead: same mechanic, named Overcharge, red instead of Force blue
-    this.chargeName = this.powers ? 'Force Charge' : 'Overcharge';
-    this.player.fig.redCharge = this.fx.redCharge = !this.powers;
+    this.chargeName = this.force ? 'Force Charge' : 'Overcharge';
+    this.player.fig.redCharge = this.fx.redCharge = !this.force;
     this.renderControls();
     this.hudExceed(0); // replace the static "FORCE CHARGE" label right away (soldier: Overcharge)
     const K = this.kotor;
@@ -1106,7 +1117,7 @@ class Game {
       if (this.outfit === this.story?.outfit) this.player.fig.k.model.retexture(this.story.tex);
       this.player.fig.bare = !!this.story?.bare;
       this.player.fig.staffClips = this.staffClips;
-      this.player.fig.setWeaponSet(this.moveset, this.powers);
+      this.player.fig.setWeaponSet(this.moveset, this.force);
       this.audio.saber = !!wdef.saber;
     }
     this.gripKey = GRIP_KEY_BASE + (this.mirror ? '.m' : '') + (this.useDmc5 ? '' : '.dmc4');
@@ -1202,7 +1213,7 @@ class Game {
     pick('movesetSel', styleSets.map((k) => [k, STYLE_LABEL[k]]), this.moveset, MOVESET_KEY);
     $('hudName').textContent = (this.stage?.hero || 'Revan').toUpperCase() + ' (' + STYLE_LABEL[this.moveset] + ')';
     // in a stage, outfit / weapon save to that stage type's loadout (soldier or Jedi)
-    const sj = this.stage ? (this.stage.powers ? 'jedi' : 'soldier') : null;
+    const sj = this.stage ? (this.stage.force ? 'jedi' : 'soldier') : null;
     pick('outfitSel', Object.entries(OUTFITS), this.outfit, sj ? (sj === 'jedi' ? JEDI_OUTFIT_KEY : SOLDIER_OUTFIT_KEY) : OUTFIT_KEY);
     pick('weaponSel', Object.entries(WEAPONS).map(([k, w]) => [k, w.name]), this.weapon, sj ? (sj === 'jedi' ? JEDI_WEAPON_KEY : SOLDIER_WEAPON_KEY) : WEAPON_KEY);
     if (this.story) { // the chapter decides both
@@ -1251,9 +1262,6 @@ class Game {
     this.showMoveNames = localStorage.getItem(MOVENAMES_KEY) === '1';
     const mn = $('bMoveNames');
     if (mn) { mn.checked = this.showMoveNames; mn.onchange = () => { this.showMoveNames = mn.checked; localStorage.setItem(MOVENAMES_KEY, mn.checked ? '1' : '0'); }; }
-    // controls panel starts hidden: a short hint says how to open it
-    const ht = $('hintToast');
-    if (ht) { ht.classList.add('show'); setTimeout(() => ht.classList.remove('show'), 7000); }
     $('loading').style.display = 'none';
     this.campaign?.start();
     this.clock = new THREE.Clock();
@@ -1272,7 +1280,7 @@ class Game {
     el.style.display = k === null || this.campaign?.modal ? 'none' : '';
     if (k === null) return;
     const c = el.children[0];
-    c.className = 'chg flare' + (left ? ' on' + (left <= 5 ? ' full' : '') : '') + (this.powers ? ' force' : '');
+    c.className = 'chg flare' + (left ? ' on' + (left <= 5 ? ' full' : '') : '') + (this.force ? ' force' : '');
     c.children[0].style.setProperty('--p', k.toFixed(3));
     const mid = left ? String(left) : hits !== null ? String(hits) : btnTag('Y', this.input.padName ? 'Y' : 'J');
     if (c._mid !== mid) { c._mid = mid; c.children[1].innerHTML = mid; }
@@ -1324,9 +1332,9 @@ class Game {
     let S = this.movesets[m];
     // soldier V (user): Nero's animations (his shooting and aiming), V's command logic; Final
     // Attack becomes a point-blank shot
-    if (m === 'niman' && (this.powers === false || this.nimanNero) && this.movesets.nero) {
+    if (m === 'niman' && (this.force === false || this.nimanNero) && this.movesets.nero) {
       const N = this.movesets.nero.B;
-      const fin = this.powers && N.snatch; // Force: an open hand instead of the shot
+      const fin = this.force && N.snatch; // Force: an open hand instead of the shot
       S = { B: { ...structuredClone(N), vFinal: structuredClone(fin || N.shoot), vFinalAir: structuredClone(fin || N.shootAir || N.shoot) }, A: S.A };
     }
     // Niman walks, runs and strafes like Vergil (user), in both games
@@ -1392,7 +1400,7 @@ class Game {
     p.buffer = null;
     this._applyMoveset(m);
     localStorage.setItem(MOVESET_KEY, m);
-    p.fig.setWeaponSet?.(m, this.powers);
+    p.fig.setWeaponSet?.(m, this.force);
     const bb = this.bindings.battleIdle;
     p.anim.setBase(bb && this.lib.get(bb.bank, bb.clip));
     p.loco = '';
@@ -1407,7 +1415,7 @@ class Game {
     if (!el || !this.stage || this.campaign) return;
     const st = this.stage;
     const part = this.stageDone ? 'clear' : this.boss ? 'boss' : `wave ${this.waveIdx + 1}/${st.waves.length}`;
-    el.textContent = `${st.name} · ${part}${st.powers ? '' : ' · no Force powers'}`;
+    el.textContent = `${st.name} · ${part}${st.force ? '' : ' · no Force powers'}`;
   }
   // one stage enemy near the player
   spawnKind(kind) {
@@ -1610,9 +1618,17 @@ class Game {
     localStorage.setItem(POWERS_KEY, on ? '1' : '0');
     this.usePowers(on);
   }
+  // The two facts everything else asks about the player (user: one config, no checks of their own):
+  //   force: a Jedi, the Force is there (a stage's `force`, a step's `force`, free play's switch). A plain field. Decides the
+  //          Force moves and every summoned look: spectral sabers with it, droids without
+  //   saber: the blade in hand is a lightsaber (a stage's `saber`, or the Tab menu's weapon in free play). Decides
+  //          the guard (saber parry or guard droid), sheathing, the blade's colours
+  // They are separate: KOTOR 2's Exile has the Force long before her lightsaber. Ask these, not the
+  // weapon id or the model in the hand
+  get saber() { return !!WEAPONS[this.weapon]?.saber; }
   // the switch itself; the story throws it too (campaign.js, a step's `force`)
   usePowers(on) {
-    this.powers = on;
+    this.force = on;
     this.chargeName = on ? 'Force Charge' : 'Overcharge';
     const p = this.player;
     if (p) {
@@ -1640,9 +1656,9 @@ class Game {
     const el = $('exceed');
     if (!el) return;
     el.style.display = this.moveset === 'nero' && !this.player?.formDef?.tomboy ? '' : 'none'; // Nero only, not in Djem So
-    el.classList.toggle('red', !this.powers);
+    el.classList.toggle('red', !this.force);
     // (also called while the Player is still being built, before chargeName is set)
-    el.innerHTML = (this.chargeName || (this.powers ? 'Force Charge' : 'Overcharge')).toUpperCase() + ' ' + [1, 2, 3].map((i) => i <= lv ? '<i class="on"></i>'
+    el.innerHTML = (this.chargeName || (this.force ? 'Force Charge' : 'Overcharge')).toUpperCase() + ' ' + [1, 2, 3].map((i) => i <= lv ? '<i class="on"></i>'
       : i === lv + 1 && part > 0 ? `<i class="part" style="--p:${Math.round(part / 3 * 100)}%"></i>` : '<i></i>').join('');
     el.classList.toggle('max', lv >= 3);
   }
@@ -1721,7 +1737,7 @@ class Game {
       this.renderer.render(this.scene, this.camera);
       return;
     }
-    if (input.uiPressed('help')) { $('help').classList.toggle('hidden'); $('hintToast')?.classList.remove('show'); }
+    if (input.uiPressed('help')) $('help').classList.toggle('hidden');
     if (input.uiPressed('toggleFire')) this.setEnemyFire(!this.enemyFire);
 
     if (this.browser.open) {
@@ -2050,8 +2066,8 @@ class OptionsMenu {
       sel('loadoutSel', 'Campaign loadout', true),
       chk('bTutor', 'Always show tutorials'),
       { label: 'Enemy fire', value: () => (game.enemyFire ? 'On' : 'Off'), step: () => game.setEnemyFire(!game.enemyFire) },
-      { label: 'Force powers (free play)', value: () => (game.stage ? (game.powers ? 'On' : 'Off') + ' · set by the stage' : game.powers ? 'On' : 'Off'),
-        step: () => game.setPowers(!game.powers) },
+      { label: 'Force powers (free play)', value: () => (game.stage ? (game.force ? 'On' : 'Off') + ' · set by the stage' : game.force ? 'On' : 'Off'),
+        step: () => game.setPowers(!game.force) },
       { label: 'Controller layout', pad: true,
         value: () => (game.input.layout === 'B' ? 'B · blaster on LB' : 'A · blaster on X'),
         step: () => { game.input.setLayout(game.input.layout === 'B' ? 'A' : 'B'); game.renderControls(); } },
@@ -2069,7 +2085,7 @@ class OptionsMenu {
       chk('bMirror', 'Mirror: sword in right hand (reloads)'),
       // the controls panel on / off (Start is photo mode now: this is the pad's way to it)
       { label: 'Controls panel', value: () => ($('help').classList.contains('hidden') ? 'Off' : 'On'),
-        step: () => { $('help').classList.toggle('hidden'); $('hintToast')?.classList.remove('show'); } },
+        step: () => { $('help').classList.toggle('hidden'); } },
       { label: 'Debug tools (keyboard + mouse)', sub: 'clip browser, bindings, grips, map / outfit', act: () => { this.toggle(); game.browser.toggle(); } },
       { label: 'Main menu', act: () => { location.search = ''; } },
     ];
@@ -2314,11 +2330,129 @@ function loadoutPreview(host) {
   };
 }
 
+// Start menu figures: beside each game's main menu two of its people take turns (KOTOR 1: Darth Revan,
+// then Darth Malak; KOTOR 2: Darth Traya, then the Exile), in their own ready stance or idle clip, lightsaber
+// lit where they carry one; the coloured smoke at their feet is CSS (#menuFig .smoke).
+const MENU_FIGS = {
+  k1: [{ body: 'n_darthrevanm', anim: 'anim_male', saber: 'red' }, { body: 'n_darthmalak', anim: 'anim_malak', saber: 'red' }],
+  k2: [{ body: 'k2/p_kreiaevilbb', anim: 'anim_female' },
+    { body: 'k2/pfbnm', head: 'k2/pfhc07', tex: 'k2/pfbn01', anim: 'anim_female', saber: () => localStorage.getItem(SABER_KEY) || 'blue' }],
+};
+const MENU_FIG_RIM = { k1: 0x2f8fff, k2: 0x3fdc7a }, MENU_FIG_TURN = 9000; // ms each one stands there
+function menuFigure(host) {
+  const box = document.createElement('div');
+  box.id = 'menuFig';
+  box.innerHTML = '<div class="smoke"><i></i><i></i><i></i><i></i></div>';
+  host.appendChild(box);
+  let renderer = null, scene, camera, rim, holder, cur = null, anim = null, last = 0, turn = 0, timer = 0;
+  const made = new Map();
+  function init() {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    box.prepend(renderer.domElement);
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
+    scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x181410, 1.1));
+    const key = new THREE.DirectionalLight(0xfff0dc, 1.9); key.position.set(-2.5, 3.5, 3); scene.add(key);
+    rim = new THREE.DirectionalLight(0xffffff, 3.2); rim.position.set(2.5, 0.4, -2.5); scene.add(rim);
+    holder = new THREE.Group(); holder.rotation.y = -0.25; scene.add(holder);
+    (function loop(t) {
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+      if (!box.offsetWidth || !anim) return; // hidden page, or still loading
+      const w = box.clientWidth, h = box.clientHeight;
+      if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+      anim.update(dt);
+      renderer.render(scene, camera);
+    })(0);
+  }
+  async function make(f) {
+    if (made.has(f)) return made.get(f);
+    let m = null;
+    try {
+      const K = await fetchModels([f.body, f.anim, ...(f.head ? [f.head] : []), ...(f.saber ? ['w_lghtsbr_001'] : [])]);
+      const model = new KModel(K[f.body], f.head ? K[f.head] : undefined);
+      if (f.tex) model.retexture(f.tex);
+      const a = new KAnimator(model, K[f.anim]);
+      // frame them head to feet whatever their height (measured standing, before the saber is lit)
+      a.play('pause1', { blend: 0 }); a.update(0);
+      const bb = new THREE.Box3().setFromObject(model.root);
+      if (f.saber) {
+        const prop = makeProp(K.w_lghtsbr_001);
+        prop.quaternion.copy(model.root.quaternion).invert();
+        addSaberBlade(prop, K.w_lghtsbr_001, typeof f.saber === 'function' ? f.saber() : f.saber);
+        model.node('rhand')?.add(prop);
+        if (a.has('g2r1')) a.play('g2r1', { blend: 0 }); // the lightsaber ready stance
+      }
+      a.update(0);
+      m = { model, a, h: Math.max(1.6, bb.max.y - bb.min.y) };
+    } catch { /* not built: the menu goes without this one */ }
+    made.set(f, m);
+    return m;
+  }
+  async function show(game, i) {
+    const list = MENU_FIGS[game], f = list[i % list.length];
+    clearTimeout(timer);
+    box.classList.remove('ready');
+    const [m] = await Promise.all([make(f), new Promise((r) => setTimeout(r, anim ? 800 : 0))]); // the one before fades out first
+    if (cur !== game || turn !== i) return;
+    holder.clear(); anim = null;
+    if (m) {
+      holder.add(m.model.root);
+      rim.color.setHex(MENU_FIG_RIM[game]);
+      camera.position.set(0, m.h * 0.62, m.h * 3.3); // room above the head for a raised lightsaber
+      camera.lookAt(0, m.h * 0.62, 0);
+      anim = m.a;
+      setTimeout(() => { if (cur === game && turn === i) box.classList.add('ready'); }, 250); // textures arrive a moment after the mesh
+    }
+    if (list.length > 1) timer = setTimeout(() => { if (cur === game) show(game, ++turn); }, m ? MENU_FIG_TURN : 1000);
+  }
+  return {
+    set(game) {
+      if (game === cur) return;
+      cur = game; turn = 0;
+      if (!renderer) init();
+      show(game, 0);
+    },
+  };
+}
+// What each planet (or ship) of the campaign list is, shown under its name on the level pages (user)
+const PLANET_LORE = {
+  k1: {
+    'Endar Spire Escape': 'A Republic warship ambushed above Taris. It is going down, and Bastila is still aboard.',
+    Taris: 'A city-world under Sith blockade: towers for the rich, swoop gangs below them, outcasts and rakghouls in the dark at the bottom.',
+    Dantooine: 'Quiet grasslands and a hidden Jedi Enclave, where a soldier learns the Force has plans for them.',
+    Manaan: 'An ocean world with one floating city, the only source of healing kolto. The Selkath keep it neutral, and the law is harsh.',
+    Tatooine: 'Twin suns over endless dunes. Czerka mines it, the Sand People raid it, and a krayt dragon sleeps on something old.',
+    Kashyyyk: 'The Wookiee homeworld: villages high in the wroshyr trees, slavers at the landing pad, the Shadowlands far below.',
+    Korriban: 'The Sith homeworld. A cruel academy beside the Valley of the Dark Lords, whose tombs still test those who enter.',
+    Leviathan: 'Admiral Saul Karath\'s flagship, the fist of Malak\'s fleet. Captured in open space, with the truth waiting on the bridge.',
+    Lehon: 'The Unknown World of the Rakata, missing from every chart. Wrecked ships on its beaches, an ancient temple above them.',
+    'Star Forge': 'A factory older than the Republic, fed by a star and by the dark side. Malak waits at its heart.',
+  },
+  k2: {
+    Peragus: 'A fuel-mining station in an asteroid field. The miners are gone, the droids are not, and one cell is still locked.',
+    Harbinger: 'A Republic cruiser docked silent at Peragus. Its crew is dead, and something aboard has not stopped walking.',
+    'Citadel Station': 'The station in orbit over Telos, home of the effort to restore a bombed world. Czerka and the Exchange both want their share.',
+    Telos: 'The surface the Sith burned: restoration zones, mercenaries, an old military base, and a secret under the polar ice.',
+    'Nar Shaddaa': 'The Smugglers\' Moon. Refugees packed onto the docks, the Exchange above them, and every bounty hunter looking for a Jedi.',
+    Dxun: 'Onderon\'s jungle moon: beasts, old battlefields of the Mandalorian Wars, and Mandalore\'s camp.',
+    Onderon: 'The walled city of Iziz, a queen and a general at each other\'s throats, and the Sith behind one of them.',
+    Dantooine: 'Years after Malak\'s bombardment: a ruined Enclave picked over by salvagers, and settlers who blame the Jedi.',
+    Korriban: 'The academy stands empty and the valley is silent. What is left here waits in a cave, and in the mind.',
+    'The Last Council': 'The last Jedi Masters gather in the rebuilt Enclave on Dantooine, to judge the Exile.',
+    'The Ravager': 'Darth Nihilus\'s dead flagship over Telos, held together by his hunger alone.',
+    'Malachor V': 'The graveyard world where the Mandalorian Wars ended. The Trayus Academy waits at its core.',
+  },
+};
+// the level's picture: the game's own loading screen of its first area (tools/load_screens.ps1)
+const levelPic = (map) => (map && map.startsWith('k2/') ? `assets/kotor/k2/load/${map.slice(3)}.png` : `assets/kotor/load/${map || 'default'}.png`);
+
 // ---------- start menu: stage select or free play (shown when the URL picks neither) ----------
 // KOTOR 1 or KOTOR 2 first (the last one played is preselected), then that game's own menu
 const GAME_KEY = 'kotordmc.game.v1';
 // each game's own main menu music, as its executable names it
-const MENU_MUSIC = { k1: 'mus_theme_cult.mp3', k2: 'k2/mus_sion.mp3' };
+const MENU_MUSIC = { k1: 'mus_theme_rep.mp3' /* the Republic theme (user) */, k2: 'k2/mus_sion.mp3' };
 // plays the theme of the game the menu is on. Browsers allow sound only after a click, a key or a
 // pad button, so a blocked start is tried again then (kick)
 function menuMusic() {
@@ -2345,10 +2479,38 @@ function startMenu() {
   const camp = $('menuCampaign');
   const music = menuMusic();
   const subs = [];
+  // each game's own colours and corners (css: body.k1 blue, body.k2 green), with its menu music
+  const theme = (game) => { document.body.classList.remove('k1', 'k2'); document.body.classList.add(game); music.set(game); };
+  const fig = menuFigure(m);
+  // level lists: the focused entry's picture, name and story on the right
+  const detail = document.createElement('div');
+  detail.id = 'lvDetail';
+  detail.innerHTML = '<div class="pic"></div><h2></h2><div class="where"></div><p class="lore"></p><p class="text"></p><div class="meta"></div>';
+  m.appendChild(detail);
+  let shown = null;
+  const showInfo = (info) => {
+    if (!info || info === shown) return;
+    shown = info;
+    const pic = detail.querySelector('.pic'), url = levelPic(info.map);
+    detail.querySelector('h2').innerHTML = info.title + (info.best ? `<span class="best">${info.best}</span>` : '');
+    detail.querySelector('.where').textContent = info.where || '';
+    detail.querySelector('.lore').textContent = info.lore || '';
+    detail.querySelector('.text').textContent = info.text || '';
+    detail.querySelector('.meta').textContent = info.meta || '';
+    pic.classList.add('wait');
+    const im = new Image(); // not in the page: a missing picture stays quiet and the default screen shows
+    const put = (u) => { if (shown === info) { pic.style.backgroundImage = `url("${u}")`; pic.classList.remove('wait'); } };
+    im.onload = () => put(url);
+    im.onerror = () => put(levelPic(info.map?.startsWith('k2/') ? 'k2/default' : 'default'));
+    im.src = url;
+  };
+  const withInfo = (b, info) => { b.info = info; for (const ev of ['focus', 'mouseenter']) b.addEventListener(ev, () => showInfo(info)); return b; };
+  for (const p of [camp, list]) p.dataset.detail = '1';
   // one game's main menu + campaign list, rebuilt when KOTOR 1 / KOTOR 2 is picked
   const openGame = (game) => {
     localStorage.setItem(GAME_KEY, game);
-    music.set(game);
+    theme(game);
+    fig.set(game);
     main.replaceChildren(); camp.replaceChildren();
     for (const x of subs.splice(0)) x.remove();
     // Continue: the last checkpoint of the campaign story (written by campaign.js)
@@ -2362,12 +2524,15 @@ function startMenu() {
     if (game === 'k1') btn('Arena stages', () => { main.style.display = 'none'; list.style.display = 'flex'; focus(list); }, main, 'KOTOR story fights in waves, with preset loadouts');
     // Campaigns are grouped by planet (the name before ':'). A planet with one campaign is a
     // single entry; a planet with several (Taris, Manaan) opens a sub-list of its parts.
-    const campBtn = (id, c, label, parent) => {
+    const campBtn = (id, c, label, parent, lore = '') => {
       const best = JSON.parse(localStorage.getItem(BEST_KEY + id) || 'null');
-      const kit = c.powers ? (c.weapon === 'vibro' ? 'vibroblade' : 'lightsaber') + ' · Force powers' : (c.sword === 'w_shortswrd_001' ? 'short sword' : 'vibroblade') + ' + blaster · no powers';
+      const kit = c.force ? (c.saber ? 'lightsaber' : 'vibroblade') + ' · Force powers' : (c.sword === 'w_shortswrd_001' ? 'short sword' : 'vibroblade') + ' + blaster · no powers';
       const b = btn(`${label}${best ? ` <span class="best">${best.rank}</span>` : ''}`, c.planned ? () => {} : () => { location.search = '?campaign=' + id; },
         parent, (c.planned ? 'coming later · ' : '') + c.blurb + ' · ' + kit);
       if (c.planned) b.classList.add('planned');
+      const np = c.parts?.length || 0;
+      withInfo(b, { map: c.parts?.[0]?.map, title: c.name.replace(/^.*?:\s*/, ''), where: c.name.includes(':') ? c.name.split(':')[0].trim() : '',
+        lore, text: c.blurb + '.', best: best?.rank, meta: (c.planned ? 'Coming later · ' : '') + kit + (np > 1 ? ` · ${np} areas` : '') });
     };
     const planets = [];
     for (const [id, c] of Object.entries(CAMPAIGNS)) {
@@ -2378,17 +2543,21 @@ function startMenu() {
       g.parts.push([id, c]);
     }
     planets.forEach((g, i) => {
-      if (g.parts.length === 1) { const [id, c] = g.parts[0]; campBtn(id, c, `${i + 1}. ${c.name}`, camp); return; }
+      const lore = PLANET_LORE[game]?.[g.name] || '';
+      if (g.parts.length === 1) { const [id, c] = g.parts[0]; campBtn(id, c, `${i + 1}. ${c.name}`, camp, lore); return; }
       const sub = document.createElement('div');
       sub.className = 'col';
+      sub.dataset.detail = '1';
       sub.style.display = 'none';
       camp.after(sub);
       subs.push(sub);
       g.parts.forEach(([id, c], j) => campBtn(id, c, `Part ${j + 1}: ${c.name.replace(/^.*?:\s*/, '')}`, sub));
       btn('Back', () => { sub.style.display = 'none'; camp.style.display = 'flex'; focus(camp); }, sub);
       const open = g.parts.filter(([, c]) => !c.planned).length;
-      btn(`${i + 1}. ${g.name} ▸`, () => { camp.style.display = 'none'; sub.style.display = 'flex'; focus(sub); }, camp,
+      const gb = btn(`${i + 1}. ${g.name} ▸`, () => { camp.style.display = 'none'; sub.style.display = 'flex'; focus(sub); }, camp,
         `${g.parts.length} parts${open < g.parts.length ? ` (${open} playable)` : ''}: ` + g.parts.map(([, c]) => c.name.replace(/^.*?:\s*/, '')).join(' · '));
+      withInfo(gb, { map: g.parts[0][1].parts?.[0]?.map, title: g.name, where: `${g.parts.length} parts${open < g.parts.length ? ` · ${open} playable` : ''}`,
+        lore, text: g.parts.map(([, c], j) => `${j + 1}. ` + c.name.replace(/^.*?:\s*/, '')).join(' · '), meta: 'A / click: choose a part' });
     });
     btn('Back', () => { camp.style.display = 'none'; main.style.display = 'flex'; focus(main); }, camp);
     btn('Styles', () => { main.style.display = 'none'; fm.style.display = 'flex'; focus(fm); }, main, 'the four lightsaber forms and what each can do');
@@ -2398,8 +2567,10 @@ function startMenu() {
     pick.style.display = 'none'; main.style.display = 'flex'; focus(main);
   };
   Object.entries(STAGES).forEach(([id, s], i) => {
-    const kit = s.powers ? 'lightsaber · Force powers' : 'vibroblade + blaster · no powers';
-    btn(`${i + 1}. ${s.name}`, () => { location.search = '?stage=' + id; }, list, kit + (s.boss ? ' · boss: ' + FIGHTERS[s.boss].name : ''));
+    const kit = s.force ? 'lightsaber · Force powers' : 'vibroblade + blaster · no powers';
+    const b = btn(`${i + 1}. ${s.name}`, () => { location.search = '?stage=' + id; }, list, kit + (s.boss ? ' · boss: ' + FIGHTERS[s.boss].name : ''));
+    withInfo(b, { map: s.map, title: s.name.replace(/^.*?:\s*/, ''), where: s.name.includes(':') ? s.name.split(':')[0].trim() : 'Arena stage',
+      text: 'A story fight in waves, with its own loadout.' + (s.boss ? ' Boss: ' + FIGHTERS[s.boss].name + '.' : ''), meta: kit });
   });
   btn('Back', () => { list.style.display = 'none'; main.style.display = 'flex'; focus(main); }, list);
   // styles page: one card per form (D-pad in game switches them)
@@ -2435,20 +2606,27 @@ function startMenu() {
   btn('Back', () => { lo.style.display = 'none'; main.style.display = 'flex'; focus(main); preview.show(false); }, lo);
   // gamepad: d-pad / stick up-down to move, A to choose, B back
   let idx = 0, cur = pick, prev = {};
-  function focus(p) { cur = p; idx = 0; p.querySelectorAll('button')[0].focus(); }
+  function focus(p) {
+    cur = p; idx = 0;
+    m.classList.toggle('withDetail', !!p.dataset.detail);
+    m.classList.toggle('withFig', p === main);
+    const first = p.querySelectorAll('button')[0];
+    first.focus();
+    showInfo(first.info);
+  }
   const lastK2 = localStorage.getItem(GAME_KEY) === 'k2';
   const b1 = btn('KOTOR 1', () => openGame('k1'), pick, 'Knights of the Old Republic: from the Endar Spire to the Star Forge');
-  for (const ev of ['focus', 'mouseenter']) b1.addEventListener(ev, () => music.set('k1'));
+  for (const ev of ['focus', 'mouseenter']) b1.addEventListener(ev, () => theme('k1'));
   const b2 = btn('KOTOR 2', () => {}, pick, 'checking…');
   focus(pick);
-  music.set('k1');
+  theme('k1');
   hasK2().then((ok) => {
     const small = b2.querySelector('small');
     if (!ok) { b2.classList.add('planned'); small.textContent = 'needs your own KOTOR 2: pick its folder in the launcher and build the game files'; return; }
     small.textContent = 'The Sith Lords';
     b2.onclick = () => openGame('k2');
-    for (const ev of ['focus', 'mouseenter']) b2.addEventListener(ev, () => music.set('k2'));
-    if (lastK2 && cur === pick) { idx = 1; b2.focus(); music.set('k2'); }
+    for (const ev of ['focus', 'mouseenter']) b2.addEventListener(ev, () => theme('k2'));
+    if (lastK2 && cur === pick) { idx = 1; b2.focus(); theme('k2'); }
   });
   (function poll() {
     if (m.style.display === 'none') return;
@@ -2473,5 +2651,7 @@ function startMenu() {
 }
 
 const _q = new URLSearchParams(location.search);
-if (['stage', 'campaign', 'map', 'arena', 'test'].some((k) => _q.has(k))) new Game().init();
+// in a game: its Options and results screens take that game's menu colours (css: body.k1 / body.k2)
+const _k2 = _q.has('campaign') ? gameOf(_q.get('campaign')) === 'k2' : (_q.get('map') || '').startsWith('k2/');
+if (['stage', 'campaign', 'map', 'arena', 'test'].some((k) => _q.has(k))) { document.body.classList.add(_k2 ? 'k2' : 'k1'); new Game().init(); }
 else startMenu();

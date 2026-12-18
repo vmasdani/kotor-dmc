@@ -80,8 +80,8 @@ canvas { display: block; }
 #form { margin-top: 4px; font: bold 13px/1.4 sans-serif; letter-spacing: 1px; text-shadow: 0 0 5px #000; }
 #dbgMove { margin-top: 2px; font: 11px/1.3 monospace; opacity: 0.6; }
 #menu { position: fixed; inset: 0; z-index: 50; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; overflow-y: auto; padding: 16px 0; box-sizing: border-box;
-  background: radial-gradient(ellipse at center, #1a1420 0%, #050507 75%); color: #e8e2d0; font-family: sans-serif; }
-#menu h1 { margin: 0 0 8px; font: 600 30px/1.2 serif; letter-spacing: 6px; color: #f3d27a; text-align: center; text-shadow: 0 0 18px #6a4a10; }
+  background: var(--ui-back); color: var(--ui-text); font-family: sans-serif; }
+#menu h1 { margin: 0 0 8px; font: 600 30px/1.2 serif; letter-spacing: 6px; color: var(--ui); text-align: center; text-shadow: 0 0 18px var(--ui-glow); }
 #menu h1 span { display: block; font-size: 16px; letter-spacing: 10px; color: #ff4a3a; }
 #menu .col { display: flex; flex-direction: column; gap: 8px; width: min(520px, 86vw); }
 /* long stage list: scroll inside the list (focus() scrolls the picked button into view on gamepad) */
@@ -118,7 +118,7 @@ canvas { display: block; }
 body.talking #talkBars { display: block; }
 #talkBars i { position: fixed; z-index: 39; left: 0; right: 0; top: 0; height: 12vh; background: #000; }
 /* during a talk only the conversation shows (HUD, objective, minimap hidden) */
-body.talking #hud > :not(#talkBars), body.talking #minimap, body.talking #hintToast, body.talking #help { visibility: hidden; }
+body.talking #hud > :not(#talkBars), body.talking #minimap, body.talking #help { visibility: hidden; }
 #campFade { position: fixed; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; background: #000; color: #f3d27a;
   font: 600 22px serif; letter-spacing: 4px; opacity: 0; pointer-events: none; transition: opacity 1.2s; }
 #campFade.on { opacity: 1; }
@@ -135,19 +135,15 @@ body.talking #hud > :not(#talkBars), body.talking #minimap, body.talking #hintTo
 #campRes .newBest { color: #ffd23a; letter-spacing: 3px; font-weight: bold; }
 #campRes .oldBest { opacity: 0.6; }
 #campRes .btns { display: flex; gap: 12px; margin-top: 16px; }
-#campRes button { padding: 10px 18px; font: 600 15px sans-serif; color: #f0ead8; background: rgba(30, 26, 36, 0.85); border: 1px solid #5a4a2a; border-radius: 4px; cursor: pointer; }
+#campRes button { padding: 10px 18px; font: 600 15px sans-serif; color: var(--ui-text); background: var(--ui-bg); border: 1px solid var(--ui-line); border-radius: var(--ui-r); cursor: pointer; }
 #campRes button small { display: block; font-weight: 400; font-size: 11px; opacity: 0.6; }
-#menu button { text-align: left; padding: 10px 16px; font: 600 16px/1.3 sans-serif; color: #f0ead8; background: rgba(30, 26, 36, 0.85);
-  border: 1px solid #5a4a2a; border-radius: 4px; cursor: pointer; }
+#menu button { text-align: left; padding: 10px 16px; font: 600 16px/1.3 sans-serif; color: var(--ui-text); background: var(--ui-bg);
+  border: 1px solid var(--ui-line); border-radius: var(--ui-r); cursor: pointer; }
 #menu button small { display: block; font-weight: 400; font-size: 12px; opacity: 0.65; margin-top: 2px; }
-#menu button:hover, #menu button:focus { outline: none; border-color: #f3d27a; background: rgba(80, 60, 20, 0.6); }
+#menu button:hover, #menu button:focus { outline: none; border-color: var(--ui); background: var(--ui-bg-hi); }
 #menu .hint { font-size: 12px; opacity: 0.5; }
-#hintToast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); padding: 10px 18px; font-size: 16px; color: #f0ead8;
-  background: #0b0d14cc; border: 1px solid #f3d27a66; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity 0.6s; z-index: 20; }
-#hintToast.show { opacity: 1; }
-#hintToast b { color: #f3d27a; }
 #loPreview { position: absolute; right: 6vw; top: 50%; transform: translateY(-50%); width: 340px; height: 480px;
-  border: 1px solid #5a4a2a; border-radius: 6px; background: radial-gradient(ellipse at center, #2a2234 0%, #0a0a0e 80%); }
+  border: 1px solid var(--ui-line); border-radius: var(--ui-r); background: var(--ui-bg); }
 #loPreview .lbl { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 13px; opacity: 0.8; }
 #exceed { position: fixed; left: 24px; bottom: 96px; font-size: 12px; letter-spacing: 2px; color: #9cc4ff; text-shadow: 0 0 6px #000; }
 #exceed i { display: inline-block; width: 18px; height: 8px; margin-left: 4px; border: 1px solid #6fa8ff; transform: skewX(-20deg); }
@@ -181,27 +177,27 @@ body.talking #hud > :not(#talkBars), body.talking #minimap, body.talking #hintTo
 #opts { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
   background: radial-gradient(ellipse at center, #120f18dd 0%, #050508f0 75%); }
 #opts.hidden { display: none; }
-#opts h2 { margin: 0; font: 600 26px/1.2 serif; letter-spacing: 6px; color: #f3d27a; text-shadow: 0 0 14px #6a4a10; }
+#opts h2 { margin: 0; font: 600 26px/1.2 serif; letter-spacing: 6px; color: var(--ui); text-shadow: 0 0 14px var(--ui-glow); }
 #opts h2 small { display: block; text-align: center; font: 400 11px sans-serif; letter-spacing: 2px; opacity: 0.5; margin-top: 4px; }
 #opts .optList { display: flex; flex-direction: column; gap: 6px; width: min(560px, 90vw); max-height: 70vh; overflow-y: auto; padding: 2px; }
 /* menu on the left, the mission's objectives on the right */
 #opts .optCols { color-scheme: dark; display: flex; gap: 36px; align-items: flex-start; justify-content: center; width: min(1160px, 94vw); }
 #opts .optCols .optList { flex: 0 1 560px; width: auto; }
-#opts .optObj { flex: 0 1 480px; max-height: 70vh; overflow-y: auto; box-sizing: border-box; padding: 12px 18px; font: 15px/1.4 sans-serif; color: #f0ead8;
-  background: rgba(20, 17, 24, 0.8); border: 1px solid #4a3f2a; border-radius: 4px; }
+#opts .optObj { flex: 0 1 480px; max-height: 70vh; overflow-y: auto; box-sizing: border-box; padding: 12px 18px; font: 15px/1.4 sans-serif; color: var(--ui-text);
+  background: rgba(20, 17, 24, 0.8); border: 1px solid var(--ui-line); border-radius: var(--ui-r); }
 #opts .optObj.hidden { display: none; }
-#opts .optObj h3 { margin: 0 0 8px; font: 600 18px serif; letter-spacing: 3px; color: #f3d27a; }
+#opts .optObj h3 { margin: 0 0 8px; font: 600 18px serif; letter-spacing: 3px; color: var(--ui); }
 #opts .optObj h4 { margin: 12px 0 6px; font: 600 12px sans-serif; letter-spacing: 1px; opacity: 0.55; }
 #opts .optObj div { margin: 0 0 6px; padding-left: 22px; text-indent: -22px; }
 #opts .optObj .now { color: #ffd23a; font-weight: 600; }
 #opts .optObj .now::before { content: '◆'; display: inline-block; width: 22px; text-indent: 0; }
 #opts .optObj .past { opacity: 0.6; }
 #opts .optObj .past::before { content: '✓'; display: inline-block; width: 22px; text-indent: 0; }
-#opts button { display: flex; flex-wrap: wrap; align-items: center; text-align: left; padding: 9px 16px; font: 600 15px/1.3 sans-serif; color: #f0ead8;
-  background: rgba(30, 26, 36, 0.85); border: 1px solid #4a3f2a; border-radius: 4px; cursor: pointer; }
-#opts button .val { margin-left: auto; font-weight: 400; color: #f3d27a; }
+#opts button { display: flex; flex-wrap: wrap; align-items: center; text-align: left; padding: 9px 16px; font: 600 15px/1.3 sans-serif; color: var(--ui-text);
+  background: var(--ui-bg); border: 1px solid var(--ui-line); border-radius: var(--ui-r); cursor: pointer; }
+#opts button .val { margin-left: auto; font-weight: 400; color: var(--ui); }
 #opts button small { flex-basis: 100%; font-weight: 400; font-size: 11px; opacity: 0.6; }
-#opts button.sel { border-color: #f3d27a; background: rgba(80, 60, 20, 0.6); }
+#opts button.sel { border-color: var(--ui); background: var(--ui-bg-hi); }
 #opts button.off { opacity: 0.4; }
 #opts .hint { font-size: 12px; opacity: 0.5; }
 .formCard .fcLore { font-size: 13px; line-height: 1.45; margin: 0 0 8px; }
@@ -215,7 +211,7 @@ body.talking #hud > :not(#talkBars), body.talking #minimap, body.talking #hintTo
 #photoHint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #0b0d14c8; border: 1px solid #ffffff22;
   padding: 6px 14px; border-radius: 6px; font-size: 12px; color: #dfe4f0; white-space: nowrap; z-index: 50; }
 #photoHint.hidden { display: none; }
-body.photo #hintToast, body.photo #help { visibility: hidden; }
+body.photo #help { visibility: hidden; }
 body.photoClean > *:not(canvas) { visibility: hidden !important; }
 
 /* styles on the D-pad (loadout.js DpadView): inner pad = tap, outer = double tap; lit = in use, faint = locked */
@@ -282,3 +278,55 @@ body.footage canvas { filter: grayscale(0.85) sepia(0.25) hue-rotate(95deg) cont
 #movie { position: fixed; inset: 0; z-index: 60; background: #000; }
 #movie video { width: 100%; height: 100%; object-fit: contain; display: block; }
 #movie small { position: absolute; right: 3vw; bottom: 3vh; color: #ccc; opacity: 0.35; font-size: 12px; }
+
+/* ---------- menu themes: each game's own interface colours and corner shape (gold until a game is picked) ---------- */
+:root { --ui: #f3d27a; --ui-line: #5a4a2a; --ui-bg: rgba(30, 26, 36, 0.85); --ui-bg-hi: rgba(80, 60, 20, 0.6); --ui-glow: #6a4a10; --ui-text: #f0ead8;
+  --ui-r: 8px; --ui-back: radial-gradient(ellipse at center, #1a1420 0%, #050507 75%); }
+/* KOTOR 1: blue lines on dark blue */
+body.k1 { --ui: #5cc3ff; --ui-line: #1d5f96; --ui-bg: rgba(6, 20, 40, 0.86); --ui-bg-hi: rgba(24, 84, 150, 0.55); --ui-glow: #0b4f95; --ui-text: #d6ecff;
+  --ui-r: 16px 5px 16px 5px; --ui-back: radial-gradient(ellipse at 50% 40%, #0c2748 0%, #040a14 60%, #010306 100%); }
+/* KOTOR 2: green lines on near black */
+body.k2 { --ui: #6fe39a; --ui-line: #2a7a4a; --ui-bg: rgba(7, 24, 14, 0.86); --ui-bg-hi: rgba(30, 110, 60, 0.5); --ui-glow: #0f6a35; --ui-text: #dcf7e2;
+  --ui-r: 5px 16px 5px 16px; --ui-back: radial-gradient(ellipse at 50% 40%, #0d2a18 0%, #040c07 60%, #010302 100%); }
+#menu button, #opts button, #campRes button { transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; box-shadow: inset 0 0 0 1px #0006, inset 0 0 14px #0008; }
+#menu button:hover, #menu button:focus, #opts button.sel { box-shadow: inset 0 0 16px var(--ui-glow), 0 0 10px var(--ui-glow); }
+#menu h1 { padding-bottom: 12px; }
+#menu h1::after { content: ''; position: absolute; left: 10%; right: 10%; bottom: 0; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--ui), transparent); }
+/* level lists: the list on the left, the picked level's picture, name and story on the right */
+#menu { --L: max(3vw, calc(50vw - 580px)); --W: min(460px, 42vw); }
+#menu.withDetail > .col, #menu.withFig > .col { align-self: flex-start; margin-left: var(--L); width: var(--W); }
+#lvDetail { display: none; position: fixed; left: calc(var(--L) + var(--W) + 32px); width: min(660px, calc(94vw - var(--L) - var(--W) - 32px)); top: 50%; transform: translateY(-50%);
+  box-sizing: border-box; padding: 14px; background: var(--ui-bg); border: 1px solid var(--ui-line); border-radius: var(--ui-r); box-shadow: 0 0 24px var(--ui-glow), inset 0 0 30px #000a; text-align: left; }
+#menu.withDetail #lvDetail { display: block; }
+#lvDetail .pic { width: 100%; aspect-ratio: 8 / 3; background: #000 center / 100% 200% no-repeat; background-position-y: 60%; border: 1px solid var(--ui-line); border-radius: 3px 10px 3px 10px; box-sizing: border-box; transition: opacity 0.2s;
+  transform: scaleY(-1); /* the games store their pictures bottom row first (tools/kotor_tpc.ps1) */ }
+body.k2 #lvDetail .pic { aspect-ratio: 23 / 10; background-size: 100% 172.4%; background-position-y: 50%; border-radius: 10px 3px 10px 3px; }
+#lvDetail .pic.wait { opacity: 0.25; }
+#lvDetail h2 { margin: 14px 4px 2px; font: 600 26px/1.2 serif; letter-spacing: 3px; color: var(--ui); text-shadow: 0 0 14px var(--ui-glow); }
+#lvDetail h2 .best { float: right; font: italic 900 26px sans-serif; color: #ffd23a; letter-spacing: 0; }
+#lvDetail .where { margin: 0 4px; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.6; }
+#lvDetail p { margin: 10px 4px 6px; font-size: 15px; line-height: 1.5; color: var(--ui-text); }
+#lvDetail p:empty { display: none; }
+#lvDetail .lore { font: italic 16px/1.5 serif; letter-spacing: 0.3px; }
+#lvDetail .lore + .text { opacity: 0.8; font-size: 14px; }
+#lvDetail .meta { margin: 8px 4px 2px; padding-top: 8px; border-top: 1px solid var(--ui-line); font-size: 12px; opacity: 0.75; }
+#menu.withDetail > .col > button small { display: none; }
+/* the game's villain standing beside its main menu, in smoke of the game's colour */
+#menuFig { display: none; position: fixed; left: calc(var(--L) + var(--W) + 110px); bottom: 0; width: min(520px, 40vw); height: min(720px, 84vh); pointer-events: none; z-index: 0; }
+#menu > h1, #menu > .col, #menu > .hint { position: relative; z-index: 1; }
+#menu.withFig > .hint, #menu.withDetail > .hint { align-self: flex-start; margin-left: var(--L); width: var(--W); text-align: center; }
+/* beside a picture or the figure the title sits over the list, so the right half stays free */
+#menu.withFig > h1, #menu.withDetail > h1 { align-self: flex-start; margin-left: var(--L); width: var(--W); font-size: 20px; letter-spacing: 2.5px; }
+#menu.withFig > h1 span, #menu.withDetail > h1 span { font-size: 12px; letter-spacing: 8px; }
+#menu.withFig #menuFig { display: block; }
+#menuFig canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.8s; }
+#menuFig.ready canvas { opacity: 1; }
+#menuFig .smoke { position: absolute; left: -45%; right: -45%; bottom: -4%; height: 46%; -webkit-mask-image: radial-gradient(ellipse 50% 85% at 50% 100%, #000 35%, transparent 100%); mask-image: radial-gradient(ellipse 50% 85% at 50% 100%, #000 35%, transparent 100%); }
+#menuFig .smoke i { position: absolute; bottom: -30%; width: 60%; height: 90%; border-radius: 50%; background: radial-gradient(ellipse at center, var(--ui) 0%, transparent 65%); filter: blur(26px); opacity: 0.36;
+  animation: smoke 9s ease-in-out infinite alternate; }
+#menuFig .smoke i:nth-child(1) { left: 2%; }
+#menuFig .smoke i:nth-child(2) { left: 22%; width: 70%; animation-duration: 12s; animation-delay: -4s; opacity: 0.38; }
+#menuFig .smoke i:nth-child(3) { left: 40%; animation-duration: 10s; animation-delay: -7s; }
+#menuFig .smoke i:nth-child(4) { left: 10%; bottom: -45%; width: 85%; background: radial-gradient(ellipse at center, #fff 0%, transparent 60%); opacity: 0.1; animation-duration: 14s; animation-delay: -2s; }
+@keyframes smoke { 0% { transform: translate(-9%, 6%) scale(1); } 50% { transform: translate(6%, -10%) scale(1.18); } 100% { transform: translate(12%, 2%) scale(0.94); } }
+@media (max-width: 900px) { #menuFig { opacity: 0.35; left: auto; right: 0; } }

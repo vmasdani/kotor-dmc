@@ -2,6 +2,7 @@
 // the KOTOR skeleton from another rig (Nero's DMC4 skeleton, or the procedural trooper rig).
 import * as THREE from 'three';
 import { skirtBones } from './robe.js';
+import { fxSprite } from './kfx.js';
 
 // KOTOR is Z-up, faces +Y, right side +X. The game is Y-up, faces +Z, right side -X.
 // (x, y, z)_kotor -> (-x, z, y)_game is a proper rotation.
@@ -194,6 +195,18 @@ export class KModel {
       mesh.castShadow = !this.room;
       mesh.frustumCulled = this.room;
       bones[i].add(mesh);
+    });
+    // Bao-Dur's arm: KOTOR 2 lights the gap between his upper arm and the floating forearm with four particle
+    // emitters (beamflame..03, node type 5). Emitters are not converted, so each gets a flickering blue glow
+    data.nodes.forEach((n, i) => {
+      if (n.type !== 5 || !n.name.startsWith('beamflame')) return;
+      const glow = fxSprite('fx_flare01', 0x58b4ff, 0.2, 0.9), core = fxSprite('fx_flare01', 0xe6f4ff, 0.09, 0.9);
+      const seed = i * 1.7;
+      glow.onBeforeRender = () => {
+        const t = performance.now() / 1000, k = 0.8 + 0.2 * Math.sin(t * 23 + seed) * Math.sin(t * 7.3 + seed * 2);
+        glow.scale.setScalar(0.2 * k); glow.material.opacity = 0.9 * k;
+      };
+      bones[i].add(glow, core);
     });
   }
 

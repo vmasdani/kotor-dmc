@@ -124,10 +124,10 @@ export const K2B_SPEAKERS = {
 const MIRA = (pos, face) => person('mira', 'p_mirabb', pos, face, { head: 'k2/p_mirah', female: true });
 const K2J = { ...K2, outfit: ROBE };
 // from here on she has the lightsaber Bao-Dur helped her build (user: after the first look at Nar Shaddaa)
-export const K2S = { ...K2J, weapon: 'saber' };
+export const K2S = { ...K2J, saber: true };
 // parts played as a teammate (user), with a few styles that fit them and no Force
-export const PLAY_MIRA = { hero: MI, tag: 'mira', outfit: 'k2/p_mirabb', head: 'k2/p_mirah', weapon: 'vibro', powers: false, styles: ['soresu', 'ataru'] };
-export const PLAY_ATTON = { hero: AT, tag: 'atton', outfit: 'k2/p_attonbb', head: 'k2/p_attonh', weapon: 'vibro', powers: false, styles: ['ataru', 'teraskasi'] };
+export const PLAY_MIRA = { hero: MI, tag: 'mira', outfit: 'k2/p_mirabb', head: 'k2/p_mirah', saber: false, force: false, styles: ['soresu', 'ataru'] };
+export const PLAY_ATTON = { hero: AT, tag: 'atton', outfit: 'k2/p_attonbb', head: 'k2/p_attonh', saber: false, force: false, styles: ['ataru', 'teraskasi'] };
 
 export const K2B_CAMPAIGNS = {
   // Nar Shaddaa: the landing pad (301) and the Refugee Quad (302), squeezed between the Serroco and the Exchange
@@ -193,7 +193,7 @@ export const K2B_CAMPAIGNS = {
     music: 'k2/mus_bat_303.mp3', par: 720,
     parts: [
       {
-        map: 'k2/003ebo', title: 'Ebon Hawk: A New Lightsaber', at: [52.6, 73.5], face: [0, -1], allies: [], weapon: 'vibro', music: 'k2/mus_a_003.mp3',
+        map: 'k2/003ebo', title: 'Ebon Hawk: A New Lightsaber', at: [52.6, 73.5], face: [0, -1], allies: [], saber: false, music: 'k2/mus_a_003.mp3',
         cast: [BAODUR([62.4, 36.4], [0, 1]), ATTON([51.1, 80.4], [0, 1]), KREIA([23.2, 51.7], [0, -1])], people: true,
         steps: [
           { type: 'scene', obj: 'Find Bao-Dur in the garage', trigger: [61.6, 33.4, 2.6],

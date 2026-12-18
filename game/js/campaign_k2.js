@@ -71,7 +71,8 @@ const F = {
     ranged: { range: 12, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.1 }, { clip: 'b5a2', hit: 0.45, speed: 1.1 }] } },
   attonAlly: { name: 'Atton Rand', body: 'k2/p_attonbb', head: 'k2/p_attonh', anim: 'anim_male', weapon: 'w_blstrpstl_001',
     ally: true, walk: 2.5, allyDmg: 9, cool: 0.4, ranged: { range: 13, attacks: PISTOL } },
-  baodurAlly: { name: 'Bao-Dur', body: 'k2/p_baodurbb', head: 'k2/p_baodurh', anim: 'anim_male', weapon: 'w_vbroshort_001',
+  // unarmed (user): he fights with his fists, the powered arm among them
+  baodurAlly: { name: 'Bao-Dur', body: 'k2/p_baodurbb', head: 'k2/p_baodurh', anim: 'anim_male',
     ally: true, walk: 2.4, allyDmg: 12, cool: 0.5 },
 };
 F.miningDroidL = { ...F.miningDroid, hp: 90, ranged: { range: 13, shots: 1, attacks: CREATURE_GUN } };
@@ -151,7 +152,7 @@ const HK50 = (tag, pos, face) => person(tag, 'p_hk47', pos, face, { tex: 'k2/c_h
 const TSF = (tag, pos, face) => person(tag, 'n_repsold', pos, face, { head: 'k2/n_tsfoffh', tex: 'k2/n_tsfoff01' });
 const SION = (pos, face) => person('darthsion', 'n_darthsion', pos, face);
 
-export const K2 = { game: 'k2', hero: 'Meetra Surik', head: 'k2/pfhc07', sword: 'w_vbroshort_001', weapon: 'vibro', powers: true };
+export const K2 = { game: 'k2', hero: 'Meetra Surik', head: 'k2/pfhc07', sword: 'w_vbroshort_001', saber: false, force: true };
 // the miner's uniform from the emergency supplies (mineruniform), the station clothes (g_a_clothes01), then
 // a Jedi robe: no armor, it would get in the way of the Force (user). loadout.js: their skins, and the styles per chapter
 export const MINER = 'k2/pfbcm', CLOTHES = 'k2/n_commf', ROBE = 'k2/pfbim';
@@ -162,7 +163,7 @@ export const K2_CAMPAIGNS = {
   peragus: {
     game: 'k2', hero: 'Meetra Surik', head: 'k2/pfhc07', sword: 'w_vbroshort_001',
     name: 'Peragus: Administration Level', blurb: 'Wake up alone on a silent mining station, find who is left and a way out',
-    outfit: MINER, weapon: 'vibro', powers: true, music: 'k2/mus_bat_100.mp3', par: 480,
+    outfit: MINER, saber: false, force: true, music: 'k2/mus_bat_100.mp3', par: 480,
     parts: [
       {
         map: 'k2/101per', title: 'Peragus: Administration Level', at: [-1.29, 19.93], face: [-0.5, -0.87], allies: [], // wp_wakeup_donnie: clear of the kolto tanks

@@ -13,15 +13,15 @@ export const isStoryLoadout = () => localStorage.getItem(LOADOUT_KEY) !== 'all';
 // the eight styles: D-pad direction (tap / double tap), DMC moveset, lightsaber form (player.js FORMS)
 export const STYLES = {
   soresu: { dir: 'left', name: 'Soresu', who: 'Nero', form: 'soresu', icon: 'ifrm_saber03', moveset: 'nero', color: '#5fa8ff' },
-  djemso: { dir: 'left', dbl: true, name: 'Djem So', who: 'Nero · Tomboy', form: 'djemso', icon: 'ifrm_saber05', moveset: 'nero', color: '#ff8a30' },
+  djemso: { dir: 'left', dbl: true, name: 'Djem So', who: 'Nero · Tomboy', form: 'djemso', icon: 'ifrm_djemso' /* Form V's picture redrawn: tools/icon_djemso.py */, moveset: 'nero', color: '#ff8a30' },
   ataru: { dir: 'right', name: 'Ataru', who: 'Dante', form: 'ataru', icon: 'ifrm_saber04', moveset: 'dante', color: '#ff5a4a' },
   shiicho: { dir: 'right', dbl: true, name: 'Shii-Cho', who: 'Dante · King Cerberus', form: 'shiicho', icon: 'ifrm_saber01', moveset: 'staff', color: '#ffd166' },
   makashi: { dir: 'up', name: 'Makashi', who: 'Vergil · Yamato', form: 'makashi', icon: 'ifrm_saber02', moveset: 'yamato', color: '#8fd0ff' },
-  niman: { dir: 'up', dbl: true, name: 'Niman', who: 'V', form: 'niman', icon: 'ifrm_saber06', moveset: 'niman', color: '#9a7cff' },
+  niman: { dir: 'up', dbl: true, name: 'Niman', who: 'V', form: 'niman', icon: 'ifrm_force04' /* KOTOR 2's purple Force form picture (user); still Niman by name */, moveset: 'niman', color: '#9a7cff' },
   juyo: { dir: 'down', name: 'Juyo', who: 'Vergil · Force Edge', form: 'juyo', icon: 'ifrm_saber07', moveset: 'forceedge', color: '#ff3a6a' },
   teraskasi: { dir: 'down', dbl: true, name: 'Echani', who: 'Dante · Balrog', form: 'tkPunch', icon: 'if_echstrike01', moveset: 'balrog', color: '#ff9a5a' },
 };
-// KOTOR 2's own pictures of the seven forms (Shien for Djem So: both are Form V) and, for Echani,
+// KOTOR 2's own pictures of the seven forms (Djem So: Form V's, its deflected bolts redrawn as a heavy swing; Niman: the purple Force form) and, for Echani,
 // its Echani Strike fist. Without KOTOR 2 the files are missing and the picture takes itself out
 export const styleIcon = (id) => `<img class="sic" alt="" src="assets/kotor/k2/ui/${STYLES[id].icon}.png" onerror="this.remove()">`;
 export const styleOfForm = (f) => (f === 'tkKick' ? 'teraskasi' : Object.keys(STYLES).find((k) => STYLES[k].form === f));
@@ -34,8 +34,10 @@ export const styleAt = (dir, dbl) => Object.keys(STYLES).find((k) => STYLES[k].d
 // list starts over (Dantooine: training begins again with a lightsaber). `parts`: a part that starts
 // in something else; `bare` = unarmed until the step marked `gear: true` in campaign.js, which puts
 // on the chapter's own outfit. `tex`: another skin of the same body.
+// KOTOR 1's robes by planet (user): brown on Dantooine, Tatooine and the Leviathan, blue on Manaan, red on
+// Kashyyyk and Lehon, the dark one on Korriban, the Star Forge robes at the end.
 const ROBE = { outfit: 'pmbim' };
-const DARK = { outfit: 'pmbim', tex: 'pmbi02' }, KNIGHT = { outfit: 'pmbim', tex: 'pmbi03' };
+const DARK = { outfit: 'pmbim', tex: 'pmbi02' }, KNIGHT = { outfit: 'pmbim', tex: 'pmbi03' }, BLUE = { outfit: 'pmbim', tex: 'pmbi04' };
 const CHAPTERS = [
   ['endar', { add: ['soresu'], at: { shiicho: [1, 2, 'Rifles all over the last hall. Let the guard droid stop the bolts, and sweep through them.'] }, outfit: 'pmbbm', parts: { 0: { outfit: 'pmbam', bare: true } } }],
   ['tarisUpper', { at: { ataru: [1, 1, 'One officer and his droids. Get in fast, before they spread out.'] }, outfit: 'pmbbm' }],
@@ -50,12 +52,12 @@ const CHAPTERS = [
     limit: [{ part: 0, from: 1, to: 1, only: ['shiicho'] }] }], // the sparring match: the first form and nothing else
   ['dantooine', { at: { ataru: [1, 0, 'Sherruk and his whole band. Strike first and never stop.'] }, ...ROBE }],
   ['dantFeud', ROBE], ['dantCave', ROBE], ['dantRuins', ROBE],
-  ['manAhto', { at: { makashi: [1, 1, 'A Dark Jedi holds the hangar. Saber against saber.'] }, ...ROBE }],
-  ['manaan', ROBE], ['hrakert', ROBE], ['manRift', ROBE],
+  ['manAhto', { at: { makashi: [1, 1, 'A Dark Jedi holds the hangar. Saber against saber.'] }, ...BLUE }],
+  ['manaan', BLUE], ['hrakert', BLUE], ['manRift', BLUE],
   ['tatAnchorhead', ROBE],
   ['tatDunes', { at: { djemso: [0, 2, 'Gamorreans again, and this time you have a lightsaber.'] }, ...ROBE }], ['tatooine', ROBE],
-  ['kasWalkway', ROBE],
-  ['kashyyyk', { at: { niman: [0, 6, 'A camp full of rifles, with Jolee beside you. Let the Force do the cutting.'] }, ...ROBE }], ['kasChuundar', ROBE],
+  ['kasWalkway', KNIGHT],
+  ['kashyyyk', { at: { niman: [0, 6, 'A camp full of rifles, with Jolee beside you. Let the Force do the cutting.'] }, ...KNIGHT }], ['kasChuundar', KNIGHT],
   ['korDreshdae', { at: { juyo: [0, 5, 'Sith students looking for blood. Show them what fury looks like.'] }, ...DARK }],
   ['korShyrack', DARK], ['korTombs', DARK], ['korriban', DARK],
   ['leviathan', { ...ROBE, parts: { 1: { outfit: 'pmbam', bare: true } } }],
@@ -299,7 +301,7 @@ export class StyleTutor {
   run(ids, done = () => {}, again = true, force = false) {
     this.force = force;
     const always = again && isTutorAlways(), seen = loadSeen();
-    this.queue = ids.filter((id) => this.g.hasStyle(id) && (always || !seen.includes(seenId(id, this.g.powers))));
+    this.queue = ids.filter((id) => this.g.hasStyle(id) && (always || !seen.includes(seenId(id, this.g.force))));
     this.done = done;
     this._next();
   }
@@ -314,7 +316,7 @@ export class StyleTutor {
   }
   _close() {
     if (!this.open || performance.now() - this.t0 < 500) return; // a press left over from the fight must not skip it
-    const key = seenId(this.id, this.g.powers), seen = loadSeen();
+    const key = seenId(this.id, this.g.force), seen = loadSeen();
     if (!seen.includes(key)) localStorage.setItem(TUTOR_SEEN_KEY, JSON.stringify([...seen, key]));
     this._next();
   }
@@ -326,12 +328,12 @@ export class StyleTutor {
     const keys = pad ? { Y: 'Y', X: g.input.layout === 'B' ? 'LB' : 'X', B: 'B', L: 'RB', T: 'LT' } : { Y: 'J', X: 'K', B: 'L', L: 'Shift', T: 'E' };
     const inp = (s) => s.replace(/\b[YXBLT]\b/g, (m) => ('LT'.includes(m) ? `<kbd>${keys[m]}</kbd>` : btnTag(m, keys[m])));
     const key = DIRS[S.dir][pad ? 0 : 1];
-    const rows = [...T.rows, ...((g.powers ? T.jedi : T.soldier) || [])];
+    const rows = [...T.rows, ...((g.force ? T.jedi : T.soldier) || [])];
     this.el.style.setProperty('--c', S.color);
     this.el.innerHTML = `<div class="box${T.hint ? ' wide' : ''}"><small>${this.force ? 'THE FORCE RETURNS' : 'NEW STYLE'}</small><h2>${styleIcon(this.id)}${S.name}</h2><h3>${S.who}</h3>
       <p>${pad ? 'D-pad ' : ''}<kbd>${key}</kbd>${S.dbl ? ` <kbd>${key}</kbd> quickly` : ''} to switch to it</p>${!this.force && g.story?.why?.[this.id] ? `<p><i>${g.story.why[this.id]}</i></p>` : ''}<p>${T.trait}</p>
       <div class="cols"><table>${rows.map(([i, n, d]) => `<tr><td>${inp(i)}</td><td><b>${n}</b>${btnTags(d, keys)}</td></tr>`).join('')}</table>
-      ${T.hint ? `<div class="try"><b>Experiment</b><ul>${T.hint.map((h) => `<li>${inp(h.replaceAll('CHARGE', g.powers ? 'Force Charge' : 'Overcharge'))}</li>`).join('')}</ul></div>` : ''}</div>
+      ${T.hint ? `<div class="try"><b>Experiment</b><ul>${T.hint.map((h) => `<li>${inp(h.replaceAll('CHARGE', g.force ? 'Force Charge' : 'Overcharge'))}</li>`).join('')}</ul></div>` : ''}</div>
       <small>${pad ? btnTag('A') : 'Space / click'}: continue</small></div>`;
   }
 }

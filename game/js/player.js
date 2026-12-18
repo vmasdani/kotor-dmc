@@ -125,7 +125,7 @@ function makeShield() {
 }
 
 // Niman's guard while lock-on is held (user: no force field): see-through sabers in the player's own colour,
-// standing upright, or attack drones before the lightsaber, circling the body. Only the look: blocks() is the guard
+// standing upright, or attack drones for a soldier without powers, circling the body. Only the look: blocks() is the guard
 const RING_N = 4;
 function makeGuardRing(saber, color) {
   const g = new THREE.Group();
@@ -288,7 +288,7 @@ export class Player {
     // the next press counts. Revving right as a slash connects is MAX-Act: all three bars at
     // once. Bars stay until spent (one per charged move); a part-filled bar is kept too.
     const hand = () => this.fig.handPos?.('sword') || this.pos.clone().setY(this.pos.y + 1.2);
-    const chargeCol = g.powers ? 0x7fc0ff : 0xff5a3a;
+    const chargeCol = g.force ? 0x7fc0ff : 0xff5a3a;
     if (input.pressed('rev') && !noCharge) {
       this.exceed ??= 0;
       const sinceHit = g.time - (this.lastHitTime ?? -9);
@@ -411,7 +411,7 @@ export class Player {
       // one hold summons it; it then stays its own few seconds (holding again renews it)
       if (before < SHIELD_HOLD && this.gunHold >= SHIELD_HOLD && !this.dead) {
         if (this.swordShield && !this.swordShield.dead) this.swordShield.renew();
-        else this.swordShield = new SwordShield(g, this, g.powers && !(g.stage?.game === 'k2' && g.weapon !== 'saber') ? 'force' : 'drone'); // Meetra before her lightsaber: droids (user)
+        else this.swordShield = new SwordShield(g, this, g.force ? 'force' : 'drone'); // Meetra is a Jedi from the start: spectral sabers even before her own lightsaber (user)
       }
     }
     // style switch / powers off: the ring fades early
@@ -502,7 +502,7 @@ export class Player {
     const cutting = !!(this.action && this.def && this.def.kind === 'melee');
     this.fig.swordOnBack = g.moveset === 'forceedge' ? !cutting // soldier pair: sheathed again right after each attack
       // saber mode (user): a lightsaber isn't sheathed on the back, it stays in the hand
-      : (g.moveset === 'nero' || g.moveset === 'dante' || g.moveset === 'staff') && g.weapon !== 'saber' && !this.lockHeld && !cutting && !guard && !this.inCombat();
+      : (g.moveset === 'nero' || g.moveset === 'dante' || g.moveset === 'staff') && !g.saber && !this.lockHeld && !cutting && !guard && !this.inCombat();
     // out of a fight and not cutting: Nero / Dante switch the saber off (or sheathe the sword on
     // the back) as they drop to the plain walk / run, not COMBAT_HOLD later (stick.js)
     this.fig.combatOff = !cutting && !guard && !this.lockHeld && !this.inCombat();
@@ -555,7 +555,7 @@ export class Player {
   setForm(f, announce = false) {
     this.form = FORMS[f] ? f : 'soresu';
     const F = FORMS[this.form], el = document.getElementById('form');
-    if (el) { el.textContent = this.form === 'niman' && !this.game.powers ? 'V · Form VI: Niman (Droid)' : F.name; el.style.color = F.color; }
+    if (el) { el.textContent = this.form === 'niman' && !this.game.force ? 'V · Form VI: Niman (Droid)' : F.name; el.style.color = F.color; }
     this.game.dpad?.update(this.form);
     this.fig?.setTomboy?.(!!F.tomboy); // Djem So = Tomboy: the blade's scanline heat glow
     this.game.hudExceed?.(F.tomboy ? 0 : this.exceed || 0); // gauge hidden in Djem So (no Force Charge)
@@ -574,12 +574,16 @@ export class Player {
 
   // the blade guard and its parries need a lightsaber (user): Revan has one from Dantooine on, Meetra from
   // the one she builds aboard the Ebon Hawk. Before that both hold the energy shield and the drawn blaster
-  get saberGuard() { const g = this.game; return !!g.powers && g.weapon === 'saber' && !g.story?.fists && !this.fists; }
+  get saberGuard() { const g = this.game; return g.force && g.saber && !g.story?.fists && !this.fists; }
 
   // Shii-Cho without a lightsaber (user): a small droid floats at the shoulder and darts to every bolt, a disc of light
   // in front of it. Only seen: what stops the bolt is autoBlock (blocks)
+  // Lock-on without a lightsaber (user: no force field for a soldier): the same droid comes round to the front
+  // and stays there for as long as lock-on is held (guarding: what blocks is updateShield / blocks)
   updateGuardDroid(dt) {
-    const g = this.game, want = !!this.formDef.autoBlock && !this.fig.k?.sword?.userData.blades?.length && !this.fig.bare && !this.dead;
+    const g = this.game, auto = !!this.formDef.autoBlock && !g.saber && !this.fig.bare;
+    const guarding = !this.saberGuard && g.moveset !== 'niman' && (this.shielding || this.shieldW > 0.05);
+    const want = (auto || guarding) && !this.dead;
     let d = this.guardDroid;
     if (!want) { if (d) d.visible = false; return; }
     if (!d) {
@@ -599,11 +603,15 @@ export class Player {
     if (!d.visible || d.position.distanceTo(_w) > 8) { d.position.copy(_w); d.rotation.set(0, this.yaw, 0); d.visible = true; }
     U.block = Math.max(0, (U.block || 0) - dt);
     if (U.block > 0.12) d.position.lerp(U.at.copy(this.pos).add(U.off), 1 - Math.exp(-40 * dt));
-    else {
+    else if (guarding && this.shielding) { // out in front at shoulder height, on the right: seen past his back
+      _w.set(this.pos.x + f.x * 0.75 - f.z * 0.5, this.pos.y + 1.5 + Math.sin(t * 2.6) * 0.03, this.pos.z + f.z * 0.75 + f.x * 0.5);
+      d.position.lerp(_w, 1 - Math.exp(-16 * dt));
+      d.rotation.set(0, d.rotation.y + wrapAngle(this.yaw - d.rotation.y) * (1 - Math.exp(-16 * dt)), 0);
+    } else {
       d.position.lerp(_w, 1 - Math.exp(-9 * dt));
       d.rotation.set(0, d.rotation.y + wrapAngle(this.yaw - d.rotation.y) * (1 - Math.exp(-9 * dt)), 0);
     }
-    U.disc.opacity = Math.min(1, U.block / 0.3) * 0.75;
+    U.disc.opacity = Math.min(1, U.block / 0.3) * 0.75; // its disc of light only as it stops a bolt
   }
   droidBlocks(dir, at) {
     const d = this.guardDroid;
@@ -626,12 +634,13 @@ export class Player {
     this.shieldW += ((this.shielding ? 1 : 0) - this.shieldW) * Math.min(1, dt * 14);
     // with a lightsaber the blade is the guard (updateGuard), without one a panel of light in front.
     // Niman: the ring of sabers or drones
-    const jedi = this.saberGuard, ring = this.game.moveset === 'niman', want = ring && this.shieldW > 0.02;
-    const col = jedi ? SABER_COLORS[this.game.saberColor] || SABER_COLORS.blue : 'drones';
+    // the ring is the Force's, not the hand's: sabers for anyone with powers (KOTOR 2's Exile before her lightsaber too, user)
+    const jedi = this.saberGuard, ring = this.game.moveset === 'niman', want = ring && this.shieldW > 0.02, forceRing = this.game.force;
+    const col = forceRing ? SABER_COLORS[this.game.saberColor] || SABER_COLORS.blue : 'drones';
     let q = this.guardRing;
     if (want && (!q || q.userData.color !== col)) {
       if (q) { q.removeFromParent(); q.traverse((o) => { if (!o.isSprite) o.geometry?.dispose(); o.material?.dispose(); }); }
-      q = this.guardRing = makeGuardRing(jedi, col);
+      q = this.guardRing = makeGuardRing(forceRing, col);
       this.fig.group.add(q);
     }
     if (q) q.visible = want;
@@ -645,7 +654,7 @@ export class Player {
       }
     }
     const s = this.shield;
-    s.visible = !ring && !jedi && this.shieldW > 0.02;
+    s.visible = false; // (user) no panel of light for a soldier: the guard droid holds the front (updateGuardDroid)
     if (!s.visible) return;
     // held just in front of the hand, facing forward (group-local +Z)
     const grp = this.fig.group;
@@ -671,9 +680,9 @@ export class Player {
     let ok = false;
     if (guard && (front || this.formDef.guardAll || (this.saberGuard && GUARDS[this.game.moveset]?.all))) ok = true;
     // Shii-Cho (user): bolts are blocked from every side, lock-on or not, unless he is reeling
-    else if (this.formDef.autoBlock && !this.dead && this.action !== 'hurt' && this.action !== 'knockdown' && !(this.fig.swordThrown && this.fig.k?.sword?.userData.blades?.length)) {
+    else if (this.formDef.autoBlock && !this.dead && this.action !== 'hurt' && this.action !== 'knockdown' && !(this.fig.swordThrown && this.game.saber)) {
       const hp = this.fig.handPos?.('sword') || this.pos.clone().setY(this.pos.y + 1.2);
-      const saber = !!this.fig.k?.sword?.userData.blades?.length;
+      const saber = this.game.saber;
       if (!saber) { this.droidBlocks(dir, at); return 'absorb'; } // the guard droid: stopped, not sent back
       this.game.fx.flash(hp, SABER_COLORS[this.game.saberColor] || SABER_COLORS.blue, 0.14);
       this.game.fx.sparks?.(hp, 0x9fd0ff, 5, 2.5, 0.1);
@@ -683,6 +692,7 @@ export class Player {
     else if (this.form === 'shien' && front && this.action && this.def.kind === 'melee') ok = true;
     if (!ok) return false;
     if (guard) { this.shield.userData.pulse = 1; if (this.guardRing) this.guardRing.userData.pulse = 1; }
+    if (guard && !this.saberGuard && this.game.moveset !== 'niman') this.droidBlocks(dir, at); // the soldier's droid takes it
     if (this.saberGuard) this.parry(dir, at);
     return true;
   }
@@ -692,7 +702,7 @@ export class Player {
   parry(dir, at) {
     const g = this.game, f = this.facing();
     const p = at ? at.clone() : this.pos.clone().setY(this.pos.y + 1.2);
-    const col = g.moveset === 'niman' ? (SABER_COLORS[g.saberColor] || SABER_COLORS.blue) : this.fig.k?.sword?.userData.blades?.length ? (SABER_COLORS[g.saberColor] || SABER_COLORS.blue) : 0xfff0c0;
+    const col = g.moveset === 'niman' ? (SABER_COLORS[g.saberColor] || SABER_COLORS.blue) : g.saber ? (SABER_COLORS[g.saberColor] || SABER_COLORS.blue) : 0xfff0c0;
     g.fx.flash(p, col, 0.22);
     g.fx.sparks?.(p, col, 6, 3, 0.1);
     if (g.moveset === 'niman') {
@@ -948,7 +958,7 @@ export class Player {
           }
           return !!((air && this.startAction('overtureAir')) || this.startAction('overture'));
         }
-        if (!g.powers) return false;
+        if (!g.force) return false;
         return !!((air && this.startAction('forcePushAir')) || this.startAction('forcePush'));
       }
       case 'buster': // RT: Nero only (either form); ground slam or air slam
@@ -1098,7 +1108,7 @@ export class Player {
         def.push = (def.push || 0) * (1 + 0.25 * (spent - 1));
         def.exceed = true;
         def.exLv = spent;
-        def.name = (this.game.powers ? 'Force ' : 'Charged ') + (def.name || 'Slash').replace(/^EX /, '') + (spent > 1 ? ' ' + 'I'.repeat(spent) : '');
+        def.name = (this.game.force ? 'Force ' : 'Charged ') + (def.name || 'Slash').replace(/^EX /, '') + (spent > 1 ? ' ' + 'I'.repeat(spent) : '');
         // Force move start: burst at the weapon hand, bigger per bar
         const hp = this.fig.handPos?.('sword') || this.pos.clone().setY(this.pos.y + 1.2);
         this.game.fx.exceedBurst?.(hp, 0.6 + 0.3 * spent, spent);
@@ -1274,7 +1284,7 @@ export class Player {
     // flare colour while the fists burn, else pale blue (Jedi) / ember orange (soldier)
     if (def.whirl) {
       const fl = (this.tkFlareT || 0) > g.time;
-      g.fx.whirlwind?.(() => this.pos, fl ? (g.powers ? 0x3d8bff : 0xff3020) : g.powers ? 0x9fd0ff : 0xffa050);
+      g.fx.whirlwind?.(() => this.pos, fl ? (g.force ? 0x3d8bff : 0xff3020) : g.force ? 0x9fd0ff : 0xffa050);
       g.audio.sfx('blastPower', 0.35, 1.5);
     }
     // def.barrage (Middle Break): unseen blows that keep landing on the target (or the spot ahead)
@@ -1613,8 +1623,8 @@ export class Player {
     if ((this.swordCd || 0) > g.time) return false;
     this.swordCd = g.time + 0.3;
     // soldier: drone shots (red bolts from three drones over the shoulders), same damage
-    for (let i = 0; i < 3; i++) (this.swordQ ||= []).push({ at: g.time + i * 0.07, side: (i - 1) * 0.45, drone: !g.powers });
-    g.onPlayerAction('summon', g.powers ? SUMMON : { ...SUMMON, name: 'Drone Shot' });
+    for (let i = 0; i < 3; i++) (this.swordQ ||= []).push({ at: g.time + i * 0.07, side: (i - 1) * 0.45, drone: !g.force });
+    g.onPlayerAction('summon', g.force ? SUMMON : { ...SUMMON, name: 'Drone Shot' });
     return true;
   }
 
@@ -1634,9 +1644,9 @@ export class Player {
   summonSpiral() {
     const g = this.game;
     if (this.spiral && !this.spiral.dead) return;
-    this.spiral = new SpiralSwords(g, this, g.powers ? 'force' : 'drone');
-    g.onPlayerAction('spiral', { name: g.powers ? 'Spiral Swords' : 'Attack Drones' });
-    g.audio.sfx(g.powers ? 'sabSwing' : 'blastPower', 0.6, 0.9);
+    this.spiral = new SpiralSwords(g, this, g.force ? 'force' : 'drone');
+    g.onPlayerAction('spiral', { name: g.force ? 'Spiral Swords' : 'Attack Drones' });
+    g.audio.sfx(g.force ? 'sabSwing' : 'blastPower', 0.6, 0.9);
   }
   // Ataru, lock-on + forward + B (user: DSD's Swordmaster is mostly summoned swords): a fan of six
   // blades appears behind Dante and they lunge one after another into the target, the last one
@@ -1648,15 +1658,15 @@ export class Player {
     this.lungeCd = g.time + 0.9;
     const t = this.locked;
     if (t) this.faceToward(t.pos);
-    const color = g.powers ? 0x8fc8ff : 0xff6040;
+    const color = g.force ? 0x8fc8ff : 0xff6040;
     for (let i = 0; i < 6; i++) {
       const side = (i % 2 ? 1 : -1) * (0.5 + 0.35 * Math.floor(i / 2));
       (this.swordQ ||= []).push({ at: g.time + 0.12 + i * 0.07, side, dmg: i === 5 ? 9 : 4.5, push: i === 5 ? 6 : 1.2, color, lunge: true });
     }
     const f = this.facing();
     for (const s of [-1, 1]) g.fx.flash(new THREE.Vector3(this.pos.x - f.x * 0.6 - f.z * s, this.pos.y + 2, this.pos.z - f.z * 0.6 + f.x * s), color, 0.3);
-    g.audio.sfx(g.powers ? 'sabSwing' : 'blastPower', 0.6, 0.8);
-    g.onPlayerAction('lunge', { name: g.powers ? 'Sword Lunge' : 'Drone Volley' });
+    g.audio.sfx(g.force ? 'sabSwing' : 'blastPower', 0.6, 0.8);
+    g.onPlayerAction('lunge', { name: g.force ? 'Sword Lunge' : 'Drone Volley' });
     g.addStyle?.(20, 'Sword Lunge');
     return true;
   }
@@ -1693,10 +1703,10 @@ export class Player {
   grandHit(e, gr) {
     // stop / scale: one value, or one per hit window
     const w = Math.max(0, this.hitWindow), pick = (v, d) => (Array.isArray(v) ? v[Math.min(w, v.length - 1)] : v ?? d);
-    const g = this.game, s = pick(gr.scale, 1), col = g.powers ? 0x3d8bff : 0xff3020;
+    const g = this.game, s = pick(gr.scale, 1), col = g.force ? 0x3d8bff : 0xff3020;
     const p = e.chestPos(new THREE.Vector3());
     g.hitstop = Math.max(g.hitstop || 0, pick(gr.stop, 0.3));
-    g.fx.exceedBurst?.(p, 1.6 * s, 3, !g.powers);
+    g.fx.exceedBurst?.(p, 1.6 * s, 3, !g.force);
     g.fx.flash(p, 0xffffff, 1.4 * s);
     g.fx.flash(p, col, 2.6 * s);
     g.fx.sparks?.(p, col, Math.round(30 * s), 9, 0.2, 0.6);
@@ -1718,7 +1728,7 @@ export class Player {
       if (g.time >= w.until) { L.splice(i, 1); this._barrageReady = g.time + 1; continue; } // 1 s lock after it ends
       if (w.t && w.t.hittable) w.at.copy(w.t.pos);
       if (g.time < w.next) continue;
-      const fl = (this.tkFlareT || 0) > g.time, col = fl ? (g.powers ? 0x3d8bff : 0xff3020) : g.powers ? 0x9fd0ff : 0xffa050;
+      const fl = (this.tkFlareT || 0) > g.time, col = fl ? (g.force ? 0x3d8bff : 0xff3020) : g.force ? 0x9fd0ff : 0xffa050;
       w.next = g.time + B.every;
       for (const e of g.enemies) {
         if (!e.hittable) continue;
@@ -1742,10 +1752,10 @@ export class Player {
   flareUp() {
     const g = this.game;
     this.tkFlareT = g.time + TK_FLARE_DUR;
-    const col = g.powers ? 0x3d8bff : 0xff3020;
+    const col = g.force ? 0x3d8bff : 0xff3020;
     for (const w of ['sword', 'gun']) {
       const hp = this.fig.handPos?.(w);
-      if (hp) { g.fx.flash(hp, col, 0.7); g.fx.sparks?.(hp, col, 16, 5, 0.18); g.fx.exceedBurst?.(hp, 1.2, 2, !g.powers); }
+      if (hp) { g.fx.flash(hp, col, 0.7); g.fx.sparks?.(hp, col, 16, 5, 0.18); g.fx.exceedBurst?.(hp, 1.2, 2, !g.force); }
     }
     g.audio.sfx('blastPower', 0.7, 0.8);
     g.shake?.(0.15);
@@ -1756,7 +1766,7 @@ export class Player {
     // (user: a ring at the bottom left): Punch: filling up hit by hit; Kick: while Y is held; flared: running down
     g.flareHud(!tk ? null : on ? (this.tkFlareT - g.time) / TK_FLARE_DUR : g.moveset === 'balrog' ? (this.tkHits || 0) / TK_FLARE_HITS : Math.min(1, (this.tkHold || 0) / TK_FLARE_HOLD),
       on ? Math.ceil(this.tkFlareT - g.time) : 0, g.moveset === 'balrog' ? this.tkHits || 0 : null);
-    this.fig.setFistGlow?.(on ? Math.min(1, ((this.tkFlareT - g.time) / 1.5)) * (0.75 + 0.25 * Math.sin(g.time * 12)) : 0, g.powers ? 0x3d8bff : 0xff3020);
+    this.fig.setFistGlow?.(on ? Math.min(1, ((this.tkFlareT - g.time) / 1.5)) * (0.75 + 0.25 * Math.sin(g.time * 12)) : 0, g.force ? 0x3d8bff : 0xff3020);
     // Kick: hold Y = Performance (DMC5's held kick routine), which flares the fists (user).
     // Not with lock-on held: lock-on + back + Y held is the Somersault
     if (g.moveset === 'balrogKick' && input.down('melee') && !this.lockHeld && this.onGround && !this.dead) {
@@ -1774,7 +1784,7 @@ export class Player {
     const g = this.game;
     const t = this.locked && this.locked.hittable ? this.locked : g.pickTarget(this.pos, this.facing(), 12, 0.4);
     if (t) this.faceToward(t.pos);
-    const saber = !!this.fig.k?.swordMain?.userData.blades?.length;
+    const saber = g.saber;
     const color = saber ? SABER_COLORS[g.saberColor] || SABER_COLORS.blue : 0xd8e0ea; // vibroblade: steel
     this.thrown = new ThrownSaber(g, this, { color, target: t });
     this.fig.swordThrown = true;
@@ -1806,11 +1816,11 @@ export class Player {
           this._vArcT = g.time + (k >= 1 ? 0.04 : 0.1 - 0.05 * k);
           const hp = this.vHand(n);
           const r = 0.25 + 0.5 * k, end = hp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * r, (Math.random() - 0.3) * 2 * r, (Math.random() - 0.5) * 2 * r));
-          if (g.powers) g.fx.lightning(hp, end); else g.fx.sparks?.(hp, 0xff8a50, 3, 2 + 3 * k, 0.08); // soldier: the gun / droid heats up
+          if (g.force) g.fx.lightning(hp, end); else g.fx.sparks?.(hp, 0xff8a50, 3, 2 + 3 * k, 0.08); // soldier: the gun / droid heats up
         }
         if (k >= 1 && !h[n + 'Cue']) { // charged: a shock burst at the hand and a ping
           h[n + 'Cue'] = true;
-          if (g.powers) shockBurst(g, this, this.vHand(n), 0.5); else g.fx.muzzle(this.vHand(n), 0xff8a50);
+          if (g.force) shockBurst(g, this, this.vHand(n), 0.5); else g.fx.muzzle(this.vHand(n), 0xff8a50);
           g.audio.sfx('sabClash', 0.4, 1.7, 0);
           g.audio.sfx('blastPower', 0.4, 1.6);
         }
@@ -1833,7 +1843,7 @@ export class Player {
     if (g.time < (this[busyKey] || 0)) { (this.vPend ||= {})[n] = { charged, cmd, lock: this.lockHeld }; return; }
     const t = this.locked && this.locked.hittable ? this.locked : g.pickTarget(this.pos, this.facing(), 18, 0.3);
     // soldier Y (user): a passive drone: the player doesn't turn, hop or animate; only the drone goes
-    const droneOnly = n === 'melee' && !g.powers;
+    const droneOnly = n === 'melee' && !g.force;
     if (t && this.moveDir.length() < 0.15 && !this.action && !droneOnly) this.faceToward(t.pos); // standing: turn to it
     let move;
     if (n === 'melee') {
@@ -1855,7 +1865,7 @@ export class Player {
       const hand = () => this.vHand('gun');
       // lock-on + forward + X: Griffon's strike, a lightning line through the target (user)
       const strike = !charged && this.lockHeld && (cmd === 'fwd' || cmd === 'backFwd');
-      if (!g.powers) {
+      if (!g.force) {
         // soldier: the droid fires, the body does nothing (user)
         const fn = charged ? chargedBolt : strike ? piercingBolt : blasterBurst;
         this.vLater(0.06, () => fn(g, this, t, hand));
@@ -1874,7 +1884,7 @@ export class Player {
   }
   // where V's attacks come from: Force = the left hand; soldier = the droid
   vHand(n) {
-    if (!this.game.powers && this.droid) return this.droid.pos.clone();
+    if (!this.game.force && this.droid) return this.droid.pos.clone();
     return this.fig.bonePos(NERO_BONES.lHand, new THREE.Vector3());
   }
   // hold B: Force Storm (no Nightmare shown): slam + lightning strikes around the target
@@ -1884,7 +1894,7 @@ export class Player {
     const at = t ? t.pos.clone() : this.pos.clone().addScaledVector(f, 4);
     this.storm = new ForceStorm(g, this, at);
     this.nightmareReadyT = g.time + NIGHTMARE_CD;
-    g.onPlayerAction('nightmare', { name: g.powers ? 'Force Storm' : 'Orbital Strike' });
+    g.onPlayerAction('nightmare', { name: g.force ? 'Force Storm' : 'Orbital Strike' });
   }
   updateSpecials(dt) {
     // Niman: timed hits (vLater) and the storm; both end with the style
@@ -1902,7 +1912,7 @@ export class Player {
       if (v) for (const e of due) e.fn();
     }
     // soldier V's assault droid: out while the style is on, gone with it
-    const soldierV = v && !this.game.powers && !this.dead;
+    const soldierV = v && !this.game.force && !this.dead;
     if (soldierV && !this.droid) this.droid = new AssistDroid(this.game, this);
     if (this.droid) { if (!soldierV) { this.droid.dispose(); this.droid = null; } else this.droid.update(dt); }
     if (this.storm) {
@@ -2036,7 +2046,7 @@ export class Player {
       if (!this.onGround) { this.vel.set(0, 0, 0); this._hangUntil = g.time + 0.45; }
       const ff = this.facing();
       const dest = new THREE.Vector3(this.pos.x + ff.x * 1.5, this.onGround ? this.groundY + Math.max(0, (t.pos.y - this.groundY) * 0.3) : this.pos.y, this.pos.z + ff.z * 1.5);
-      if (g.powers) g.fx.forceSnatch(hand, t.chestPos(new THREE.Vector3()));
+      if (g.force) g.fx.forceSnatch(hand, t.chestPos(new THREE.Vector3()));
       else g.fx.grapple(hand, t.chestPos(new THREE.Vector3()));
       // heavy targets (bosses, rancors) don't budge: Revan is pulled to them instead
       if (t.pullTo(dest) === false) {
@@ -2047,7 +2057,7 @@ export class Player {
       g.addStyle(25, 'Snatch');
     } else {
       const to = hand.clone().addScaledVector(f, TUNING.snatchRange * 0.6);
-      if (g.powers) g.fx.forceSnatch(hand, to); else g.fx.grapple(hand, to);
+      if (g.force) g.fx.forceSnatch(hand, to); else g.fx.grapple(hand, to);
     }
   }
 
@@ -2122,7 +2132,7 @@ export class Player {
     if (def.claw) { this.clawUpdate(def, pr); return; }
     if (this.action === 'overture' || this.action === 'overtureAir') {
       // soldier: the strike comes from a drone out in front of the raised hand
-      if (!g.powers && !this.zapDrone) {
+      if (!g.force && !this.zapDrone) {
         const d = makeDrone();
         this.zapDrone = d; g.scene.add(d);
         g.fx.flash(this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3()), 0x9fd8ff, 0.4);
@@ -2194,7 +2204,7 @@ export class Player {
           this.grabbed = t; t.grab(this); this.faceToward(t.pos);
           // the Force takes hold (user): a burst on the grabbed enemy
           const c = t.chestPos(new THREE.Vector3());
-          if (g.powers) g.fx.forceSnatch(this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3()), c);
+          if (g.force) g.fx.forceSnatch(this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3()), c);
           g.fx.flash(c, 0x8fd0ff, 0.6);
         }
         // nobody there: the arm still reaches out and closes on nothing (user: the move was just cut off)
@@ -2338,7 +2348,7 @@ export class Player {
       } else if (def.tk) {
         // Echani dives (Cruiser Dive, Friction, Full House; user): the fist / heel slams the floor
         const fl = (this.tkFlareT || 0) > g.time;
-        g.fx.groundQuake(this.pos, fl ? (g.powers ? 0x3d8bff : 0xff3020) : 0xffa050, 4.5, 0.55);
+        g.fx.groundQuake(this.pos, fl ? (g.force ? 0x3d8bff : 0xff3020) : 0xffa050, 4.5, 0.55);
         g.audio.sfx('blastPower', 0.3, 0.8);
         g.hitstop = Math.max(g.hitstop || 0, 0.05);
         g.shake(0.6);

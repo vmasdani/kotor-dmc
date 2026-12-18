@@ -31,10 +31,13 @@
 //         are said; a blast door seals. The step ends after the last action.
 // Part fields: people (true = the module's neutral NPCs walk around, life.js), skip [resref / tag]
 // (NPCs not placed at the start: scene actors, party members, the ones a step turns hostile),
-// play { hero, tag, outfit, head, weapon, powers, styles } (the part is played as a teammate with those
+// play { hero, tag, outfit, head, saber, force, styles } (the part is played as a teammate with those
 // styles only; tag: whose conversation lines are the player's),
 // outfit (forced player body, e.g. the Sith armour disguise: n_sithsoldier, no head),
 // meanwhile: true (a scene somewhere else, e.g. Malak on his bridge: you and the party are not shown).
+// Campaign fields force (true = a Jedi: Force moves, spectral sabers; false = soldier: droids, blaster) and
+// saber (true = lightsaber in hand, false = vibroblade; a part may set its own). Read at run time as
+// game.force / game.saber (main.js), nothing else.
 // Campaign field game: 'k2' = KOTOR 2 (default KOTOR 1): own menu and own save. Its files come from the
 // KOTOR 2 install and are all named k2/... (setup.ps1, kotor2 step). Part fields for it: cast (extra
 // digest records: people the module's scripts spawn, who are not in its .git).
@@ -286,7 +289,7 @@ const VK_MAIN = {
 export const CAMPAIGNS = {
   endar: {
     name: 'Endar Spire Escape', blurb: 'Wake up, gear up and fight off the ship before it breaks apart',
-    outfit: 'pmbbm', weapon: 'vibro', sword: 'w_shortswrd_001' /* KOTOR's own starting gear (user) */, powers: false, music: 'mus_bat_sithbs.mp3', par: 540,
+    outfit: 'pmbbm', saber: false, sword: 'w_shortswrd_001' /* KOTOR's own starting gear (user) */, force: false, music: 'mus_bat_sithbs.mp3', par: 540,
     parts: [
       {
         // end_m01aa as KOTOR plays it: Republic soldiers fighting boarders all over the ship, a
@@ -372,7 +375,7 @@ export const CAMPAIGNS = {
   // KOTOR's own conversation nodes (setup builds words + voices from your install).
   tarisUpper: {
     name: 'Taris: Upper City', blurb: 'Wake up in the hideout, the Sith raid next door, Davik\'s bounty hunters, the elevator down',
-    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_tarisup.mp3', par: 420,
+    outfit: 'pmbbm', saber: false, force: false, music: 'mus_bat_tarisup.mp3', par: 420,
     parts: [
       {
         // tar_m02af, the hideout: Carth (tar02_carth022) fills you in
@@ -426,7 +429,7 @@ export const CAMPAIGNS = {
   },
   tarisLower: {
     name: 'Taris: Lower City & Undercity', blurb: 'The swoop gang war, Canderous\' salvage crew, the crashed pod, the Sith search party',
-    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_gang.mp3', par: 600,
+    outfit: 'pmbbm', saber: false, force: false, music: 'mus_bat_gang.mp3', par: 600,
     parts: [
       {
         // tar_m03aa: Black Vulkars gunning down Hidden Beks by the elevator (tar03_cutdlg), then
@@ -490,7 +493,7 @@ export const CAMPAIGNS = {
   },
   tarisSewers: {
     name: 'Taris: The Sewers', blurb: 'Gamorrean slavers, rakghoul dens, Zaalbar, the sewer rancor, the way into the Vulkar base',
-    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_gang.mp3', par: 540,
+    outfit: 'pmbbm', saber: false, force: false, music: 'mus_bat_gang.mp3', par: 540,
     parts: [
       {
         // tar_m05aa, the lower sewers: Gamorrean raiders, the rakghoul den, the slavers' camp, Zaalbar's cell
@@ -535,7 +538,7 @@ export const CAMPAIGNS = {
   },
   vulkarBase: {
     name: 'Taris: Black Vulkar Base', blurb: 'Lift code, garage passcard, Kandon Ark, the prototype accelerator',
-    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_gang.mp3', par: 780,
+    outfit: 'pmbbm', saber: false, force: false, music: 'mus_bat_gang.mp3', par: 780,
     parts: [
       {
         // tar_m10aa as KOTOR has it: Vulkar patrols and guard droids, the cantina (waitress, bar
@@ -629,7 +632,7 @@ export const CAMPAIGNS = {
   },
   swoop: {
     name: 'Taris: Swoop Platform', blurb: 'Bring the accelerator to the Beks, win the race, then Brejik',
-    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_gang.mp3', par: 480,
+    outfit: 'pmbbm', saber: false, force: false, music: 'mus_bat_gang.mp3', par: 480,
     parts: [
       {
         // tar_m03aa: out of the Black Vulkar base door (its two guards, tar03_vulkguard: "This is Black
@@ -724,7 +727,7 @@ export const CAMPAIGNS = {
   },
   tarisSith: {
     name: 'Taris: Sith Base', blurb: 'Droid halls, the security control room, the Sith Governor',
-    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_sithbs.mp3', par: 600,
+    outfit: 'pmbbm', saber: false, force: false, music: 'mus_bat_sithbs.mp3', par: 600,
     parts: [
       {
         // tar_m09aa as KOTOR has it: the receptionist (tar09_recept091), the patrol at the front desk,
@@ -799,7 +802,7 @@ export const CAMPAIGNS = {
   },
   davik: {
     name: "Taris: Davik's Estate", blurb: 'Break out of the guest wing, steal the Ebon Hawk, get past Calo Nord',
-    outfit: 'pmbbm', weapon: 'vibro', powers: false, music: 'mus_bat_tarisup.mp3', par: 540,
+    outfit: 'pmbbm', saber: false, force: false, music: 'mus_bat_tarisup.mp3', par: 540,
     parts: [
       {
         // tar_m08aa: guest rooms (east), throne room (centre), west hall + torture room (north),
@@ -846,7 +849,7 @@ export const CAMPAIGNS = {
   },
   dantEnclave: {
     name: 'Dantooine: The Jedi Enclave', blurb: "The Council's verdict, a sparring trial, kath hounds on the plains, raiders on the Matale grounds",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 660,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_enclave.mp3', par: 660,
     parts: [
       {
         // danm13, the Jedi Enclave: the Council (dan13_vandar / vrook / zhar / dorak) in the chamber at
@@ -908,7 +911,7 @@ export const CAMPAIGNS = {
   },
   dantooine: {
     name: 'Dantooine: Mandalorian Raiders', blurb: 'Break the raider camp on the plains, then Sherruk and the darkness in the Grove',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 600,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_enclave.mp3', par: 600,
     parts: [
       {
         // dan_m14ad, Sandral Grounds, as KOTOR places it: the Sandral gate droid (dan14_sdroid, people)
@@ -959,7 +962,7 @@ export const CAMPAIGNS = {
   },
   dantFeud: {
     name: 'Dantooine: The Sandral Feud', blurb: "Nurik Sandral's estate: his security droids, Rahasia's plea, Shen Matale in the cell",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 540,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_enclave.mp3', par: 540,
     parts: [
       {
         // danm16, the Sandral estate as KOTOR places it: Nurik (dan16_nurik) in the entry hall, the
@@ -996,7 +999,7 @@ export const CAMPAIGNS = {
   },
   dantCave: {
     name: 'Dantooine: Crystal Cave', blurb: "The kinrath cave north of the Enclave, its brood, and the crystals by a dead Mandalorian",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 360,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_enclave.mp3', par: 360,
     parts: [
       {
         // danm14ae, the crystal cave: KOTOR's kinrath (c_kinrath001 at the wp_ambient spots) along the
@@ -1032,7 +1035,7 @@ export const CAMPAIGNS = {
   },
   dantRuins: {
     name: 'Dantooine: The Star Map', blurb: "The ancient ruins: the Builders' Overseer droid, the proving grounds, the Star Map, an ambush on the way out",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_enclave.mp3', par: 540,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_enclave.mp3', par: 540,
     parts: [
       {
         // danm15, the ruins: the Overseer (dan15_ancientdrd) in the crossroads speaks through
@@ -1083,7 +1086,7 @@ export const CAMPAIGNS = {
   },
   manAhto: {
     name: 'Manaan: Ahto City', blurb: "Roland Wann's bargain at the Republic Embassy, then the Sith hangar on the docks and their speeder to the base",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_ahto.mp3', par: 360,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_ahto.mp3', par: 360,
     parts: [
       {
         // man_m26ae, East Central, as KOTOR plays it: in from West Central (from26c), a Sith soldier
@@ -1140,7 +1143,7 @@ export const CAMPAIGNS = {
   },
   manaan: {
     name: 'Manaan: Sith Base', blurb: 'Infiltrate the Sith embassy base, end the Selkath training, take their data',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_sithbs.mp3', par: 540,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_sithbs.mp3', par: 540,
     parts: [
       {
         // man_m27aa, the Sith base under the embassy, as KOTOR plays it: the security officer at the
@@ -1219,7 +1222,7 @@ export const CAMPAIGNS = {
   },
   hrakert: {
     name: 'Manaan: Hrakert Station', blurb: 'The silent rift station, its crazed crew, and Malak\'s apprentice waiting on the way out',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_hrakert.mp3', par: 600,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_hrakert.mp3', par: 600,
     parts: [
       {
         // man_m28aa, Hrakert Station, as KOTOR plays it: the last mercenary hiding behind the dock
@@ -1289,7 +1292,7 @@ export const CAMPAIGNS = {
   },
   manRift: {
     name: 'Manaan: The Hrakert Rift', blurb: 'Out on the sea floor among the firaxa, the survivors of kolto control, the harvester at the Rift, the Star Map',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_hrakert.mp3', par: 480,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_hrakert.mp3', par: 480,
     parts: [
       {
         // man_m28ab, the Sea Floor, as KOTOR plays it: out of Hrakert's east airlock (from28ae) in
@@ -1381,7 +1384,7 @@ export const CAMPAIGNS = {
   },
   tatAnchorhead: {
     name: 'Tatooine: Anchorhead', blurb: "Malak's Dark Jedi waiting in the streets, then Yuka Laka's droid shop and HK-47",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_desert.mp3', par: 420,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_desert.mp3', par: 420,
     parts: [
       {
         // tat_m17aa, Anchorhead: in from the Czerka docking bay (tat17ab_tat17aa). KOTOR's three Dark
@@ -1417,7 +1420,7 @@ export const CAMPAIGNS = {
   },
   tatDunes: {
     name: 'Tatooine: The Dune Sea', blurb: 'Sand People ambushes in the open desert, Gamorrean hunters, the canyon camps up to the enclave gate',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_desert.mp3', par: 600,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_desert.mp3', par: 600,
     parts: [
       {
         // tat_m18aa, the Dune Sea: out of Anchorhead's gate (tat17aa_tat18aa). The Sand People
@@ -1465,7 +1468,7 @@ export const CAMPAIGNS = {
   },
   tatooine: {
     name: 'Tatooine: Sand People Enclave', blurb: 'Dune Sea ambushes, Calo Nord\'s trap, the enclave, the chieftain',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_desert.mp3', par: 660,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_desert.mp3', par: 660,
     parts: [
       {
         // tat_m18ac, the Dune Sea, as KOTOR has it: Komad Fortuna the krayt hunter, a hunter and the
@@ -1527,7 +1530,7 @@ export const CAMPAIGNS = {
   },
   kasWalkway: {
     name: 'Kashyyyk: The Great Walkway', blurb: "Czerka's landing port, Patrol Captain Dehno, Malak's Dark Jedi on the walkway, an audience with Chuundar",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_kash.mp3', par: 600,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_kash.mp3', par: 600,
     parts: [
       {
         // kas_m22aa, the Czerka landing port, as KOTOR plays it: Janos Vaal meets you off the ramp
@@ -1640,7 +1643,7 @@ export const CAMPAIGNS = {
   },
   kashyyyk: {
     name: 'Kashyyyk: Shadowlands', blurb: 'Down to the Star Map, past Czerka slavers, Mandalorians and the terentatek',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_kash.mp3', par: 720,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_kash.mp3', par: 720,
     parts: [
       {
         // kas_m24aa, Upper Shadowlands, as KOTOR plays it: down from the basket (Gorwooken waits
@@ -1736,7 +1739,7 @@ export const CAMPAIGNS = {
   },
   kasChuundar: {
     name: "Kashyyyk: Chuundar's Fall", blurb: "Freyyr's return with Bacca's blade, Chuundar and his Czerka loyalists, the Wookiees rise against the port",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_kash.mp3', par: 480,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_kash.mp3', par: 480,
     parts: [
       {
         // kas_m23ad, as KOTOR plays the Freyyr path (kas23_chuunda_01 from E123): Freyyr walks in
@@ -1788,7 +1791,7 @@ export const CAMPAIGNS = {
 // the tombs), then the existing 'korriban' campaign as the final test (Uthar, the Valley, Naga Sadow)
   korDreshdae: {
     name: 'Korriban: Dreshdae', blurb: "Xor's ambush at the docks, Sith students who kill for sport, Lashowe's gang, Yuthura and the academy gate",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_townint.mp3', par: 480,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_townint.mp3', par: 480,
     parts: [
       {
         // korr_m33aa, Dreshdae, as KOTOR plays it: Xor and his Rodian hunters jump Juhani at the
@@ -1873,7 +1876,7 @@ export const CAMPAIGNS = {
   },
   korShyrack: {
     name: 'Korriban: Shyrack Cave', blurb: "Shyracks and dire tuk'ata in the caves under the academy, Thalia May's renegades, the terentatek in the passage",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_valsith.mp3', par: 480,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_valsith.mp3', par: 480,
     parts: [
       {
         // korr_m34aa, the Shyrack cave, as KOTOR plays it: the shyrack nests the triggers wake
@@ -1911,7 +1914,7 @@ export const CAMPAIGNS = {
   },
   korTombs: {
     name: 'Korriban: Tombs of the Dark Lords', blurb: "Ajunta Pall's ghost and Shaardan's ambush, Jorak Uln's deadly test, Marka Ragnos's droid army",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_valsith.mp3', par: 720,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_valsith.mp3', par: 720,
     parts: [
       {
         // korr_m37aa, the Tomb of Ajunta Pall, as KOTOR plays it: the sealed doors (k37_doorlocked),
@@ -2022,7 +2025,7 @@ export const CAMPAIGNS = {
   },
   korriban: {
     name: 'Korriban: Sith Academy', blurb: 'Enter the Sith Academy as a prospect, cross the Valley of the Dark Lords, the final test in Naga Sadow\'s tomb',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_acad.mp3', par: 600,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_acad.mp3', par: 600,
     parts: [
       {
         // korr_m35aa, the Sith Academy, as KOTOR plays it: no fighting. Yuthura brings you before
@@ -2104,7 +2107,7 @@ export const CAMPAIGNS = {
   },
   leviathan: {
     name: 'Leviathan: Prison Break', blurb: 'Out of the cells, across the command deck, Saul Karath',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_sithbs.mp3', par: 720,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_sithbs.mp3', par: 720,
     parts: [
       {
         // the Ebon Hawk, caught in the Leviathan's tractor beam (STUNT_16 sc16_converse), and the plan
@@ -2304,7 +2307,7 @@ export const CAMPAIGNS = {
   },
   lehonBeaches: {
     name: 'Lehon: The Rakatan Beaches', blurb: "The crash site, the One's raiders and war beasts, the temple shield, the Elders' hidden enclave",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_ruins.mp3', par: 540,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_ruins.mp3', par: 540,
     parts: [
       {
         // the Star Forge at last (ebo_starforge): Carth sends word to the Republic, the Sith come, and the
@@ -2392,7 +2395,7 @@ export const CAMPAIGNS = {
   },
   lehonOne: {
     name: 'Lehon: The One', blurb: "The One's patrol on the north beach, his war beasts in their cages, an Elder prisoner, and the temple ritual",
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_ruins.mp3', par: 540,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_ruins.mp3', par: 540,
     parts: [
       {
         // unk_m41ac, North Beach: a Black Rakata patrol with two war beasts (blk1-4wp, rancor01-02wp)
@@ -2463,7 +2466,7 @@ export const CAMPAIGNS = {
   },
   lehonTemple: {
     name: 'Lehon: Temple of the Ancients', blurb: 'Climb the temple, face Bastila',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_ruins.mp3', par: 600,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_ruins.mp3', par: 600,
     parts: [
       {
         // unk_m44aa, the Temple main floor, as KOTOR has it: the entrance seals behind you
@@ -2596,7 +2599,7 @@ export const CAMPAIGNS = {
   },
   starforge: {
     name: 'Star Forge: Final Assault', blurb: 'Deck by deck to Darth Malak',
-    outfit: 'pmbim', weapon: 'saber', powers: true, music: 'mus_bat_slehey.mp3', par: 780,
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_slehey.mp3', par: 780,
     parts: [
       {
         // sta_m45aa, deck one, as KOTOR plays it: the Jedi strike team lands with you (sta_jedi001-004,
@@ -2818,7 +2821,7 @@ export function campaignStage(id, partIdx) {
   const actors = partActors(p);
   return { name: c.name + ': ' + p.title.replace(/^.*?: /, ''), map: p.map, outfit: p.outfit || c.outfit, forceOutfit: p.outfit || p.play?.outfit || null, play: p.play || null,
     game: c.game || null,
-    weapon: p.weapon || c.weapon, powers: c.powers, forceAt: p.steps.findIndex((s) => s.force) + 1 /* no Force before this step */, allies: p.allies || [], music: p.music || c.music, at: p.at,
+    saber: p.saber ?? c.saber, force: c.force, forceAt: p.steps.findIndex((s) => s.force) + 1 /* no Force before this step */, allies: p.allies || [], music: p.music || c.music, at: p.at,
     waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: partPeople(def, p), actors: [...actors], models: p.models || [], hideRooms: p.hideRooms || null, space: !!p.space,
     cast: p.cast || [], head: c.head || null, hero: c.hero || 'Revan', sword: c.sword || null };
 }
@@ -2974,7 +2977,7 @@ export class Campaign {
 
   _info() {
     const g = this.game;
-    $('stageInfo').textContent = `${this.def.name} · part ${this.partIdx + 1}/${this.def.parts.length}${g.powers ? '' : ' · no Force powers'} · ${g.gun.name}`;
+    $('stageInfo').textContent = `${this.def.name} · part ${this.partIdx + 1}/${this.def.parts.length}${g.force ? '' : ' · no Force powers'} · ${g.gun.name}`;
   }
 
   // a ship under way: stars outside the windows (the hangar room round it is left out, hideRooms)
@@ -3110,13 +3113,14 @@ export class Campaign {
   // the spawn lists of the part's coming triggered fights, placed dormant ahead of time (enemy.js /
   // boss.js `dormant`). A group whose spots overlap an earlier group still waiting (a second wave in
   // the same room) is placed once that one has started. Boss steps: their adds only (the boss itself
-  // keeps its entrance and the boss bar)
+  // keeps its entrance and the boss bar). Only the current objective's fight and the one after it (user:
+  // with objectives close together, the enemies of several later ones stood about doing nothing)
   _placeDormant() {
     const g = this.game, P = this.part;
     this.dormant ||= {};
     const taken = [];
     for (const [, list] of Object.entries(this.dormant)) for (const e of list) taken.push(e.pos);
-    for (let i = this.stepIdx; i < P.steps.length; i++) {
+    for (let i = this.stepIdx; i < Math.min(P.steps.length, this.stepIdx + 2); i++) {
       const s = P.steps[i];
       if ((s.type !== 'clear' && s.type !== 'boss') || !s.spawn?.length || this.dormant[i]) continue;
       if (s.type === 'clear' && !s.trigger) continue; // starts the moment its step does
@@ -3273,7 +3277,7 @@ export class Campaign {
       // story loadout: this step hands over the clothes and weapons, then the chapter's new styles
       const G = this.game;
       // the Force comes (back) with this step: the kit changes, and the style in hand is taught again with it
-      if (s.force && !G.powers) {
+      if (s.force && !G.force) {
         G.usePowers(true);
         this._info();
         if (G.story) { G.tutor.run([styleOfForm(G.player.form)], () => this.next(), true, true); return; }
@@ -3352,6 +3356,7 @@ export class Campaign {
     if (this.part.meanwhile) this._cutHide(true);
     this.tank?.update(dt);
     if (this.modal === 'movie') { this.movie?.tick(dt, input); return; }
+    if (this.modal === 'cut' || this.modal === 'talk') this._unclip(dt);
     if (this.modal === 'cut') { this._cutTick(dt, input); return; }
     if (!this.modal || this.modal === 'results') this._musicTick(dt);
     if (this.modal === 'talk' && this._ln?.blank && (this._shotT += dt) >= this._ln.t) { this._advance(); return; }
@@ -3706,6 +3711,31 @@ export class Campaign {
     if (!other || other === g.player || other.pos.distanceTo(g.player.pos) > 25) return;
     turn(g.player, other);
     if (g.allies.includes(other)) turn(other, g.player);
+  }
+  // Nobody stands inside anybody else in a conversation or a cutscene (user: characters clipped into
+  // each other). Whoever the scene did not place gives way: teammates to everybody, the player to the
+  // people of the scene; two people the scene itself put together (a duel, a body on a slab) are left alone
+  _unclip(dt) {
+    const g = this.game, R = 0.8, k = Math.min(1, dt * 8);
+    const P = [...g.allies.map((e) => [e, 0]), [g.player, 1],
+      ...(this.life?.npcs || []).map((e) => [e, 2]), ...g.enemies.map((e) => [e, 2]), ...(g.boss ? [[g.boss, 2]] : [])]
+      .filter(([e]) => e?.pos && !e.dead && !e.removed && !e.dormant);
+    const push = (e, x, z) => {
+      _v.copy(e.pos);
+      e.pos.x += x; e.pos.z += z;
+      g.world.constrain(e.pos, _v); // not through a wall, nor off the floor
+      if (e === g.player) e.prev?.copy(e.pos);
+    };
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+      const [a, pa] = P[i], [b, pb] = P[j];
+      if (a === b || (pa === 2 && pb === 2) || Math.abs(a.pos.y - b.pos.y) > 1.5) continue;
+      let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= R) continue;
+      if (d < 0.01) { dx = Math.cos(a.yaw || 0); dz = -Math.sin(a.yaw || 0); } else { dx /= d; dz /= d; } // on the same spot: sideways
+      const m = (R - d) * k;
+      if (pa === pb) { push(a, -dx * m / 2, -dz * m / 2); push(b, dx * m / 2, dz * m / 2); } else push(a, -dx * m, -dz * m); // a ranks lower: listed first
+    }
   }
   // a scene played away from the player (shots: true) or in the dark (bright: true)
   get lit() { return this.modal === 'cut' ? !!this.cut?.opts.bright : this.modal === 'talk' && !!this._ln?.away; }

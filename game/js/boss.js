@@ -518,7 +518,7 @@ export class Fighter {
         // the aiming line while a shot winds up, like the troopers' (user: the droids fired without one)
         if (this.atkRanged && !this.atkHit && !player.dead && this.game.enemyFire) {
           const L = this.laser ||= makeLaser(this.game.scene), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-          setLaser(L, new THREE.Vector3(this.pos.x + fx * 0.5, this.pos.y + 1.35, this.pos.z + fz * 0.5), player.fig.bonePos(2, new THREE.Vector3()));
+          setLaser(L, new THREE.Vector3(this.pos.x + fx * 0.5, this.pos.y + 1.35, this.pos.z + fz * 0.5), player.fig.bonePos(2, new THREE.Vector3()), this.game.world);
           L.visible = t < a.hit * 0.6 || Math.floor(t * 20) % 2 === 0; // blinks just before the shot
         } else if (this.laser) this.laser.visible = false;
         if (!this.atkHit && t >= a.hit && this.atkRanged) {

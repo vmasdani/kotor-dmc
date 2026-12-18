@@ -38,7 +38,7 @@ const F = {
   jediV: { name: 'Jedi Knight', body: 'k2/n_jedicounm', head: 'k2/comm_w_m', anim: 'anim_male', weapon: 'w_lghtsbr_001', saber: 'blue', hp: 170, walk: 2.5, dmgMul: 0.7, cool: 0.8 },
   kreiaV: { name: 'KREIA', body: 'k2/p_kreiaevilbb', anim: 'anim_female', ...SABER, hp: 640, walk: 2.4, boss: true, armor: true, dmgMul: 0.9, cool: 0.5 },
   attonV: { name: 'Vision of Atton', body: 'k2/p_attonbb', head: 'k2/p_attonh', anim: 'anim_male', weapon: 'w_vbroshort_001', hp: 200, walk: 2.5, dmgMul: 0.65, cool: 0.8 },
-  baodurV: { name: 'Vision of Bao-Dur', body: 'k2/p_baodurbb', head: 'k2/p_baodurh', anim: 'anim_male', weapon: 'w_vbroshort_001', hp: 200, walk: 2.4, dmgMul: 0.65, cool: 0.8 },
+  baodurV: { name: 'Vision of Bao-Dur', body: 'k2/p_baodurbb', head: 'k2/p_baodurh', anim: 'anim_male', hp: 200, walk: 2.4, dmgMul: 0.65, cool: 0.8 },
   revanV: { name: 'DARTH REVAN', body: 'k2/n_darthrevan', anim: 'anim_male', ...SABER, hp: 1000, walk: 2.6, boss: true, armor: true, dmgMul: 1, cool: 0.4 },
   // the Sith's Dark Jedi (g_darkjedi00x, g_dark_jed01*), their apprentices and the ritual in Freedon Nadd's tomb
   dkJedi: { name: 'Dark Jedi', body: 'k2/n_darkjmidm', head: 'k2/n_dkjh02', anim: 'anim_male', ...SABER, hp: 190, walk: 2.5, dmgMul: 0.75, cool: 0.7 },
@@ -143,8 +143,8 @@ const TRAYA = (tag, pos, face) => person(tag, 'p_kreiaevilbb', pos, face, { fema
 const SION = (pos, face) => person('darthsion', 'n_darthsion', pos, face);
 const BOSTUCO = (pos, face) => person('bostuco', 'n_ondoffm1', pos, face, { head: 'k2/old_w_m' });
 // parts played as a teammate (see campaign_k2b.js)
-const PLAY_MAND = { hero: MD, tag: 'mand', outfit: 'k2/p_mandalorebb', head: null, weapon: 'vibro', powers: false, styles: ['djemso', 'ataru'] };
-const PLAY_VISAS = { hero: VM, tag: 'visasmarr', outfit: 'k2/p_visasbb', head: 'k2/p_visash', weapon: 'saber', powers: true, styles: ['makashi', 'niman'] };
+const PLAY_MAND = { hero: MD, tag: 'mand', outfit: 'k2/p_mandalorebb', head: null, saber: false, force: false, styles: ['djemso', 'ataru'] };
+const PLAY_VISAS = { hero: VM, tag: 'visasmarr', outfit: 'k2/p_visasbb', head: 'k2/p_visash', saber: true, force: true, styles: ['makashi', 'niman'] };
 
 export const K2C_CAMPAIGNS = {
   // a Sith seer aboard the Ebon Hawk, then Dantooine: Khoonda (601, 602) and the crystal cave (604)

@@ -43,7 +43,7 @@ export const CUTS = {
   // Shadow's lock-on, back then forward + Y (Hedgehog): spikes burst out all around the target
   hedgehog: { name: 'Phantom Hedgehog', lead: 0.3, dur: 1.2, cuts: [[0, 8, 3, 2], [0.22, 8, 3, 2], [0.46, 14, 8, 5]], r: 3.6, heavy: true, ring: true },
 };
-const color = (g) => (g.powers ? 0x9a7cff : 0xd8e0ea);
+const color = (g) => (g.force ? 0x9a7cff : 0xd8e0ea);
 
 // a cut lands on (and around) the target: a slash of light across it, sparks, the hit. at = the
 // target's last known chest spot (kept when it dies or vanishes mid-combo)
@@ -77,7 +77,7 @@ function cutAt(g, p, t, at, m, [, dmg, push, launch], last) {
   g.fx.sparks?.(centre.clone(), color(g), heavy ? 12 : 6, heavy ? 6 : 4, 0.12);
   g.audio.sfx(heavy ? 'swingBig' : 'sabSwing', heavy ? 0.6 : 0.4, 0.9 + 0.3 * Math.random());
   for (const e of enemiesNear(g, centre.clone().setY(centre.y - 1), m.r)) {
-    nimanHit(g, p, e, p.pos, { dmg, name: g.powers ? m.name : m.name.replace('Phantom', 'Droid'), push, launch, juggle: launch ? undefined : 1.5, heavy });
+    nimanHit(g, p, e, p.pos, { dmg, name: g.force ? m.name : m.name.replace('Phantom', 'Droid'), push, launch, juggle: launch ? undefined : 1.5, heavy });
   }
 }
 
@@ -87,7 +87,7 @@ export function phantomCuts(g, p, t, move) {
   const m = CUTS[move] || CUTS.slash;
   const at = t ? t.chestPos(new THREE.Vector3()) : p.pos.clone().addScaledVector(p.facing(), 2.5).setY(p.pos.y + 1);
   m.cuts.forEach((c, i) => {
-    if (!g.powers && p.droid) p.droid.lunge(t, at, m.lead + c[0], m.ring ? i : -1);
+    if (!g.force && p.droid) p.droid.lunge(t, at, m.lead + c[0], m.ring ? i : -1);
     p.vLater(m.lead + c[0], () => cutAt(g, p, t, at, m, c, i === m.cuts.length - 1));
   });
   return m.dur;
@@ -194,7 +194,7 @@ export function griffonStrike(g, p, t, hand) {
   end.copy(from).addScaledVector(dir, len);
   for (let k = 0; k < 2; k++) {
     p.vLater(0.05 + k * 0.18, () => {
-      if (g.powers) { g.fx.lightning(from, end); g.fx.lightning(from, end); g.fx.lightning(from, end); } else g.fx.tracer(from, end, 0xff6a3a);
+      if (g.force) { g.fx.lightning(from, end); g.fx.lightning(from, end); g.fx.lightning(from, end); } else g.fx.tracer(from, end, 0xff6a3a);
       g.fx.flash(end, color(g), 0.8);
       g.audio.sfx('blastPower', 0.6, 1.1);
       for (const e of g.enemies) {
@@ -204,7 +204,7 @@ export function griffonStrike(g, p, t, hand) {
         if (along < 0 || along > len) continue;
         const side = Math.abs(_v.x * dir.z - _v.z * dir.x);
         if (side > 1.4 || Math.abs(e.pos.y - p.pos.y) > 3) continue;
-        nimanHit(g, p, e, p.pos, { dmg: k ? 12 : 7, name: g.powers ? 'Griffon Strike' : 'Droid Strafe', push: k ? 6 : 1, stun: 0.8, heavy: !!k });
+        nimanHit(g, p, e, p.pos, { dmg: k ? 12 : 7, name: g.force ? 'Griffon Strike' : 'Droid Strafe', push: k ? 6 : 1, stun: 0.8, heavy: !!k });
       }
     });
   }
@@ -213,9 +213,9 @@ export function griffonStrike(g, p, t, hand) {
 // ---------------------------------------------------------------- lightning (X)
 function bolt(g, p, from, t, dmg, name, stun = 0.35) {
   const to = t ? t.chestPos(new THREE.Vector3()) : from.clone().addScaledVector(p.facing(), 12);
-  if (g.powers) { g.fx.lightning(from, to); g.fx.lightning(from, to); } else g.fx.tracer(from, to, 0xff6a3a);
-  if (t && t.hittable) nimanHit(g, p, t, p.pos, { dmg, name: g.powers ? name : 'Droid Fire', push: 0.3, stun, juggle: 1.4, gun: !g.powers });
-  g.audio.sfx(g.powers ? 'blastPower' : 'blast', 0.35, 1.5);
+  if (g.force) { g.fx.lightning(from, to); g.fx.lightning(from, to); } else g.fx.tracer(from, to, 0xff6a3a);
+  if (t && t.hittable) nimanHit(g, p, t, p.pos, { dmg, name: g.force ? name : 'Droid Fire', push: 0.3, stun, juggle: 1.4, gun: !g.force });
+  g.audio.sfx(g.force ? 'blastPower' : 'blast', 0.35, 1.5);
 }
 // three quick bolts from the hand
 export function lightningVolley(g, p, t, hand) {
@@ -228,16 +228,16 @@ export function crackle(g, p, from, to, dur = 0.4, n = 3) {
     p.vLater(t, () => {
       const a = from(), b = to();
       if (!a || !b) return;
-      if (g.powers) for (let i = 0; i < n; i++) g.fx.lightning(a, b);
+      if (g.force) for (let i = 0; i < n; i++) g.fx.lightning(a, b);
       else g.fx.tracer(a, b, 0xff6a3a);
     });
   }
 }
 // a burst of electricity at a point: flash, Force burst, sparks, short arcs flung outward
 export function shockBurst(g, p, at, size = 1) {
-  g.fx.flash(at.clone(), g.powers ? 0xb8a8ff : 0xff8a50, 1.6 * size);
-  if (g.powers) g.fx.exceedBurst?.(at.clone(), 0.8 * size, 2);
-  g.fx.sparks?.(at.clone(), g.powers ? 0xd8d0ff : 0xffb080, Math.round(18 * size), 7 * size, 0.14, 0.4);
+  g.fx.flash(at.clone(), g.force ? 0xb8a8ff : 0xff8a50, 1.6 * size);
+  if (g.force) g.fx.exceedBurst?.(at.clone(), 0.8 * size, 2);
+  g.fx.sparks?.(at.clone(), g.force ? 0xd8d0ff : 0xffb080, Math.round(18 * size), 7 * size, 0.14, 0.4);
   for (let i = 0; i < Math.round(5 * size); i++) {
     const end = at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3 * size, (Math.random() - 0.3) * 2 * size, (Math.random() - 0.5) * 3 * size));
     crackle(g, p, () => at, () => end, 0.15 + Math.random() * 0.15, 1);
@@ -262,7 +262,7 @@ export function chainLightning(g, p, t, hand) {
   // a bolt from the sky onto it
   const sky = c0.clone().add(new THREE.Vector3(0, 10, 0));
   crackle(g, p, () => sky, chest(t), 0.3, 3);
-  if (t.hittable) nimanHit(g, p, t, p.pos, { dmg: 18, name: g.powers ? 'Chain Lightning' : 'Droid Barrage', push: 2, stun: 1.2, heavy: true });
+  if (t.hittable) nimanHit(g, p, t, p.pos, { dmg: 18, name: g.force ? 'Chain Lightning' : 'Droid Barrage', push: 2, stun: 1.2, heavy: true });
   // more jolts while the torrent holds
   for (let k = 1; k <= 3; k++) p.vLater(0.14 * k, () => { if (t.hittable) nimanHit(g, p, t, p.pos, { dmg: 2.5, name: 'Chain Lightning', push: 0.2, stun: 0.4 }); });
   let prev = t;
@@ -276,7 +276,7 @@ export function chainLightning(g, p, t, hand) {
     p.vLater(delay, () => {
       crackle(g, p, chest(from), chest(next), 0.35, 3);
       if (!next.dead) shockBurst(g, p, next.chestPos(new THREE.Vector3()), 0.9);
-      if (next.hittable) nimanHit(g, p, next, from.pos, { dmg: 11, name: g.powers ? 'Chain Lightning' : 'Droid Barrage', push: 1.5, stun: 1, heavy: i === 0 });
+      if (next.hittable) nimanHit(g, p, next, from.pos, { dmg: 11, name: g.force ? 'Chain Lightning' : 'Droid Barrage', push: 1.5, stun: 1, heavy: i === 0 });
       g.audio.sfx('blastPower', 0.5, 1.1 + 0.1 * i);
     });
     prev = next;
@@ -294,7 +294,7 @@ export class ForceStorm {
   }
   slam(r, dmg, launch) {
     const g = this.g;
-    for (const e of enemiesNear(g, this.pos, r, 4)) nimanHit(g, this.p, e, this.pos, { dmg, name: g.powers ? 'Force Storm' : 'Orbital Strike', push: 6, launch, stun: 1.2, heavy: true });
+    for (const e of enemiesNear(g, this.pos, r, 4)) nimanHit(g, this.p, e, this.pos, { dmg, name: g.force ? 'Force Storm' : 'Orbital Strike', push: 6, launch, stun: 1.2, heavy: true });
     g.fx.flash(this.pos.clone().setY(this.pos.y + 0.3), color(g), 2.4);
     g.fx.sparks?.(this.pos.clone().setY(this.pos.y + 0.3), color(g), 18, 7, 0.2, 0.4);
     g.shake(0.45);
@@ -315,9 +315,9 @@ export class ForceStorm {
       if (e) {
         const to = e.chestPos(new THREE.Vector3());
         const from = to.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 9, (Math.random() - 0.5) * 2));
-        if (g.powers) { g.fx.lightning(from, to); g.fx.lightning(from, to); } else g.fx.tracer(from, to, 0xff5030);
+        if (g.force) { g.fx.lightning(from, to); g.fx.lightning(from, to); } else g.fx.tracer(from, to, 0xff5030);
         g.fx.flash(to, color(g), 0.8);
-        nimanHit(g, p, e, from, { dmg: 6, name: g.powers ? 'Force Storm' : 'Orbital Strike', push: 1, stun: 0.6 });
+        nimanHit(g, p, e, from, { dmg: 6, name: g.force ? 'Force Storm' : 'Orbital Strike', push: 1, stun: 0.6 });
         g.audio.sfx('blastPower', 0.4, 1.2);
       }
     }

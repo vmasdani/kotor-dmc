@@ -213,7 +213,7 @@ export class Trooper {
         this.fig.group.updateMatrixWorld(true);
         this.fig.muzzle.getWorldPosition(_m);
         player.fig.bonePos(2, _c);
-        setLaser(this.laser, _m, _c);
+        setLaser(this.laser, _m, _c, g.world);
         this.laser.visible = Math.floor(this.aimT * 20) % 2 === 0 || this.aimT > 0.3;
         if (this.aimT <= 0) {
           g.fireBolt(_m, _c, this);
@@ -321,10 +321,13 @@ export function makeLaser(scene) {
   scene.add(m);
   return m;
 }
-export function setLaser(mesh, a, b) {
+// `world`: the line stops at the first wall or shut door, by the same test that stops the bolts (world.wallDist).
+// It used to run on through walls into the next room when the player stepped out of sight (user)
+export function setLaser(mesh, a, b, world) {
   _v.subVectors(b, a);
-  const len = _v.length();
+  let len = _v.length();
   const q = new THREE.Quaternion().setFromUnitVectors(UP, _v.divideScalar(len || 1));
+  if (world?.wallDist && len > 0.01) len = Math.min(len, world.wallDist(a, _v, len));
   mesh.matrix.compose(a, q, new THREE.Vector3(1, len, 1));
 }
 
