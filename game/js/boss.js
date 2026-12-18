@@ -549,7 +549,17 @@ export class Fighter {
             }
           } else this.game.audio.sfx('sabSwingBig', 0.7);
         }
-        if (this.anim.finished) { this._idle(); this.cool = (this.cfg.cool ?? 0.9) + Math.random() * 1.3; }
+        if (this.anim.finished) {
+          this._idle();
+          this.cool = (this.cfg.cool ?? 0.9) + Math.random() * 1.3;
+          // bosses keep at it (user: they stood about between attacks, less of a threat than their own men):
+          // a shorter rest, shorter still under half health, and often a second or third blow at once
+          if (this.cfg.boss && !this.cfg.fixed) {
+            const hurt = this.hp < this.maxHp * 0.5;
+            this.cool = ((this.cfg.cool ?? 0.9) * 0.7 + Math.random() * 0.6) * (hurt ? 0.7 : 1);
+            if ((this.chain || 0) < 2 && Math.random() < (hurt ? 0.55 : 0.4)) { this.chain = (this.chain || 0) + 1; this.cool = 0.12; } else this.chain = 0;
+          }
+        }
         break;
       }
       default: {
@@ -569,7 +579,8 @@ export class Fighter {
         if (player.dead || this.game.dummies) {
           if (this.state !== 'idle') this._idle();
         } else {
-          this.yaw += turn * Math.min(1, dt * 3);
+          const press = !!this.cfg.boss && !fixed; // a boss comes for the player instead of waiting where he stands
+          this.yaw += turn * Math.min(1, dt * (press ? 5 : 3));
           const rng = this.cfg.ranged;
           if (rng && !detour && dist < rng.range && (!this.attacks.length || dist > this.reach) && this.cool <= 0 && Math.abs(turn) < 0.4 && this.game.enemyFire &&
               (!fixed || this._sees(player))) {
@@ -589,12 +600,14 @@ export class Fighter {
             break;
           }
           // gunslingers hold shooting distance; melee fighters close in
-          const keep = rng ? rng.range * 0.6 : this.reach * 0.8;
+          // a boss with a gun walks the player down between shots (and all the way in when enemy fire is off)
+          const keep = rng ? (press ? (this.game.enemyFire ? Math.max(this.reach * 1.5, 4) : this.reach * 0.8) : rng.range * 0.6) : this.reach * 0.8;
           if (!fixed && (detour || dist > keep)) {
             // 'walk' (feet swing 0.8 m per 1.07 s cycle = ~1.5 m/s) slowed to match WALK_SPEED;
             // g2w1 looked like a walk by name but is a saber twirl (hand travels 1.4 m, feet stay)
             // faster fighters run ('run' clip: ~4 m/s stride), slow ones walk
-            const ws = this.cfg.walk, run = ws > 1.9 && this.anim.has('run');
+            // a boss far from the player runs the gap shut
+            const ws = this.cfg.walk * (press && dist > keep + 2.5 ? 1.6 : 1), run = ws > 1.9 && this.anim.has('run');
             if (this.state !== 'walk') this._set('walk', run ? 'run' : 'walk', { loop: true, blend: 0.3, speed: run ? ws / 4 : ws / 1.5 });
             const step = detour ? ws * dt : Math.min(dist - keep * 0.9, ws * dt);
             this.prev = this.prev || new THREE.Vector3();

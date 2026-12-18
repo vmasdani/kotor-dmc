@@ -1901,7 +1901,17 @@ class Game {
     if (this.world.colliders.length) {
       const dir = _camDir.subVectors(this.camera.position, this.camTarget), len = dir.length();
       const free = this.camFree(this.camTarget, dir.divideScalar(len), len);
-      if (free < len) this.camera.position.copy(this.camTarget).addScaledVector(dir, Math.max(0.3, free - 0.25));
+      // In at once (never through a wall), out again slowly and only after the way has stayed open for a
+      // moment. The distance used to follow the ray frame by frame: in a narrow corridor it catches a door
+      // frame, a lamp or a pillar and loses it again, and the camera jumped forward and back (user)
+      const room = Math.max(0.3, free - 0.25), lim = this.camClip ?? len;
+      if (free < len && room <= lim) { this.camClip = room; this.camOpenT = 0; }
+      else if (lim < len) {
+        this.camOpenT = (this.camOpenT || 0) + dt;
+        if (this.camOpenT > 0.35) this.camClip = Math.min(free < len ? room : len, lim + dt * 2.5);
+      }
+      if ((this.camClip ?? len) >= len) this.camClip = null;
+      else this.camera.position.copy(this.camTarget).addScaledVector(dir, this.camClip);
     }
     this.camera.lookAt(this.camTarget);
     if (this.shakeT > 0) {
