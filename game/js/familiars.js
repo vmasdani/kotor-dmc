@@ -1,13 +1,14 @@
 // Niman form (Vergil, double-tap D-pad up), built on DMC5's V animations. User: no visible
-// familiars: V's commands land as unseen Force attacks instead (invisible saber cuts at the
-// target, Force lightning from the hand, a Force storm), and they never stop him moving (player.js
+// familiars: V's commands land as Force attacks instead (spectral sabers that appear at the target
+// and cut, user: "literal sabers, not just effect"; Force lightning from the hand; held X, Griffon's
+// charged thunder running along the ground), and they never stop him moving (player.js
 // plays his gestures on the arms only). Soldier (no Force powers, user): Nero's animations, no
 // sword; Y sends the attack drone (Dante's soldier drone, AssistDroid) lunging into the target on
-// every cut; X is the blaster in his hand: a three-round burst, a charged shot, lock-on + forward
-// = Piercing Bolt.
+// every cut; X is the blaster in his hand: a three-round burst, a charged shot (three levels, as
+// the Force's thunder), lock-on + forward = Piercing Bolt. The Force Storm (hold B) is gone (user).
 import * as THREE from 'three';
 import { makeDrone, makeForceBlade } from './specials.js';
-import { STORM_SAP } from './eshield.js';
+import { THUNDER_SAP } from './eshield.js';
 import { stasis } from './stalemate.js';
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
@@ -37,7 +38,7 @@ export const CUTS = {
   spin: { name: 'Phantom Cut', lead: 0.2, dur: 1, cuts: [[0, 6, 1, 0], [0.2, 6, 1, 0], [0.42, 12, 6, 0]], r: 2.6, heavy: true },
   launch: { name: 'Phantom Rise', lead: 0.22, dur: 0.7, cuts: [[0, 10, 0.5, 9]], r: 1.6 },
   air: { name: 'Phantom Cut', lead: 0.18, dur: 0.6, cuts: [[0, 8, 1, 2.5]], r: 2 },
-  // charged Y: a storm of unseen blades around the target
+  // charged Y: a storm of blades around the target
   charged: { name: 'Phantom Blades', lead: 0.2, dur: 1.2, cuts: [[0, 7, 0.5, 0], [0.14, 7, 0.5, 0], [0.28, 7, 0.5, 0], [0.42, 7, 0.5, 0], [0.62, 22, 8, 3]], r: 3.6, heavy: true },
   // Shadow's lock-on + forward + Y (Piercer): the beast becomes a spear and drives through the
   // target; drill hits, then the heavy one (phantomPierce draws the line)
@@ -84,8 +85,71 @@ function cutAt(g, p, t, at, m, [, dmg, push, launch], last, end = 0) {
   }
 }
 
+// the blade itself (user: Y should be literal spectral sabers attacking, not just the cut's effect): a Jedi's cut is
+// a see-through saber (specials.js makeForceBlade) that appears beside the target, swings through it and is gone.
+// It shows SWING * SWING_HIT s before the cut lands, so the blade crosses the target as the hit does. Piercer: one
+// thrust along the line from the player; Hedgehog: blades burst out of the floor all round; rising cut: from below
+const SWING = 0.2, SWING_HIT = 0.5, SWING_ARC = 1.35, SWING_OUT = 0.12; // s the swing takes; how far in it hits; half arc, rad; s fading
+const _X = new THREE.Vector3(1, 0, 0), _UP = new THREE.Vector3(0, 1, 0), _m4 = new THREE.Matrix4();
+function rndPerp(x) { // a random unit vector at right angles to x
+  const r = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5);
+  return r.addScaledVector(x, -r.dot(x)).normalize();
+}
+// one blade: hilt at the pivot, swung `from` to `to` rad about the pivot's z, or slid along x (slide = [a, b] m)
+function swingBlade(g, pivot, x, up, { size = 1, from = -SWING_ARC, to = SWING_ARC, slide = null, dur = SWING } = {}) {
+  const z = new THREE.Vector3().crossVectors(x, up).normalize(), y = new THREE.Vector3().crossVectors(z, x);
+  const root = new THREE.Group(), arm = new THREE.Group(), blade = makeForceBlade(color(g));
+  blade.position.x = 0.62 * size; // the hilt end (x = -0.62) at the pivot
+  blade.scale.setScalar(size);
+  arm.add(blade); root.add(arm);
+  root.position.copy(pivot);
+  root.quaternion.setFromRotationMatrix(_m4.makeBasis(x, y, z));
+  const life = dur + SWING_OUT;
+  g.fx.add(root, life, (it, k) => {
+    const s = k * life, u = Math.min(1, s / dur), e = u * u * (3 - 2 * u);
+    if (slide) { arm.position.x = slide[0] + (slide[1] - slide[0]) * e; arm.rotation.z = 0; } else arm.rotation.z = from + (to - from) * e;
+    const w = s < 0.04 ? s / 0.04 : s > dur ? Math.max(0, 1 - (s - dur) / SWING_OUT) : 1;
+    arm.scale.set(1, w, w); // appears and thins out to nothing
+  });
+}
+function phantomSaber(g, p, t, at, m, last) {
+  if (t && t.hittable) t.chestPos(at);
+  const c = at.clone(), heavy = last && m.heavy;
+  const toward = new THREE.Vector3(c.x - p.pos.x, 0, c.z - p.pos.z);
+  if (toward.lengthSq() < 1e-4) toward.copy(p.facing());
+  toward.normalize();
+  if (m.line) { // Piercer: one long blade thrust from the player's side through the target
+    const pivot = c.clone().addScaledVector(toward, -2.2);
+    swingBlade(g, pivot, toward, _UP, { size: last ? 1.7 : 1.2, slide: [-0.6, 2.6] });
+  } else if (m.ring) { // Hedgehog: blades burst up out of the floor all round it, leaning outward
+    const n = last ? 8 : 5;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const x = out.clone().multiplyScalar(0.45).add(_UP).normalize();
+      const pivot = new THREE.Vector3(c.x + out.x * (0.6 + Math.random() * 0.8), c.y - 1.4, c.z + out.z * (0.6 + Math.random() * 0.8));
+      swingBlade(g, pivot, x, rndPerp(x), { size: heavy ? 1.4 : 1.1, slide: [-1.2, 0.4], dur: 0.14 });
+    }
+  } else if (m === CUTS.launch) { // rising cut: from the floor in front of it, up through it
+    const pivot = c.clone().addScaledVector(toward, -0.8).setY(c.y - 0.2);
+    const up = _UP.clone().addScaledVector(toward, -0.3).normalize();
+    swingBlade(g, pivot, toward, up, { size: 1.3, from: -SWING_ARC * 1.1, to: SWING_ARC * 1.2 });
+  } else {
+    // a cut from a random side and angle; a heavy last cut (Phantom Blades, the spin's end) is a big overhead chop
+    const n = m === CUTS.charged ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const spot = m === CUTS.charged && !heavy ? c.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, 0, (Math.random() - 0.5) * 2.4)) : c;
+      const a = Math.random() * Math.PI * 2, side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      if (heavy) side.copy(toward).negate();
+      const pivot = spot.clone().addScaledVector(side, heavy ? 1.2 : 0.75).setY(spot.y + (heavy ? 0.9 : (Math.random() - 0.3) * 0.6));
+      const x = spot.clone().sub(pivot).normalize();
+      swingBlade(g, pivot, x, heavy ? _UP.clone().addScaledVector(x, -x.y).normalize() : rndPerp(x), { size: heavy ? 1.8 : 1.15, from: heavy ? SWING_ARC : -SWING_ARC, to: heavy ? -SWING_ARC : SWING_ARC });
+    }
+  }
+  g.audio.sfx('sabSwing', heavy ? 0.45 : 0.3, 1.2 + 0.3 * Math.random(), 0);
+}
+
 // schedule a move's cuts on the target (or a spot ahead): player.vLater runs them. Soldier: the
-// droid rams the target on each cut (it is there when the hit lands)
+// droid rams the target on each cut (it is there when the hit lands); a Jedi's spectral saber swings into it
 export function phantomCuts(g, p, t, move) {
   const m = CUTS[move] || CUTS.slash;
   const at = t ? t.chestPos(new THREE.Vector3()) : p.pos.clone().addScaledVector(p.facing(), 2.5).setY(p.pos.y + 1);
@@ -95,6 +159,7 @@ export function phantomCuts(g, p, t, move) {
   if (t && t.hittable) stasis(g, t, end);
   m.cuts.forEach((c, i) => {
     if (!g.force && p.droid) p.droid.lunge(t, at, m.lead + c[0], m.ring ? i : -1);
+    if (g.force) p.vLater(Math.max(0, m.lead + c[0] - SWING * SWING_HIT), () => phantomSaber(g, p, t, at, m, i === m.cuts.length - 1));
     p.vLater(m.lead + c[0], () => cutAt(g, p, t, at, m, c, i === m.cuts.length - 1, end));
   });
   return m.dur;
@@ -161,16 +226,18 @@ const aimAt = (p, from, t) => (t && t.hittable ? t.chestPos(new THREE.Vector3())
 export function blasterBurst(g, p, t, muzzle) {
   for (let i = 0; i < 3; i++) p.vLater(i * 0.09, () => { const m = muzzle(); shot(g, p, m, aimAt(p, m, t), t, 3.5, 'Blaster Burst'); g.audio.sfx('blast', 0.4, 1.15); });
 }
-// charged: one heavy bolt that bursts on impact and hurts everything near it
-export function chargedBolt(g, p, t, muzzle) {
-  const m = muzzle(), to = aimAt(p, m, t);
+// charged: one heavy bolt that bursts on impact and hurts everything near it. lv 1 to 3 (user: three charge levels,
+// the old damage at level 3)
+const LV_DMG = [0, 0.45, 0.7, 1];
+export function chargedBolt(g, p, t, muzzle, lv = 3) {
+  const m = muzzle(), to = aimAt(p, m, t), k = LV_DMG[lv];
   g.fx.tracer(m, to, g.gun?.color ?? BLASTER); g.fx.tracer(m, to, 0xffd0a0);
   g.audio.sfx('blastPower', 0.9, 0.75);
   const life = m.distanceTo(to) / 90;
   p.vLater(life, () => {
-    shockBurst(g, p, to, 1.1);
-    for (const e of enemiesNear(g, to.clone().setY(to.y - 1), 3)) nimanHit(g, p, e, to, { dmg: e === t ? 20 : 9, name: 'Charged Shot', push: 4, stun: 1, heavy: e === t });
-    g.shake(0.25);
+    shockBurst(g, p, to, 0.5 + 0.2 * lv);
+    for (const e of enemiesNear(g, to.clone().setY(to.y - 1), 1.5 + 0.5 * lv)) nimanHit(g, p, e, to, { dmg: (e === t ? 20 : 9) * k, name: 'Charged Shot', push: 1 + lv, stun: 0.4 + 0.2 * lv, heavy: e === t && lv > 1, sap: lv > 2 && e === t ? THUNDER_SAP : undefined });
+    g.shake(0.08 * lv);
   });
 }
 // lock-on + forward: a bolt that punches through every enemy in a line
@@ -250,50 +317,85 @@ export function shockBurst(g, p, at, size = 1) {
     crackle(g, p, () => at, () => end, 0.15 + Math.random() * 0.15, 1);
   }
 }
-// charged X (Chain Lightning), made grand (user): a thick writhing torrent from the hand for half a
-// second, a shock burst on the target, then it leaps on to up to 5 enemies near it, each leap its
-// own crackling arc and burst; a sky bolt drops on the first target too
-export function chainLightning(g, p, t, hand) {
-  g.audio.sfx('blastPower', 1, 0.6);
-  g.audio.sfx('sabClash', 0.6, 0.6);
-  if (!t) {
-    const end = hand().addScaledVector(p.facing(), 12);
-    crackle(g, p, hand, () => end, 0.5, 4);
-    shockBurst(g, p, end, 0.8);
-    return;
-  }
-  const chest = (e) => () => (e.dead ? null : e.chestPos(new THREE.Vector3()));
-  crackle(g, p, hand, chest(t), 0.55, 5);
-  const c0 = t.chestPos(new THREE.Vector3());
-  shockBurst(g, p, c0, 1.4);
-  // a bolt from the sky onto it
-  const sky = c0.clone().add(new THREE.Vector3(0, 10, 0));
-  crackle(g, p, () => sky, chest(t), 0.3, 3);
-  if (t.hittable) nimanHit(g, p, t, p.pos, { dmg: 18, name: g.force ? 'Chain Lightning' : 'Droid Barrage', push: 2, stun: 1.2, heavy: true });
-  // more jolts while the torrent holds
-  for (let k = 1; k <= 3; k++) p.vLater(0.14 * k, () => { if (t.hittable) nimanHit(g, p, t, p.pos, { dmg: 2.5, name: 'Chain Lightning', push: 0.2, stun: 0.4 }); });
-  let prev = t;
-  const hit = new Set([t]);
-  for (let i = 0; i < 5; i++) {
-    const next = enemiesNear(g, prev.pos, 9, 4).filter((e) => !hit.has(e))
-      .sort((a, b) => a.pos.distanceToSquared(prev.pos) - b.pos.distanceToSquared(prev.pos))[0];
-    if (!next) break;
-    hit.add(next);
-    const from = prev, delay = 0.1 * (i + 1);
-    p.vLater(delay, () => {
-      crackle(g, p, chest(from), chest(next), 0.35, 3);
-      if (!next.dead) shockBurst(g, p, next.chestPos(new THREE.Vector3()), 0.9);
-      if (next.hittable) nimanHit(g, p, next, from.pos, { dmg: 11, name: g.force ? 'Chain Lightning' : 'Droid Barrage', push: 1.5, stun: 1, heavy: i === 0 });
-      g.audio.sfx('blastPower', 0.5, 1.1 + 0.1 * i);
-    });
-    prev = next;
-  }
-  g.shake(0.35);
+// charged X: Griffon's thunder (user: "vertical electrics running to enemies, like the actual Griffon charge in DMC5").
+// Bolts drop from the sky one after another along the floor from V to the target and on past it, each striking
+// whoever is under it. The hold charges in three levels (player.js X_STEP, the X ring on the HUD): one line, two, three
+// fanned out. Level 3 has the old Chain Lightning's damage (user): the lines' jolts, a great bolt on the target that
+// wears its shield down (eshield.js THUNDER_SAP, Niman's shield breaker), then arcs on to five more enemies
+const RUN_STEP = 1.3, RUN_DT = 0.045, RUN_R = 1.3; // m between strikes, s between strikes, m a strike reaches
+const THUNDER = [null,
+  { lines: [0], jolt: 7, big: 4, chain: 0, chainDmg: 0 },
+  { lines: [-0.13, 0.13], jolt: 5, big: 8, chain: 2, chainDmg: 7 },
+  { lines: [-0.24, 0, 0.24], jolt: 2.5, big: 18, chain: 5, chainDmg: 11 }];
+const floorY = (g, x, z, y) => g.world?.floorAt?.(x, z, y + 1.5) ?? y;
+function skyBolt(g, p, at, size = 1) { // one vertical strike: a writhing bolt from high above to the floor
+  const top = at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.5, 9 + Math.random() * 3, (Math.random() - 0.5) * 1.5));
+  if (g.force) crackle(g, p, () => top, () => at, 0.08 + 0.05 * size, size > 1 ? 3 : 2);
+  else g.fx.tracer(top, at, 0xff5030);
+  g.fx.flash(at.clone().setY(at.y + 0.2), color(g), 0.45 * size);
+  g.fx.sparks?.(at.clone().setY(at.y + 0.1), g.force ? 0xd8d0ff : 0xffb080, 5, 3 * size, 0.1);
 }
-// ---------------------------------------------------------------- Force storm (hold B)
-// no giant: an unseen slam where it lands, then lightning strikes from above on the enemies
-// around it every STORM_TICK for STORM_DUR s
-const STORM_DUR = 7, STORM_TICK = 0.45;
+export function griffonThunder(g, p, t, hand, lv = 3) {
+  const L = THUNDER[lv] || THUNDER[3], name = g.force ? 'Griffon Thunder' : 'Droid Barrage';
+  g.audio.sfx('blastPower', 0.6 + 0.15 * lv, 0.9 - 0.1 * lv);
+  g.audio.sfx('sabClash', 0.4 + 0.1 * lv, 0.7);
+  const h = hand();
+  g.fx.flash(h, color(g), 0.4 + 0.2 * lv);
+  const base = new THREE.Vector3(t ? t.pos.x - p.pos.x : p.facing().x, 0, t ? t.pos.z - p.pos.z : p.facing().z);
+  const reach = Math.min(22, (t ? base.length() : 10) + 3);
+  base.normalize();
+  const start = 1.2, n = Math.max(2, Math.ceil((reach - start) / RUN_STEP));
+  L.lines.forEach((ang, li) => {
+    const dir = base.clone().applyAxisAngle(_UP, ang), struck = new Set();
+    for (let i = 0; i <= n; i++) {
+      p.vLater(0.05 + i * RUN_DT + li * 0.02, () => {
+        const d = start + i * RUN_STEP, x = p.pos.x, z = p.pos.z; // runs out from where V stands as it goes
+        const at = new THREE.Vector3(x + dir.x * d, 0, z + dir.z * d);
+        at.y = floorY(g, at.x, at.z, t ? t.pos.y : p.pos.y);
+        skyBolt(g, p, at, 0.8 + 0.1 * lv);
+        if (i % 2 === 0) g.audio.sfx('blastPower', 0.25, 1.3 + Math.random() * 0.3);
+        for (const e of enemiesNear(g, at, RUN_R, 3)) {
+          if (struck.has(e)) continue;
+          struck.add(e);
+          nimanHit(g, p, e, p.pos, { dmg: L.jolt, name, push: 0.6, stun: 0.6, juggle: 1.4 });
+        }
+      });
+    }
+  });
+  g.shake(0.06 * lv);
+  if (!t) return;
+  // the lines reach it: one great bolt on the target, then it leaps on to the enemies near it
+  const arrive = 0.05 + (base.length() ? Math.ceil((reach - 3 - start) / RUN_STEP) : 0) * RUN_DT + 0.04;
+  const chest = (e) => () => (e.dead ? null : e.chestPos(new THREE.Vector3()));
+  p.vLater(arrive, () => {
+    if (t.dead) return;
+    const c0 = t.chestPos(new THREE.Vector3()), foot = t.pos.clone();
+    const sky = c0.clone().add(new THREE.Vector3(0, 11, 0));
+    if (g.force) crackle(g, p, () => sky, () => foot, 0.15 + 0.1 * lv, 2 + lv); else for (let j = 0; j < lv; j++) g.fx.tracer(sky.clone().add(new THREE.Vector3((j - 1) * 0.4, 0, 0)), foot, 0xff5030);
+    shockBurst(g, p, c0, 0.5 + 0.3 * lv);
+    if (lv > 2) g.fx.groundQuake?.(foot.clone(), color(g), 3, 0.7);
+    if (t.hittable) nimanHit(g, p, t, p.pos, { dmg: L.big, name, push: lv, stun: 0.6 + 0.2 * lv, heavy: lv > 1, sap: lv > 2 ? THUNDER_SAP : undefined });
+    g.audio.sfx('blastPower', 0.5 + 0.2 * lv, 0.6);
+    g.shake(0.1 * lv);
+    let prev = t;
+    const hit = new Set([t]);
+    for (let i = 0; i < L.chain; i++) {
+      const next = enemiesNear(g, prev.pos, 9, 4).filter((e) => !hit.has(e))
+        .sort((a, b) => a.pos.distanceToSquared(prev.pos) - b.pos.distanceToSquared(prev.pos))[0];
+      if (!next) break;
+      hit.add(next);
+      const from = prev;
+      p.vLater(0.1 * (i + 1), () => {
+        crackle(g, p, chest(from), chest(next), 0.3, 3);
+        if (!next.dead) skyBolt(g, p, next.pos.clone(), 1.2);
+        if (next.hittable) nimanHit(g, p, next, from.pos, { dmg: L.chainDmg, name, push: 1.5, stun: 1, heavy: i === 0 });
+        g.audio.sfx('blastPower', 0.5, 1.1 + 0.1 * i);
+      });
+      prev = next;
+    }
+  });
+}
+// ---------------------------------------------------------------- Royal Fork (lock-on + B)
 // Royal Fork (user: lock-on + a circle of the stick + B as in DMC5, or lock-on + back + B): spectral sabers appear
 // over every stunned enemy, hang there point down (user: "held on top of enemies first, then fall"), then rain down
 // as V points his cane at the floor (player.js vRoyalFork), the last one through each body, ending them all
@@ -366,46 +468,3 @@ export function royalFork(g, p) {
   return true;
 }
 
-export class ForceStorm {
-  // level (user): how long B was held, 1 to 3. 2: a wider slam and a longer storm. 3: the slam also wears down
-  // every energy shield it lands on, as a heavy breaker (eshield.js STORM_SAP): Niman's shield breaker
-  constructor(g, player, at, level = 1) {
-    this.g = g; this.p = player; this.pos = at.clone(); this.t = 0; this.tick = 0.5; this.dead = false;
-    this.level = level;
-    this.dur = STORM_DUR * (level > 1 ? 1.4 : 1);
-    this.slam(level > 1 ? 6 : 4.5, level > 2 ? 30 : 24, 8);
-  }
-  slam(r, dmg, launch) {
-    const g = this.g, sap = this.level > 2 ? STORM_SAP : undefined;
-    for (const e of enemiesNear(g, this.pos, r, 4)) nimanHit(g, this.p, e, this.pos, { dmg, name: g.force ? 'Force Storm' : 'Orbital Strike', push: 6, launch, stun: 1.2, heavy: true, sap });
-    if (sap) g.fx.shockwave?.(this.pos.clone().setY(this.pos.y + 0.2));
-    g.fx.flash(this.pos.clone().setY(this.pos.y + 0.3), color(g), 2.4);
-    g.fx.sparks?.(this.pos.clone().setY(this.pos.y + 0.3), color(g), 18, 7, 0.2, 0.4);
-    g.shake(0.45);
-    g.audio.sfx('blastPower', 0.9, 0.45);
-  }
-  update(dt) {
-    const g = this.g, p = this.p;
-    if (p.dead) return this.kill();
-    this.t += dt;
-    if (this.t >= this.dur) return this.kill();
-    // drifts with the lock-on target
-    const lt = p.locked && p.locked.hittable ? p.locked : null;
-    if (lt) this.pos.lerp(lt.pos, Math.min(1, dt * 1.5));
-    if ((this.tick -= dt) <= 0) {
-      this.tick = STORM_TICK;
-      const list = enemiesNear(g, this.pos, this.level > 1 ? 11 : 9, 5);
-      const e = list[Math.floor(Math.random() * list.length)];
-      if (e) {
-        const to = e.chestPos(new THREE.Vector3());
-        const from = to.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 9, (Math.random() - 0.5) * 2));
-        if (g.force) { g.fx.lightning(from, to); g.fx.lightning(from, to); } else g.fx.tracer(from, to, 0xff5030);
-        g.fx.flash(to, color(g), 0.8);
-        nimanHit(g, p, e, from, { dmg: 6, name: g.force ? 'Force Storm' : 'Orbital Strike', push: 1, stun: 0.6 });
-        g.audio.sfx('blastPower', 0.4, 1.2);
-      }
-    }
-    return true;
-  }
-  kill() { this.dead = true; return false; }
-}

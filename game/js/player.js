@@ -8,7 +8,7 @@ import { Animator } from './anim.js';
 import { StickFigure, NERO_BONES } from './stick.js';
 import { ACTIONS, TUNING, gunStagger, TOMBOY_ACTIONS } from './moves.js';
 import { SABER_COLORS } from './kotor.js';
-import { phantomCuts, lightningVolley, chainLightning, griffonStrike, ForceStorm, royalFork, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
+import { phantomCuts, lightningVolley, griffonThunder, griffonStrike, royalFork, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
 import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone } from './specials.js';
 
 // Blue Rose arm = the weapon arm (32-35 clavicle..hand, fingers 36-51, mount/helper joints
@@ -76,10 +76,11 @@ export const FORMS = {
 const STYLE_BUTTONS = [['formLeft', 'left'], ['formRight', 'right'], ['formUp', 'up'], ['formDown', 'down']];
 export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', staff: 'shiicho', yamato: 'makashi', forceedge: 'juyo', niman: 'niman', balrog: 'tkPunch', balrogKick: 'tkKick' };
 const TK_FLARE_HITS = 10, TK_FLARE_HOLD = 0.6, TK_FLARE_DUR = 30, TK_FLARE_MUL = 2; // (user) flared hits: x2 damage // Echani flare-up (DMC5 Balrog's Flush)
-const NIGHTMARE_CD = 8; // s after a Force Storm ends before the next (Niman, hold B; was 25 s from the cast, user: "only works once")
-const STORM_HOLD = 0.5;  // s of holding B per charge level of the storm (3 levels)
-const V_CHARGE = 0.6;    // s held for a charged Niman cast
+const V_CHARGE = 0.6;    // s held for Niman's charged Y
+const X_STEP = 0.6;      // s of holding X per charge level of Niman's Griffon Thunder (user: three levels, longer to charge)
 // hitSfx (user): a blade hit, the vibroblade one even with a lightsaber equipped, not a blaster hit
+// a Jedi's Summoned Swords (user: as in DMC5, the blades appear, pause a moment, then launch): s hanging, m/s in flight
+const SWORD_HOVER = 0.16, SWORD_SPEED = 48, _SX = new THREE.Vector3(1, 0, 0);
 const SUMMON = { name: 'Summoned Swords', dmg: 1.8, push: 0.2, juggle: 1.2, kind: 'gun', hitSfx: ['hitBlade', 'hitBladeArmor'] };
 
 // banks whose clips animate the weapon mount joints (DMC4 Red Queen / Blue Rose, DMC5 RQ / BR)
@@ -392,31 +393,16 @@ export class Player {
     }
     const cmdNow = lockCmd === 'fwd' && g.time - (this._backT ?? -9) < 0.45 ? 'backFwd' : lockCmd;
     // Dante, no lock-on: B is a tap (Trickster dash, on release) or a hold (0.5 s: Spiral Swords)
-    // V (Niman) the same: tap = Force Push, hold = Nightmare
+    // (Niman's hold B, the Force Storm, was removed (user): its B acts on the press, like the other styles)
     // Ataru (user): Devil Sword Dante's Swordmaster: tap = the summoned-sword strike, hold = Spiral
     // Swords. Shii-Cho (user): the hold too (the drones / flying sabers of Spiral Swords), so its
     // Trickster B goes on release as a tap
     const ataru = g.moveset === 'dante' || g.moveset === 'staff';
-    const danteB = (ataru || g.moveset === 'niman') && !this.lockHeld; // (user) Niman's storm: without lock-on only
-    if ((ataru || g.moveset === 'niman') && input.down('devil')) {
+    const danteB = ataru && !this.lockHeld;
+    if (ataru && input.down('devil')) {
       const before = this.devilHeld || 0;
       this.devilHeld = before + dt;
       if (danteB && ataru && before < 0.5 && this.devilHeld >= 0.5) this.summonSpiral();
-      // Niman (user): the hold charges in three levels and the storm comes as B is let go. Level 3 breaks shields
-      if (danteB && !ataru && g.time >= (this.nightmareReadyT || 0) && !this.storm) {
-        const lv = chargeLevel(this.devilHeld, STORM_HOLD);
-        if (lv > chargeLevel(before, STORM_HOLD)) {
-          g.audio.sfx('parryBlast', 0.4, 1.1 + 0.25 * lv, 0);
-          g.fx.flash(this.pos.clone().setY(this.pos.y + 1.3), lv > 2 ? 0xffffff : 0x9a7cff, 0.25 + 0.15 * lv);
-        }
-      }
-    }
-    if (g.moveset === 'niman' && input.released('devil')) {
-      const lv = chargeLevel(this.devilHeld || 0, STORM_HOLD);
-      if (lv > 0 && !this.lockHeld && !this.dead) {
-        if (g.time >= (this.nightmareReadyT || 0) && !this.storm) this.summonNightmare(lv);
-        else g.audio.sfx('parryBlast', 0.25, 0.45, 0); // not ready yet: a dull fizzle
-      }
     }
     // Nero, B (user): it acts as the button is let go. A tap: Overture, Soresu's lock-on Snatch. Charged for
     // PLANT_HOLD s or longer, lock-on or not, the claw: he lunges, plants a charge on an enemy within reach and kicks off
@@ -496,20 +482,17 @@ export class Player {
     }
     // the bomb has recharged: a blip, in any style (user: sound only)
     if (this._plantWait && g.time >= this._plantReady) { this._plantWait = false; if (!this.dead) g.audio.sfx('mineBeep', 0.7, 1.7, 0); }
-    // Niman (user: a hint like the bomb's): the same B ring shows the storm's charge, then greys out and counts down
-    // while the storm rages and cools off
+    // Niman (user: an indicator for the charge): the X ring shows Griffon Thunder's three levels as X is held
     const nim = g.moveset === 'niman';
-    let cool = Math.max(0, (this._plantReady || 0) - g.time), coolOf = this._plantCool;
-    if (nim) {
-      if (this.storm) { cool = this.storm.dur - this.storm.t + NIGHTMARE_CD; coolOf = this.storm.dur + NIGHTMARE_CD; }
-      else { cool = Math.max(0, (this.nightmareReadyT || 0) - g.time); coolOf = NIGHTMARE_CD; }
-    }
-    g.chargeHud(g.moveset === 'nero' || this.rapidGuns ? this.gunHeld : null, step, g.moveset === 'nero' ? this.devilHeld || 0 : nim ? (this.lockHeld ? 0 : this.devilHeld || 0) : null,
-      nim ? STORM_HOLD : PLANT_HOLD, cool, coolOf);
+    const cool = Math.max(0, (this._plantReady || 0) - g.time), coolOf = this._plantCool;
+    const nimX = nim && this.vHold?.gun != null ? g.time - this.vHold.gun : 0;
+    g.chargeHud(g.moveset === 'nero' || this.rapidGuns ? this.gunHeld : nim ? nimX : null, nim ? X_STEP : step, g.moveset === 'nero' ? this.devilHeld || 0 : null,
+      PLANT_HOLD, cool, coolOf);
     // charging: the gun hand glows, brighter per charge level
     // charge shot hand glow: blue while charging to level 1, then purple at 2, red at 3 (user)
+    // (Niman's casting hand glows in updateNimanInput)
     const clv = chargeLevel(this.gunHeld || 0, step);
-    this.fig.setGunGlow?.(this.gunHeld > 0.15 ? 0.3 + 0.7 * clv / 3 : 0, [0x7fc8ff, 0x7fc8ff, 0xb05aff, 0xff3a3a][clv]);
+    if (!nim) this.fig.setGunGlow?.(this.gunHeld > 0.15 ? 0.3 + 0.7 * clv / 3 : 0, [0x7fc8ff, 0x7fc8ff, 0xb05aff, 0xff3a3a][clv]);
 
     if (this.action) this.updateAction(dt);
     else this.updateFree(dt);
@@ -1672,7 +1655,8 @@ export class Player {
     }
   }
 
-  // Vergil's Summoned Swords: three spectral blades fly at the target (or straight ahead). No body
+  // Vergil's Summoned Swords: three spectral blades appear over his shoulders one after another, hang there a
+  // moment aimed at the target and fly at it (launchSword), or straight ahead. No body
   // animation (DMC5 has none either): usable mid-combo and on the move. Tiny damage; keeps a
   // juggle up and flinches gunmen out of their aim.
   summonSwords() {
@@ -1866,11 +1850,20 @@ export class Player {
     if (!input.enabled) { if (h.melee != null || h.gun != null) { h.melee = h.gun = null; this.fig.setGunGlow?.(0); } this.devilHeld = 0; return; }
     const busy = this.dead || this.action === 'hurt' || this.action === 'knockdown';
     for (const n of ['melee', 'gun']) {
-      if (input.pressed(n)) { h[n] = g.time; h[n + 'Cue'] = false; }
+      if (input.pressed(n)) { h[n] = g.time; h[n + 'Cue'] = false; h[n + 'Lv'] = 0; }
       if (h[n] == null) continue;
-      const k = Math.min(1, (g.time - h[n]) / V_CHARGE);
+      // X (user): three charge levels, X_STEP s each (the HUD's X ring); Y one level at V_CHARGE s
+      const xLv = n === 'gun' ? chargeLevel(g.time - h[n], X_STEP) : 0;
+      const k = n === 'gun' ? Math.min(1, (g.time - h[n]) / (3 * X_STEP)) : Math.min(1, (g.time - h[n]) / V_CHARGE);
       if (input.down(n)) {
-        this.fig.setGunGlow?.(k * 0.8);
+        if (n === 'gun') {
+          this.fig.setGunGlow?.(g.time - h[n] > 0.15 ? 0.3 + 0.7 * xLv / 3 : 0, [0x7fc8ff, 0x7fc8ff, 0xb05aff, 0xff3a3a][xLv]);
+          if (xLv > h.gunLv) { // a level ready: a ping, a burst at the hand
+            h.gunLv = xLv;
+            if (g.force) shockBurst(g, this, this.vHand(n), 0.25 + 0.15 * xLv); else g.fx.muzzle(this.vHand(n), 0xff8a50);
+            g.audio.sfx('parryBlast', 0.35, 1.1 + 0.25 * xLv, 0);
+          }
+        } else this.fig.setGunGlow?.(k * 0.8);
         // charging (user: grander electricity): arcs crackle round the hand, faster as it fills
         if (k > 0.25 && g.time >= (this._vArcT || 0)) {
           this._vArcT = g.time + (k >= 1 ? 0.04 : 0.1 - 0.05 * k);
@@ -1878,7 +1871,7 @@ export class Player {
           const r = 0.25 + 0.5 * k, end = hp.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * r, (Math.random() - 0.3) * 2 * r, (Math.random() - 0.5) * 2 * r));
           if (g.force) g.fx.lightning(hp, end); else g.fx.sparks?.(hp, 0xff8a50, 3, 2 + 3 * k, 0.08); // soldier: the gun / droid heats up
         }
-        if (k >= 1 && !h[n + 'Cue']) { // charged: a shock burst at the hand and a ping
+        if (n === 'melee' && k >= 1 && !h[n + 'Cue']) { // charged: a shock burst at the hand and a ping
           h[n + 'Cue'] = true;
           if (g.force) shockBurst(g, this, this.vHand(n), 0.5); else g.fx.muzzle(this.vHand(n), 0xff8a50);
           g.audio.sfx('sabClash', 0.4, 1.7, 0);
@@ -1886,8 +1879,8 @@ export class Player {
         }
         continue;
       }
-      // released
-      const charged = k >= 1;
+      // released (charged: Y's charge, or X's level 1 to 3)
+      const charged = n === 'gun' ? xLv : k >= 1;
       h[n] = null;
       this.fig.setGunGlow?.(0);
       if (busy) continue;
@@ -1928,16 +1921,16 @@ export class Player {
       if (!g.force) {
         // soldier: the droid fires, the body does nothing (user)
         const fn = charged ? chargedBolt : strike ? piercingBolt : blasterBurst;
-        this.vLater(0.06, () => fn(g, this, t, hand));
+        this.vLater(0.06, () => fn(g, this, t, hand, charged));
         this.vGunBusyT = g.time + (charged ? 0.7 : strike ? 0.6 : 0.36);
         g.onPlayerAction('vBolt', { name: charged ? 'Charged Shot' : strike ? 'Piercing Bolt' : 'Blaster Burst' });
         if (air) this.vel.y = Math.max(this.vel.y, 2.5);
         return;
       }
-      const fn = charged ? chainLightning : strike ? griffonStrike : lightningVolley;
-      this.vLater(0.08, () => fn(g, this, t, hand));
-      this.vGunBusyT = g.time + (charged ? 0.8 : strike ? 0.7 : 0.4);
-      g.onPlayerAction('vBolt', { name: charged ? 'Chain Lightning' : strike ? 'Griffon Strike' : 'Force Lightning' });
+      const fn = charged ? griffonThunder : strike ? griffonStrike : lightningVolley;
+      this.vLater(0.08, () => fn(g, this, t, hand, charged));
+      this.vGunBusyT = g.time + (charged ? 0.6 + 0.15 * charged : strike ? 0.7 : 0.4);
+      g.onPlayerAction('vBolt', { name: charged ? 'Griffon Thunder' : strike ? 'Griffon Strike' : 'Force Lightning' });
     }
     if (droneOnly) return;
     if (air) this.vel.y = Math.max(this.vel.y, 2.5); // a little hang time, like an aerial rave
@@ -1958,17 +1951,8 @@ export class Player {
     if (!this.game.force && this.droid) return this.droid.pos.clone();
     return this.fig.bonePos(NERO_BONES.lHand, new THREE.Vector3());
   }
-  // hold B: Force Storm (no Nightmare shown): slam + lightning strikes around the target
-  summonNightmare(level = 1) {
-    const g = this.game, f = this.facing();
-    const t = this.locked && this.locked.hittable ? this.locked : g.pickTarget(this.pos, f, 18, 0.3);
-    const at = t ? t.pos.clone() : this.pos.clone().addScaledVector(f, 4);
-    this.storm = new ForceStorm(g, this, at, level);
-    this.nightmareReadyT = Infinity; // the cooldown starts as the storm ends (updateSpecials)
-    g.onPlayerAction('nightmare', { name: g.force ? 'Force Storm' : 'Orbital Strike' });
-  }
   updateSpecials(dt) {
-    // Niman: timed hits (vLater) and the storm; both end with the style, and with a conversation or cutscene
+    // Niman: timed hits (vLater); they end with the style, and with a conversation or cutscene
     // starting (user: lightning crackled through the Ebon Hawk's cockpit talk)
     const v = this.game.moveset === 'niman' && !this.game.campaign?.modal;
     // a press queued while the previous command was still going
@@ -1987,15 +1971,6 @@ export class Player {
     const soldierV = v && !this.game.force && !this.dead;
     if (soldierV && !this.droid) this.droid = new AssistDroid(this.game, this);
     if (this.droid) { if (!soldierV) { this.droid.dispose(); this.droid = null; } else this.droid.update(dt); }
-    if (this.storm) {
-      if (!v || this.storm.dead) { this.storm = null; this.nightmareReadyT = this.game.time + NIGHTMARE_CD; this._stormWait = true; }
-      else this.storm.update(dt);
-    }
-    // ready again: a ping and a glint at the hand
-    if (this._stormWait && this.game.time >= (this.nightmareReadyT || 0)) {
-      this._stormWait = false;
-      if (v && !this.dead) { this.game.audio.sfx('sabClash', 0.3, 1.9, 0); this.game.fx.flash(this.pos.clone().setY(this.pos.y + 1.3), 0x9a7cff, 0.35); }
-    }
     if (this.thrown) {
       if (!this.thrown.dead) this.thrown.update(dt);
       if (this.thrown.dead) { this.thrown = null; this.fig.swordThrown = false; }
@@ -2015,6 +1990,7 @@ export class Player {
       const s = q.shift(), f = this.facing();
       const t = this.locked || g.pickTarget(this.pos, f, 25, 0.6);
       const from = new THREE.Vector3(this.pos.x - f.z * s.side, this.pos.y + 2.1 + Math.abs(s.side) * 0.3, this.pos.z + f.x * s.side);
+      if (!s.drone && !s.lunge) { this.launchSword(from, t && t.hittable ? t : null); continue; } // the visible blade
       const end = new THREE.Vector3();
       if (t && t.hittable) {
         t.chestPos(end);
@@ -2033,6 +2009,44 @@ export class Player {
         g.audio.sfx('sabSwing', 0.35, 1.5, 0);
       }
     }
+  }
+
+  // one Summoned Sword (user: literal spectral sabers, like DMC5): appears at `from` pointing at the target, hangs there
+  // SWORD_HOVER s, then flies at it, following it; the hit lands as it arrives. No target: straight ahead
+  launchSword(from, t) {
+    const g = this.game, col = 0x8fc8ff, blade = makeForceBlade(col), f = this.facing().clone();
+    const born = g.time, pos = from.clone(), aim = new THREE.Vector3(), dir = f.clone();
+    let flying = false, went = 0, last = g.time;
+    blade.position.copy(pos);
+    blade.scale.setScalar(0.01);
+    g.fx.flash(from, col, 0.15);
+    g.fx.add(blade, 3, (it) => {
+      const now = g.time, dt = Math.min(0.05, now - last);
+      last = now;
+      if (g.campaign?.modal) { it.life = 0; return; }
+      const live = t && t.hittable && !t.dead;
+      if (live) { t.chestPos(aim); dir.subVectors(aim, pos); }
+      const d = live ? dir.length() : Infinity;
+      if (live && d > 1e-3) dir.divideScalar(d);
+      if (!flying) {
+        blade.scale.setScalar(Math.min(1, Math.max(0.01, (now - born) / 0.06)));
+        if (now - born >= SWORD_HOVER) { flying = true; g.audio.sfx('sabSwing', 0.35, 1.5, 0); }
+      } else {
+        const step = SWORD_SPEED * dt;
+        if (d <= step + 0.3) {
+          _v.subVectors(t.pos, this.pos).setY(0).normalize();
+          t.takeHit({ dmg: SUMMON.dmg * this.dmgMul(SUMMON), dir: _v.clone(), push: SUMMON.push, juggle: SUMMON.juggle, stun: 0.3, gun: true });
+          g.onHit(t, SUMMON, false);
+          g.fx.sparks?.(aim.clone(), col, 4, 2.5, 0.08);
+          it.life = 0;
+          return;
+        }
+        pos.addScaledVector(dir, step);
+        if ((went += step) > 30) { it.life = 0; return; }
+      }
+      blade.position.copy(pos);
+      blade.quaternion.setFromUnitVectors(_SX, dir); // the tip (+X) leads
+    });
   }
 
   fireGun(def, face = true) {

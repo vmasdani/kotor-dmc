@@ -753,7 +753,7 @@ export const VERGIL_ACTIONS = {
 // ---------- V (DMC5 pl0200): Vergil's Niman form, double-tap D-pad up ----------
 // assets/v_dmc5.json (tools/dmc5_v_filter.py + dmc5_retarget.py --mirror: V's cane hand is his
 // right, like Dante's sword hand). Indices = the FILTERED sets (scratchpad v_banks.txt).
-// Y = unseen saber cuts at the target, X = Force lightning, hold B = Force Storm (familiars.js;
+// Y = spectral saber cuts at the target, X = Force lightning, hold X = Griffon Thunder (familiars.js;
 // no familiars shown, user), cast on the move; Final Attack (def.execute) finishes stunned enemies.
 // The cane is the Yamato hilt with the blade never lit (stick.js cane).
 const VV = (bank, clip) => ({ bank: 'v_' + bank, clip });

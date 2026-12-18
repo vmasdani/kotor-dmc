@@ -25,7 +25,8 @@ export const SAP = { strike: 2.2 * BRK, jolt: 0.2 * BRK, grab: 0.5 * BRK, kick: 
 // Shield breakers (user): besides Djem So, every style has one or two committed moves of its own that take a
 // shield down as Djem So's blows do (the fist icon in the move lists, main.js FORM_CARDS). By the move's
 // name, per hit that lands, in the old scale (a soldier's shield 5, a heavy one 7, a boss's 11), times BRK below.
-// Soresu has Overture (SAP), its Force (EX) moves and the level 3 Charge Shot; Niman the level 3 Force Storm
+// Soresu has Overture (SAP), its Force (EX) moves and the level 3 Charge Shot; Niman the level 3 charged X (Griffon
+// Thunder's great bolt; the soldier's charged shot)
 export const BREAKERS = {
   ataru: { 'Helm Breaker': 2.6, 'Over Drive': 1.4 },                    // Over Drive: two cuts and their waves
   shiicho: { 'Whirlwind Finisher': 1.5, 'Revolver Finisher': 2.6 },     // the Whirlwind's finisher lands twice
@@ -34,8 +35,9 @@ export const BREAKERS = {
   tkPunch: { 'Real Impact': 1.8 },                                      // three blows on the way up
   tkKick: { 'Heat Up': 0.7 },                                           // every kick of the dance
 };
-// STORM_SAP: the level 3 Force Storm's slam, once per enemy: as a heavy breaker, no longer outright (user: Djem So the best)
-export const EX_SAP = 1.2 * BRK, SHOT_SAP = 2.6 * BRK, STORM_SAP = 2.6 * BRK;
+// THUNDER_SAP: Niman's level 3 charged X on its target, as a heavy breaker (user: Djem So the best). It was the level 3
+// Force Storm's slam until the storm was removed (user)
+export const EX_SAP = 1.2 * BRK, SHOT_SAP = 2.6 * BRK, THUNDER_SAP = 2.6 * BRK;
 export function breakerSap(form, def) {
   if (!def || form === 'djemso') return undefined;                      // Djem So: every blow already counts in full
   const v = BREAKERS[form]?.[def.name];
