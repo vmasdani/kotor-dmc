@@ -718,6 +718,7 @@ export const FORCEEDGE_BINDINGS = {
   feB2: VB('forceedge', 7), feB2Loop: VB('forceedge', 8),            // FE_ComboB_2_Start / _Loop (the thrusts)
   feB3: VB('forceedge', 10), feB3Loop: VB('forceedge', 11), feB3Fin: VB('forceedge', 12), // FE_ComboB_3_Start / _Loop / _Finish (the spin)
   streakStart: VB('forceedge', 23), streak: VB('forceedge', 25),      // FE_Stinger_Start / _Finish
+  feMS: VB('forceedge', 26), feMSLoop: VB('forceedge', 27), feMSFin: VB('forceedge', 28), // FE_Millionstab_Start / _Loop / _Finish
   highRoller: VB('forceedge', 14), highRollerUp: VB('forceedge', 15), // FE_Hightime / _Jump
   split: VB('forceedge', 16), splitLand: VB('forceedge', 18),         // FE_Helmbreaker_Start / _Finish
   payline: VB('forceedge', 16), paylineLand: VB('forceedge', 18),
@@ -857,42 +858,55 @@ export const YAMATO_ACTIONS = {
 export const FORCEEDGE_ACTIONS = {
   // blaster rifle: a three-round burst per press (replaces the repeating blaster)
   ...RIFLE,
+  // (user: Juyo hit softer than the other styles) its swings are long, so it landed fewer hits: 5 s of mashing Y did
+  // 208 against Makashi's 299. Base damage raised by about 80% (Combo A 6 -> 11 a cut, Combo B likewise)
   // two blades: A1 and A2 each land two hits (slash peaks 0.12 / 0.25 and 0.03 / 0.14)
   // noOffTrail (user): Combo A swings Force Edge alone, no trail off the Yamato hand
-  combo1: { name: 'Force Edge', noOffTrail: true, dmg: 6, hits: [[0.08, 0.17], [0.21, 0.3]], cancel: 0.32, pauseAt: 0.42, end: 0.5, next: 'combo2', pauseNext: 'vComboB1' }, // 136 f
-  combo2: { name: 'Force Edge', noOffTrail: true, dmg: 6, hits: [[0.01, 0.08], [0.11, 0.2]], cancel: 0.24, pauseAt: 0.36, end: 0.48, next: 'combo3', pauseNext: 'vComboB1' }, // 133 f
-  combo3: { name: 'Force Edge Finisher', noOffTrail: true, dmg: 18, push: 9, hits: [[0.01, 0.06], [0.2, 0.28]], cancel: 0.3, end: 0.34, next: null, pauseNext: undefined }, // 108 f
-  // Drive (lock, back-forward Y): FE_Drive's swings all land by 0.32 (motion profile: peaks 0.17 and
-  // 0.28-0.32, then only the recovery); the old third wave at 0.69 fired after the swing was over
-  // (user: a stray drive at the end). Two waves, the last the biggest
+  combo1: { name: 'Force Edge', noOffTrail: true, dmg: 11, hits: [[0.08, 0.17], [0.21, 0.3]], cancel: 0.32, pauseAt: 0.42, end: 0.5, next: 'combo2', pauseNext: 'vComboB1' }, // 136 f
+  combo2: { name: 'Force Edge', noOffTrail: true, dmg: 11, hits: [[0.01, 0.08], [0.11, 0.2]], cancel: 0.24, pauseAt: 0.36, end: 0.48, next: 'combo3', pauseNext: 'vComboB1' }, // 133 f
+  // (user) the last cut of Combo A hits harder, with the heavy-hit flash (lastHeavy), and Vergil holds the pose
+  // after it as in DMC5: no new attack until 0.55 (was 0.3)
+  combo3: { name: 'Force Edge Finisher', noOffTrail: true, dmg: 26, push: 9, hits: [[0.01, 0.06], [0.2, 0.28]], lastMul: 1.8, lastHeavy: true, cancel: 0.55, end: 0.62, next: null, pauseNext: undefined }, // 108 f
+  // Drive (lock, back-forward Y): FE_Drive's two quick swings (blade peaks 0.17 and 0.3), then (user: the last, slow
+  // horizontal drive was missing) the Over Drive: its wind-up and FE_OverDrive_Finish, the slow horizontal cut (the
+  // hand sweeps across at chest height, 0.13-0.2). Y held through the wind-up charges it first, as before. (The old
+  // third wave at 0.69 of FE_Drive came in its recovery, with no swing: user, a stray drive)
   backFwd: { anim: 'feDrive', kind: 'melee', name: 'Drive', skill: undefined, exByLv: undefined, dmg: 7, hits: [[0.15, 0.2], [0.28, 0.33]], range: 2.8, arc: 0.1, push: 3,
-    waves: [[0.17, 1], [0.3, 1.5]], waveDmg: 12, cancel: 0.6, end: 0.8, next: null, magnet: 6, follow: 'feOD', followAt: 0.36 },
-  // (user) Y still held after the two waves = Over Drive: the wind-up (played fast), the held pose
-  // charging up to 2 levels (chargeHold, as Dante's readied Drive), and on letting go the vertical
-  // cut: one tall wave, bigger per charge level (chargeWave: player.js fireWave)
+    waves: [[0.17, 1], [0.3, 1.2]], waveDmg: 12, cancel: 0.36, end: 0.36, next: null, magnet: 6, then: 'feOD' },
+  // the wind-up (played fast), the held pose charging up to 2 levels while Y stays held (chargeHold, as Dante's
+  // readied Drive), then the horizontal cut: one wide flat wave that crawls forward (DriveWave flat), bigger per
+  // charge level (chargeWave: player.js fireWave). (user: it is strong, so a long pause after it)
   feOD: { anim: 'feOD', kind: 'melee', name: 'Over Drive', hits: [], range: 3, speed: 1.6, cancel: 1, end: 1, then: 'feODHold', driveStart: true, noExceed: true, magnet: 6 },
   feODHold: { anim: 'feODHold', kind: 'melee', name: 'Over Drive', hits: [], range: 3, cancel: 1, end: 1, chargeHold: true, then: 'feODFin', noExceed: true, magnet: 6 },
-  feODFin: { anim: 'feODFin', kind: 'melee', name: 'Over Drive', dmg: 14, hits: [[0.12, 0.2]], range: 3.2, arc: 0.1, push: 6, waves: [[0.15, 2]], waveDmg: 14,
-    chargeWave: true, cancel: 0.4, end: 0.5, next: null, noExceed: true, magnet: 6, heavyFx: true },
+  feODFin: { anim: 'feODFin', kind: 'melee', name: 'Over Drive', dmg: 24, hits: [[0.13, 0.21]], range: 3.4, arc: -0.3, push: 8, waves: [[0.16, 1.8, 'flat']], waveDmg: 24,
+    chargeWave: true, cancel: 0.58, end: 0.62, next: null, noExceed: true, magnet: 6, heavyFx: true },
   // Y Y (pause) Y finisher (user: like Yamato's): ONE big slash with the flare. Motion profile of
   // FE_ComboB_1: the big swing peaks at 0.1-0.125, a second smaller one at 0.45-0.55; the action
   // ends before that second one
-  vComboB1: { anim: 'vComboB1', kind: 'melee', name: 'Combo B', dmg: 22, hits: [[0.09, 0.16]], range: 3.0, arc: 0.1, push: 6, cancel: 0.17, end: 0.3, next: 'feB2', magnet: 4,
+  vComboB1: { anim: 'vComboB1', kind: 'melee', name: 'Combo B', dmg: 34, hits: [[0.09, 0.16]], range: 3.0, arc: 0.1, push: 6, cancel: 0.17, end: 0.3, next: 'feB2', magnet: 4,
     fxAt: 0.11, fx: 'yamatoFinish' }, // 204 f
   // (user) then Y Y Y Y Y: FE_ComboB_2, the rapid forward thrusts (the Loop for as long as Y keeps
   // coming, at most maxLoops), then the spin (FE_ComboB_3: its root turns a full circle a loop) and
   // its finish. (user: the gap after the dual-blade slash was too long: the slash cancels as its
   // hit ends, the thrusts' wind-up plays fast)
-  feB2: { anim: 'feB2', kind: 'melee', name: 'Combo B', dmg: 6, push: 0.5, hits: [[0.75, 0.9]], range: 3.0, arc: 0.1, speed: 1.8, cancel: 1, end: 1, then: 'feB2Loop', magnet: 5 },
-  feB2Loop: { anim: 'feB2Loop', kind: 'melee', name: 'Combo B', dmg: 5, push: 0.4, hits: [[0.12, 0.22], [0.56, 0.66]], range: 3.0, arc: 0.1, cancel: 0.75, end: 1,
+  feB2: { anim: 'feB2', kind: 'melee', name: 'Combo B', dmg: 11, push: 0.5, hits: [[0.75, 0.9]], range: 3.0, arc: 0.1, speed: 1.8, cancel: 1, end: 1, then: 'feB2Loop', magnet: 5 },
+  feB2Loop: { anim: 'feB2Loop', kind: 'melee', name: 'Combo B', dmg: 10, push: 0.4, hits: [[0.12, 0.22], [0.56, 0.66]], range: 3.0, arc: 0.1, cancel: 0.75, end: 1,
     next: 'feB2Loop', then: 'feB3', maxLoops: 3, loopEnd: 'feB3', magnet: 5 },
-  // (user) the spin rises a little off the floor (launchSelf), and its cuts lift enemies with it
-  feB3: { anim: 'feB3', kind: 'melee', name: 'Combo B Spin', dmg: 6, push: 1, launch: 3, launchSelf: 6, hits: [[0.1, 0.9]], range: 3.2, arc: -1, cancel: 1, end: 1, then: 'feB3Loop' },
-  feB3Loop: { anim: 'feB3Loop', kind: 'melee', name: 'Combo B Spin', dmg: 6, push: 1, launch: 3, hits: [[0.1, 0.9]], range: 3.2, arc: -1, cancel: 1, end: 1,
+  // (user) the spin rises off the floor (launchSelf), and its cuts lift enemies with it. (user: higher, the blade
+  // still went through the floor) 9 m/s up (was 6: 0.7 m, back down before the loops), each loop pushes up again
+  // and the finish too, so it stays clear of the floor to the end
+  feB3: { anim: 'feB3', kind: 'melee', name: 'Combo B Spin', dmg: 11, push: 1, launch: 3, launchSelf: 9, hits: [[0.1, 0.9]], range: 3.2, arc: -1, cancel: 1, end: 1, then: 'feB3Loop' },
+  feB3Loop: { anim: 'feB3Loop', kind: 'melee', name: 'Combo B Spin', dmg: 11, push: 1, launch: 3, launchSelf: 3.5, hits: [[0.1, 0.9]], range: 3.2, arc: -1, cancel: 1, end: 1,
     then: 'feB3Loop', maxLoops: 2, loopEnd: 'feB3Fin' },
-  feB3Fin: { anim: 'feB3Fin', kind: 'melee', name: 'Combo B Finisher', dmg: 22, push: 10, launch: 6, hits: [[0.02, 0.12]], range: 3.4, arc: -1, cancel: 0.18, end: 0.25,
+  feB3Fin: { anim: 'feB3Fin', kind: 'melee', name: 'Combo B Finisher', dmg: 34, launchSelf: 3, push: 10, launch: 6, hits: [[0.02, 0.12]], range: 3.4, arc: -1, cancel: 0.18, end: 0.25,
     next: null, heavyFx: true },
-  streak: { name: 'Stinger', rootScale: 5 },                                     // ~7 m with the slash (clips: 1.29 + 0.79 m)
+  // (user) Y still held as the Stinger arrives: Million Stab (DMC5) instead of the Stinger's lunge: the thrusts loop
+  // while Y stays held (at most maxLoops), then the final stab
+  streak: { name: 'Stinger', rootScale: 5, thenHeld: 'feMS' },                   // ~7 m with the slash (clips: 1.29 + 0.79 m)
+  feMS: { anim: 'feMS', kind: 'melee', name: 'Million Stab', dmg: 6, push: 0.3, hits: [[0.4, 0.9]], range: 3.2, arc: 0.2, cancel: 1, end: 1, then: 'feMSLoop', noExceed: true, magnet: 6 },
+  feMSLoop: { anim: 'feMSLoop', kind: 'melee', name: 'Million Stab', dmg: 6, push: 0.3, hits: [[0, 0.45], [0.5, 0.95]], range: 3.2, arc: 0.2, cancel: 1, end: 1,
+    thenHeld: 'feMSLoop', then: 'feMSFin', maxLoops: 12, loopEnd: 'feMSFin', noExceed: true, magnet: 6 },
+  feMSFin: { anim: 'feMSFin', kind: 'melee', name: 'Million Stab', dmg: 20, push: 10, hits: [[0.08, 0.2]], range: 3.4, arc: 0.1, cancel: 0.45, end: 0.55, next: null, noExceed: true, heavyFx: true, magnet: 4 },
   streakSlash: { name: 'Stinger', hits: [[0.02, 0.12]], cancel: 1, end: 0.45, rootScale: 2.5 },                   // 79 f
   highRoller: { name: 'High Time', hits: [[0.36, 0.48]], followAt: 0.48, cancel: 0.55, end: 0.7 }, // 64 f, 0.41
   highRollerUp: { name: 'High Time' },

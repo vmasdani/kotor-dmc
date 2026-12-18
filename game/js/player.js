@@ -1425,7 +1425,7 @@ export class Player {
     }
     // Drive waves ([progress, size]) and one-off move effects (Void Slash)
     if (def.waves) {
-      while (this.wavesFired < def.waves.length && pr >= def.waves[this.wavesFired][0]) { this.fireWave(def, def.waves[this.wavesFired][1]); this.wavesFired++; }
+      while (this.wavesFired < def.waves.length && pr >= def.waves[this.wavesFired][0]) { const w = def.waves[this.wavesFired]; this.fireWave(def, w[1], w[2] === 'flat'); this.wavesFired++; }
     }
     if (def.throwAt != null && !this.thrownDone && pr >= def.throwAt) { this.thrownDone = true; this.throwSaber(); }
     if (def.fx && !this.fxDone && pr >= (def.fxAt || 0)) {
@@ -1684,13 +1684,13 @@ export class Player {
   }
 
   // Drive / Over Drive wave (specials.js): Dante's red, Force Edge's blue
-  fireWave(def, size = 1) {
+  fireWave(def, size = 1, flat = false) {
     const g = this.game, f = this.facing();
     const from = new THREE.Vector3(this.pos.x + f.x * 0.8, this.pos.y, this.pos.z + f.z * 0.8);
     const color = g.moveset === 'dante' || g.moveset === 'staff' ? 0xff4a30 : 0x6fb0ff;
     if (g.moveset === 'dante' || def.chargeWave) size *= 1 + 0.3 * (this.driveLv || 0); // (Shii-Cho's Drive has no readied charge) // readied Drive: bigger waves
     const dmg = (def.waveDmg || 12) * size * this.dmgMul(def) * (def.exceed ? TUNING.exceedDmgMul : 1);
-    (this.waves ||= []).push(new DriveWave(g, from, f, { dmg, size, color, name: def.name, push: 3 + 2 * size, sap: breakerSap(this.form, def) }));
+    (this.waves ||= []).push(new DriveWave(g, from, f, { dmg, size, color, name: def.name, push: 3 + 2 * size, sap: breakerSap(this.form, def), flat }));
     g.audio.sfx('swingBig', 0.7, 1.15 - 0.1 * size);
     g.shake?.(0.08 * size);
   }

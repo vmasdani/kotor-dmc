@@ -15,11 +15,16 @@ const _home = new THREE.Vector3(), _w = new THREE.Vector3(), _to = new THREE.Vec
 const disposeTree = (o) => o.traverse((n) => { if (!n.isSprite) n.geometry?.dispose(); n.material?.dispose(); });
 
 export class DriveWave {
-  constructor(g, from, dir, { dmg, size = 1, color = 0xff5040, name = 'Drive', push = 4, sap }) {
-    this.g = g; this.dmg = dmg; this.sap = sap; // sap: a shield breaker's wave (eshield.js) this.size = size; this.push = push; this.name = name; this.color = color;
+  // flat: lying on its side (Juyo's third Drive, the slow horizontal sweep)
+  constructor(g, from, dir, { dmg, size = 1, color = 0xff5040, name = 'Drive', push = 4, sap, flat = false }) {
+    // (these sat behind the sap comment: size was undefined, the hit radius NaN, and every wave hit every enemy
+    // at its height on its first frame, anywhere on the map)
+    this.g = g; this.dmg = dmg; this.sap = sap; // sap: a shield breaker's wave (eshield.js)
+    this.size = size; this.push = push; this.name = name; this.color = color;
     this.dir = dir.clone().setY(0).normalize();
     this.pos = from.clone();
-    this.speed = 22; this.life = 0.7; this.max = 0.7;
+    // flat (user: much slower, as DMC5's last Drive): it crawls forward, and lasts long enough to go as far
+    this.speed = flat ? 7 : 22; this.life = this.max = flat ? 1.8 : 0.7;
     this.hit = new Set();
     this.left = g.world?.wallDist ? g.world.wallDist(_v.copy(from).setY(from.y + 0.8), this.dir, this.speed * this.life + 1) : Infinity;
     const grp = new THREE.Group(), h = 2.0 * size, w = 0.9 * size;
@@ -33,6 +38,7 @@ export class DriveWave {
     grp.add(this.glow);
     grp.position.copy(this.pos).setY(this.pos.y + h * 0.45);
     grp.lookAt(_v.copy(grp.position).add(this.dir));
+    if (flat) { grp.rotateZ(Math.PI / 2); grp.position.y = this.pos.y + 1.0; }
     this.mesh = grp;
     g.scene.add(grp);
     this.dead = false;

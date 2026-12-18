@@ -53,6 +53,10 @@ const LM_FILL = { m12aa: 0.1, 'k2/003ebo': 0.1, '003ebo': 0.1, m14ae: 0.1, 'k2/6
 // well lit in the next (user: Jekk'Jekk Tarr, the Taris sewers, the enclave sublevel, the Shadowlands and Malachor V were too dark). How many times
 // brighter the darkest parts get, on top of the gain
 const LM_LIFT = { m12aa: 1, 'k2/003ebo': 1, '003ebo': 1, 'k2/610dan': 2.6, 'k2/605dan': 0.6, m15aa: 0.5, m05aa: 1.6, m05ab: 1.6, 'k2/304nar': 2.5, 'k2/305nar': 0.8, m24aa: 1.6, m25aa: 2.5, 'k2/901mal': 2, 'k2/902mal': 2.8, 'k2/903mal': 0.6, 'k2/904mal': 0.8, 'k2/906mal': 1 };
+// (user: the Refugee Sector and the Docks were too dark: on screen 10-22 against the Ebon Hawk's 51) about 50 now
+Object.assign(LM_GAIN, { 'k2/301nar': 2.2, 'k2/302nar': 3, 'k2/303nar': 3 });
+Object.assign(LM_LIFT, { 'k2/301nar': 2, 'k2/302nar': 2.5, 'k2/303nar': 2.5 });
+Object.assign(LM_FILL, { 'k2/301nar': 0.05, 'k2/302nar': 0.08, 'k2/303nar': 0.08 });
 Object.assign(LM_FILL, { 'k2/610dan': 0.06, m05aa: 0.05, m05ab: 0.05, 'k2/304nar': 0.05, m24aa: 0.04, m25aa: 0.07, 'k2/901mal': 0.07, 'k2/902mal': 0.06, 'k2/906mal': 0.04 });
 
 function fillLight(mat, fill, lift) {
