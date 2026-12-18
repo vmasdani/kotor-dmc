@@ -31,7 +31,8 @@ import { K2_KINDS, K2_MAPS } from './campaign_k2.js';
 import { K2B_KINDS, K2B_MAPS } from './campaign_k2b.js';
 import { K2C_KINDS, K2C_MAPS } from './campaign_k2c.js';
 import { btnTag, btnTags, STYLES, styleIcon, styleOfForm, DpadView, StyleTutor, storyLoadout, gunOf, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
-import { maybeShield, SAP } from './eshield.js';
+import { maybeShield, SAP, SHOT_SAP } from './eshield.js';
+import { staleWatch } from './stalemate.js';
 import { loadLife, lifeModels, fetchSome } from './life.js';
 
 // spawn points come from kotor_map.ps1 (centre of the largest walkable room)
@@ -406,7 +407,7 @@ class PlantedCharge {
       if (dir.lengthSq() < 0.01) dir.set(e.pos.x - g.player.pos.x, 0, e.pos.z - g.player.pos.z);
       if (dir.lengthSq() < 1e-4) dir.copy(g.player.facing());
       e.takeHit({ dmg: dmg * (e === this.host ? 1 : 0.7), dir: dir.normalize(), push: 6, launch: 5 + this.level, stun: 1.2,
-        sap: this.def.blast ? SAP.blast[this.level - 1] * (e === this.host ? 1 : 0.7) : undefined });
+        sap: this.def.blast ? SAP.blast[this.level - 1] * (e === this.host ? 1 : 0.7) : this.level >= 3 ? SHOT_SAP : undefined }); // a level 3 Charge Shot breaks shields too
       g.onHit(e, { kind: 'gun', name: 'Detonation', dmg, noStop: true }, false);
     }
     const ball = fxSprite('fx_flare02', 0xff5a28, 1), wave = fxSprite('fx_lensring', 0xffa070, 1);
@@ -1796,6 +1797,7 @@ class Game {
     this.time += dt;
 
     this.player.update(dt, input);
+    staleWatch(this); // Niman's stun (stalemate.js)
     for (const e of this.enemies) if (!e.removed) e.update(dt, this.player);
     for (const a of this.allies) a.update(dt, this.player);
     for (const b of this.bolts) b.update(dt, this.player);
@@ -2206,26 +2208,29 @@ class OptionsMenu {
   }
 }
 
+// the mark of a shield-breaking move (user: a fist, like Bao-Dur's skill): KOTOR 2's own picture of his Shield Breaker
+// feat; a row's third field in FORM_CARDS, true or the name of the move that does it (eshield.js BREAKERS)
+const BRK_ICON = '<img class="sic brk" alt="" title="Shield breaker" src="assets/kotor/k2/ui/if_shieldbreak.png" onerror="this.outerHTML=\'<span class=brk>&#9994;</span>\'">';
 // Styles page: seven lightsaber forms (Vergil: Makashi / Niman = V) (Nero: Soresu / Djem So = Tomboy; Dante: Ataru / Shii-Cho), each with a DMC hunter's soul
 const FORM_CARDS = [
   { key: 'D-pad ◀ / 1', title: 'Nero', form: 'Form III · Soresu', color: '#5fa8ff',
     lore: 'The defensive form. Born when blasters became common, Soresu keeps the blade tight to the body and turns every bolt and blow aside, outlasting the enemy until an opening comes. Its masters were said to be all but untouchable.',
     soul: 'A hot-headed outcast with a borrowed arm and something to prove. He takes the hit, revs the blade, and answers twice as hard: the wall that hits back.',
     stats: ['Damage taken −25%', 'Guard stops bolts from every side'],
-    abilities: [['Red Queen combos', 'Y chains, pause combos B, C and D'], ['Force Charge', 'LT / E revs the blade: the next move becomes a Force move (Force Streak, Force High Roller, Force Split)'],
-      ['Charge Shot', 'hold X: the gun hand glows; release fires a big bolt, straight and fast, that bursts where it lands. From level 2 a charge sticks to the target, blinks red and blows up after a few seconds'], ['Force Lightning', 'B: arcs into up to 3 enemies (soldier, before Dantooine: a drone throws the electric strike); hold B, then let go: three charge levels (1.2 s each) for a bigger bomb; he lunges, plants an explosive charge on an enemy within arm\'s reach and kicks off; too far away and it misses'],
+    abilities: [['Red Queen combos', 'Y chains, pause combos B, C and D'], ['Force Charge', 'LT / E revs the blade: the next move becomes a Force move (Force Streak, Force High Roller, Force Split)', 'any Force move'],
+      ['Charge Shot', 'hold X: the gun hand glows; release fires a big bolt, straight and fast, that bursts where it lands. From level 2 a charge sticks to the target, blinks red and blows up after a few seconds', 'the level 3 charge, as it blows up'], ['Force Lightning', 'B: arcs into up to 3 enemies (soldier, before Dantooine: a drone throws the electric strike); hold B, then let go: three charge levels (1.2 s each) for a bigger bomb; he lunges, plants an explosive charge on an enemy within arm\'s reach and kicks off; too far away and it misses'],
       ['Streak · High Roller · Split', 'lock-on + direction + Y'], ['Shuffle', 'lock-on, back then forward + Y: step back, lunge; charged = EX Shuffle for that level'],
       ['Snatch', 'lock-on + B: grappling hook, or a Force pull as a Jedi']] },
   { key: 'D-pad ◀ ◀ / 1 1 (double tap)', title: 'Nero · Tomboy', form: 'Form V · Djem So', color: '#ff8a30',
     lore: 'The brute-strength form. Djem So meets every blow head-on and answers with raw power: heavy, committed strikes that batter through a guard instead of slipping past it. Its masters held the ground and made the enemy break on them.',
     soul: 'Nero with the limiter off: the Tomboy breaker floods Red Queen with power and the blade grows a guard of its own. Every swing lands like a hammer, and there is no holding back to charge it.',
     stats: ['Damage x2.4', 'Air damage x1.8', 'Damage taken −5%', 'Guard: front only', 'No Force Charge / Overcharge'],
-    abilities: [['Tomboy combo', 'Y: right, left, third strike, two-hit finisher; every hit flares with a heavy pause'],
-      ['Tomboy Streak', 'lock-on + forward + Y: the slash comes out at once as Nero flies forward and up at the target'],
-      ['Tomboy Split', 'in the air, lock-on + back + Y: a diving smash'], ['Air slash', 'Y in the air: the Tomboy cut opens the aerial rave'],
-      ['Shield breaker', 'enemies with a light blue bar wear an energy shield: Djem So breaks it in a hit or two, everything else slowly'],
+    abilities: [['Tomboy combo', 'Y: right, left, third strike, two-hit finisher; every hit flares with a heavy pause', true],
+      ['Tomboy Streak', 'lock-on + forward + Y: the slash comes out at once as Nero flies forward and up at the target', true],
+      ['Tomboy Split', 'in the air, lock-on + back + Y: a diving smash', true], ['Air slash', 'Y in the air: the Tomboy cut opens the aerial rave', true],
+      ['Shield breaker', 'enemies with a light blue bar wear an energy shield: every Djem So blow breaks it down, a few solid hits in all. The other styles have one or two marked moves each; everything else wears it slowly', true],
       ['Cross-guard', 'a Jedi\'s saber grows two short vents at the hilt; a soldier swings KOTOR\'s long sword'],
-      ['Charge Shot · High Roller', 'as Soresu (no Snatch: Soresu only); lock-on + B = Force Lightning']] },
+      ['Charge Shot · High Roller', 'as Soresu (no Snatch: Soresu only); lock-on + B = Force Lightning', true]] },
   { key: 'D-pad ▶ / 2', title: 'Dante', form: 'Form IV · Ataru', color: '#ff5a4a',
     lore: 'The aggressive form. Ataru draws on the Force to fuel acrobatics: leaps, flips and spinning strikes from every angle, overwhelming the foe before they can answer. Strong in the open, it leaves little room for defence.',
     soul: 'A grinning demon hunter who never stops moving and never takes anything seriously, least of all the fight. Hits harder, takes harder, and enjoys every second.',
@@ -2234,8 +2239,8 @@ const FORM_CARDS = [
       ['Swordmaster (Devil Sword Dante)', 'B (ground or air): summoned swords strike from behind Dante, like DSD; lock-on + back + B = Round Trip'],
       ['Spiral Swords', 'hold B: spinning Force swords for 10 s (attack drones as a soldier)'],
       ['Sword Lunge', 'lock-on + forward + B: six summoned swords fan out behind Dante and lunge into the target (a drone volley as a soldier)'],
-      ['Dance Macabre', 'lock-on, back then forward + B'], ['Stinger · High Time · Helm Breaker', 'lock-on + direction + Y'],
-      ['Drive · Over Drive', 'lock-on, back then forward + Y: wind up and cut a ground wave (keep Y held to ready it: bigger waves); Y again = Over Drive, two more'],
+      ['Dance Macabre', 'lock-on, back then forward + B'], ['Stinger · High Time · Helm Breaker', 'lock-on + direction + Y', 'Helm Breaker'],
+      ['Drive · Over Drive', 'lock-on, back then forward + Y: wind up and cut a ground wave (keep Y held to ready it: bigger waves); Y again = Over Drive, two more', 'Over Drive, cuts and waves'],
       ['Force Charge', 'LT / E: the next move hits as a Force move']] },
   { key: 'D-pad ▶ ▶ / 2 2 (double tap)', title: 'Dante · King Cerberus', form: 'Form I · Shii-Cho', color: '#ffd166',
     lore: 'The first form, and the oldest. Shii-Cho was made for battlefields, not duels: wide, sweeping cuts that keep a ring of enemies at bay, and strikes meant to disarm rather than kill. Simple to learn, endless to master.',
@@ -2244,9 +2249,9 @@ const FORM_CARDS = [
     abilities: [['Double blade', 'a double-bladed lightsaber (a quarterstaff as a soldier) with the staff moves of Dante\'s King Cerberus'],
       ['Combo A · Combo B', 'Y Y Y; Y Y (pause) Y Y Y Y: spinning cuts with a heavy finish'],
       ['Pole Spin', 'Y (pause) Y: plants the staff and swings round it; mash Y to stay up, then the finisher'],
-      ['Whirlwind', 'lock-on, back then forward + Y: the staff spins all around you; mash Y to keep it going'],
+      ['Whirlwind', 'lock-on, back then forward + Y: the staff spins all around you; mash Y to keep it going', 'the finisher'],
       ['Rush Vault', 'lock-on + forward + Y: charge in and vault through the enemy'],
-      ['Revolver', 'in the air, Y Y: spin with the staff, then slam into the ground; mash Y to stay up longer'],
+      ['Revolver', 'in the air, Y Y: spin with the staff, then slam into the ground; mash Y to stay up longer', 'the slam'],
       ['Disarm', 'a trooper cut by any Shii-Cho swing drops his aim and can\'t shoot for 3 s'],
       ['Auto-block', 'bolts are stopped from every side without lock-on: a saber sends them back; without one a small droid floats beside you and stops them'],
       ['Trickster', 'B (tap): dash in any direction; hold B = Spiral Swords (soldier: attack drones); air B = Sky Star (air dash, once per jump); lock-on + forward + B = Air Trick; lock-on, back then forward + B = Ground Trick (in the air: Air Trick). Shii-Cho is the Trickster form: no summoned swords'],
@@ -2258,17 +2263,19 @@ const FORM_CARDS = [
     abilities: [['Iaido', 'double-bladed saber that ignites only on the cut (as a soldier, a telescoping quarterstaff: a short hilt until the cut extends it); the opening hilt strikes stay dark'],
       ['Rapid Slash', 'lock-on + forward + Y: dash straight through the enemy, leaving a streak; keep Y held and, if the dash reaches the enemy, it becomes Rising Star: Vergil stops at it, launches it and rises after it'], ['Combo C', 'Y Y Y, pause, then keep pressing Y: a flurry of cuts for as long as Y keeps coming, then the finisher'], ['Summoned Swords', 'tap X: three spectral blades fly at the target (Force powers off: three-round rifle burst)'],
       ['Sword Shield', 'tap X = Summoned Swords; hold X: a turning ring of flat swords guards you for 5 s: stops bolts, blunts blows, cuts whoever comes close (soldier: drone shots and a spinning drone ring)'],
-      ['Void Slash', 'lock-on, back then forward + Y: one huge cut that splits the space in front'],
-      ['Trick', 'B with the stick: dash; B alone = Trick Up; in the air, B = Trick Down (teleport to the ground); lock-on + B = Trick to the ground in front of the target'], ['Helm Splitter', 'in the air, lock-on + back + Y'], ['Force Charge', 'LT / E']] },
+      ['Void Slash', 'lock-on, back then forward + Y: one huge cut that splits the space in front', true],
+      ['Trick', 'B with the stick: dash; B alone = Trick Up; in the air, B = Trick Down (teleport to the ground); lock-on + B = Trick to the ground in front of the target'], ['Helm Splitter', 'in the air, lock-on + back + Y', true], ['Force Charge', 'LT / E']] },
   { key: 'D-pad ▲ ▲ / 3 3 (double tap)', title: 'V · Unseen Force', form: 'Form VI · Niman', color: '#9a7cff',
     lore: 'The moderate form, the diplomat\'s form. Niman balances every earlier form and leaves the mind free for the Force itself: its masters fought as much with telekinesis and lightning as with the blade, the saber only one tool among many.',
     soul: 'A poet who points with his cane and lets the Force do the cutting: unseen blades, lightning from an open hand, and he never stops walking while they land.',
-    stats: ['Attacks cast on the move', 'Hold Y / X: charged', 'Guard always up on lock-on (all sides): a ring of sabers, a soldier\'s drones', 'Cane finisher kills enemies at 35% health or less'],
+    stats: ['Attacks cast on the move', 'Hold Y / X: charged', 'Guard always up on lock-on (all sides): a ring of sabers, a soldier\'s drones', 'Attacks stun instead of killing: the cane finishes'],
     abilities: [['Phantom Cuts', 'Y Y Y: unseen saber cuts land on the target: cut, double cut, spinning cuts around it. paced like Shadow (a press during a move waits for it). Lock-on + forward + Y = Piercer (a spear of Force drives through the target); lock-on, back then forward + Y = Hedgehog (spikes burst all around it); lock-on + back + Y = rising cut; in the air, Y = air cut'],
       ['Phantom Blades', 'hold Y, release: a storm of unseen blades around the target, heavy last cut'],
       ['Force Lightning', 'X: three bolts from the hand; lock-on + forward + X = Griffon Strike, a lightning line through the target and everyone behind it; hold X = Chain Lightning, a heavy bolt that arcs on to 4 more enemies'],
-      ['Force Storm', 'hold B: a slam at the target, then lightning strikes around it for 7 s (25 s cooldown)'],
-      ['Final Attack', 'lock-on + B: V appears before the target and stabs with the cane; an enemy at 35% health or less dies outright (bosses take x3)'],
+      ['Force Storm', 'hold B, let go: a slam at the target, then lightning strikes around it for 7 s (25 s cooldown). The hold charges in three levels: 2 = a wider slam and a longer storm, 3 = the slam also breaks every energy shield it lands on', 'level 3'],
+      ['Final Attack', 'lock-on + B: V appears before the target and stabs with the cane: the only way he ends a stunned enemy'],
+      ['Stalemate', 'V\'s attacks never kill: an enemy with no health left freezes, white with static, for 8 s (a boss 5 s). End it with the cane, or it wakes with a fifth of its health (a boss a tenth). Teammates leave it to you; another style kills it as always'],
+      ['Royal Fork', 'lock-on + back + B: a spectral saber drops through every stunned enemy at once (a soldier: his drones fire on them)'],
       ['Soldier', 'without Force powers: droid fire and steel cuts, Orbital Strike for the storm']] },
   { key: 'D-pad ▼ / 4', title: 'Vergil · Force Edge', form: 'Form VII · Juyo', color: '#ff3a6a',
     lore: 'The most demanding form, often called the most vicious. Juyo channels raw emotion through strict discipline into unpredictable, relentless attacks. Few Jedi were permitted to learn it; it walks the edge of the dark side.',
@@ -2276,15 +2283,15 @@ const FORM_CARDS = [
     stats: ['Damage +40%', 'Air damage +10%', 'Damage taken +25%', 'Lightsaber guard stops bolts from every side with a quick spin'],
     abilities: [['Dual blades', 'red saber + short blue saber (vibrosword + short sword as a soldier); opening swings hit twice'],
       ['Force Push', 'B, from Dantooine on: a cone that blasts enemies off their feet'], ['Summoned Swords', 'tap X; hold X = Sword Shield (soldier: drone shots and a spinning drone ring)'], ['Trick', 'lock-on + B: to the ground in front of the target; in the air, B = Trick Down (teleport to the ground)'], ['Combo B', 'Y Y, pause, Y, then keep pressing Y: rapid forward thrusts, then a rising spin that lifts enemies, and its finisher'],
-      ['Drive', 'lock-on, back then forward + Y: two swings, two waves; keep Y held = Over Drive: hold to charge, let go for a vertical cut with one big wave'],
-      ['Helm Breaker', 'in the air, lock-on + back + Y'], ['Force Charge', 'LT / E']] },
+      ['Drive', 'lock-on, back then forward + Y: two swings, two waves; keep Y held = Over Drive: hold to charge, let go for a vertical cut with one big wave', 'Over Drive'],
+      ['Helm Breaker', 'in the air, lock-on + back + Y', true], ['Force Charge', 'LT / E']] },
   { key: 'D-pad ▼ ▼ / 4 4 (double tap)', title: 'Dante · Balrog', form: 'Echani', color: '#ff9a5a',
     lore: 'The unarmed art of the Echani, who hold that you only know someone once you have fought them. Fists, feet and balance against blade and blaster, for those who would fight with nothing in their hands.',
     soul: 'Dante with the sword left at home: bare hands, one fight in two styles, switching between boxing and capoeira mid-combo, and he burns hotter the longer he keeps hitting.',
     stats: ['Damage +10%', 'Two modes: Punch and Kick', 'Flare-up: x2 damage for 30 s'],
     abilities: [['Punch', 'Y Y Y Y jabs (Y Y, pause, Y = body blows); lock-on + forward + Y = hook, Y again = second strike; back then forward + Y = Corkscrew Blow; air Y = punch combo'],
-      ['Kick', 'Y Y Y = Combo A; Y Y, pause, Y Y Y Y Y = Combo B (seven kicks); lock-on + forward + Y = Updraft; back then forward + Y = Whirlwind Kick; air Y = Friction (homing dive kick); hold Y = Heat Up'],
-      ['Swordmaster (B)', 'Punch: B = Middle Break (one punch, then unseen blows keep landing on the target while you keep attacking), air B = Cruiser Dive, lock-on + forward + B = Minimum Dragon (B again: Rising Dragon, again: Divine Dragon), lock-on + back + B = Real Impact (flared only). Kick: B = Break Spiral (B again: more spins), air B = Firestorm, lock-on + back + B = Flint Wheel, lock-on + forward + B = Pyromania (flared only)'],
+      ['Kick', 'Y Y Y = Combo A; Y Y, pause, Y Y Y Y Y = Combo B (seven kicks); lock-on + forward + Y = Updraft; back then forward + Y = Whirlwind Kick; air Y = Friction (homing dive kick); hold Y = Heat Up', 'Heat Up'],
+      ['Swordmaster (B)', 'Punch: B = Middle Break (one punch, then unseen blows keep landing on the target while you keep attacking), air B = Cruiser Dive, lock-on + forward + B = Minimum Dragon (B again: Rising Dragon, again: Divine Dragon), lock-on + back + B = Real Impact (flared only). Kick: B = Break Spiral (B again: more spins), air B = Firestorm, lock-on + back + B = Flint Wheel, lock-on + forward + B = Pyromania (flared only)', 'Real Impact'],
       ['Switch', 'lock-on + back + Y: change mode with the Switch move, on the ground or in the air'],
       ['Flare-up', 'Punch: every 10 hits (the ring at the bottom left fills up). Kick: Heat Up (hold Y), flared by the end of the dance (cancellable from there). 30 s: the fists burn (red as a soldier, blue as a Jedi) and every hit does x2 damage; the ring runs down']] },
 ];
@@ -2597,7 +2604,8 @@ function startMenu() {
   cards.className = 'formCards';
   cards.innerHTML = FORM_CARDS.map((c) => '<div class="formCard" style="--fc:' + c.color + '"><div class="fcKey">' + c.key + '</div><h3>' + c.title +
     '</h3><div class="fcForm">' + styleIcon(Object.keys(STYLES).find((k) => c.form.includes(STYLES[k].name))) + c.form + '</div><p class="fcLore">' + c.lore + '</p><p class="fcSoul"><b>Inspiration · ' + c.title.replace(/ · .*/, '') + (c.title.includes('·') ? ' (' + c.title.split(' · ')[1] + ')' : '') + '</b> ' + c.soul + '</p><div class="fcStats">' + c.stats.map((s) => '<span>' + btnTags(s) + '</span>').join('') +
-    '</div><ul>' + c.abilities.map(([n, d]) => '<li><b>' + btnTags(n) + '</b>' + btnTags(d) + '</li>').join('') + '</ul></div>').join('');
+    '</div><ul>' + c.abilities.map(([n, d, brk]) => '<li><b>' + (brk ? BRK_ICON : '') + btnTags(n) + '</b>' + btnTags(d) + (typeof brk === 'string' ? ' <i class="brkNote">Breaks shields: ' + brk + '.</i>' : '') + '</li>').join('') +
+    '</ul>' + (c.abilities.some((a) => a[2]) ? '<p class="brkKey">' + BRK_ICON + 'breaks energy shields (the light blue bar)</p>' : '') + '</div>').join('');
   fm.appendChild(cards);
   btn('Back', () => { fm.style.display = 'none'; main.style.display = 'flex'; focus(main); }, fm);
   // loadout: cycling buttons (click / A = next, gamepad left / right = previous / next)

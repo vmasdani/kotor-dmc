@@ -15,8 +15,8 @@ const _home = new THREE.Vector3(), _w = new THREE.Vector3(), _to = new THREE.Vec
 const disposeTree = (o) => o.traverse((n) => { if (!n.isSprite) n.geometry?.dispose(); n.material?.dispose(); });
 
 export class DriveWave {
-  constructor(g, from, dir, { dmg, size = 1, color = 0xff5040, name = 'Drive', push = 4 }) {
-    this.g = g; this.dmg = dmg; this.size = size; this.push = push; this.name = name; this.color = color;
+  constructor(g, from, dir, { dmg, size = 1, color = 0xff5040, name = 'Drive', push = 4, sap }) {
+    this.g = g; this.dmg = dmg; this.sap = sap; // sap: a shield breaker's wave (eshield.js) this.size = size; this.push = push; this.name = name; this.color = color;
     this.dir = dir.clone().setY(0).normalize();
     this.pos = from.clone();
     this.speed = 22; this.life = 0.7; this.max = 0.7;
@@ -54,7 +54,7 @@ export class DriveWave {
       const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
       if (dx * dx + dz * dz > r * r || Math.abs(e.pos.y - this.pos.y) > 2) continue;
       this.hit.add(e);
-      e.takeHit({ dmg: this.dmg, dir: this.dir.clone(), push: this.push, launch: 0, stun: 0.6 });
+      e.takeHit({ dmg: this.dmg, dir: this.dir.clone(), push: this.push, launch: 0, stun: 0.6, sap: this.sap });
       g.onHit(e, { kind: 'melee', name: this.name, dmg: this.dmg }, false);
       g.fx.impact?.(e.chestPos(_c), this.color, 1.2);
     }

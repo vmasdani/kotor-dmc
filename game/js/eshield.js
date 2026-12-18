@@ -18,6 +18,24 @@ const GUN_MUL = 0.5;                      // blasters and teammates are poorer s
 // grab, kick and blast by charge level (level 1 opens a soldier, 2 a heavy one, 3 a boss)
 export const SAP = { strike: 2.2, jolt: 0.2, grab: 0.5, kick: 1, blast: [4, 7, 11] };
 
+// Shield breakers (user): besides Djem So, every style has one or two committed moves of its own that take a
+// shield down as Djem So's blows do (the fist icon in the move lists, main.js FORM_CARDS). By the move's
+// name, in solid Djem So hits per hit that lands; a soldier's shield is 5, a heavy one 7, a boss's 11.
+// Soresu has Overture (SAP), its Force (EX) moves and the level 3 Charge Shot; Niman the level 3 Force Storm
+export const BREAKERS = {
+  ataru: { 'Helm Breaker': 2.6, 'Over Drive': 1.4 },                    // Over Drive: two cuts and their waves
+  shiicho: { 'Whirlwind Finisher': 1.5, 'Revolver Finisher': 2.6 },     // the Whirlwind's finisher lands twice
+  makashi: { 'Void Slash': 3, 'Helm Splitter': 2.6 },
+  juyo: { 'Over Drive': 2.2, 'Helm Breaker': 2.6 },
+  tkPunch: { 'Real Impact': 1.8 },                                      // three blows on the way up
+  tkKick: { 'Heat Up': 0.7 },                                           // every kick of the dance
+};
+export const EX_SAP = 1.2, SHOT_SAP = 2.6, STORM_SAP = 99;              // STORM_SAP: outright, whatever the shield
+export function breakerSap(form, def) {
+  if (!def || form === 'djemso') return undefined;                      // Djem So: every blow already counts in full
+  return BREAKERS[form]?.[def.name] || (form === 'soresu' && def.exceed ? EX_SAP : undefined);
+}
+
 // how much of a shield one hit takes (h.sap: an Overture hit, as above): no single blow breaks it, and weak ones still count
 function wear(g, h) {
   if (h.sap) return h.sap;

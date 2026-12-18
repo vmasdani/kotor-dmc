@@ -232,6 +232,11 @@ body.photoClean > *:not(canvas) { visibility: hidden !important; }
 #dpadView .sic { display: block; width: 100%; height: 100%; }
 #tutor h2 .sic { width: 48px; height: 48px; margin: -6px 12px 0 0; }
 .formCard .fcForm .sic { width: 32px; height: 32px; margin-right: 8px; }
+/* shield breaker mark in the move lists (main.js BRK_ICON) */
+.formCard .brk { width: 18px; height: 18px; margin-right: 6px; }
+.formCard span.brk { font-size: 14px; }
+.formCard .brkNote { color: #ffb070; font-style: normal; }
+.formCard .brkKey { margin: 8px 0 0; font-size: 12px; opacity: 0.75; }
 #dpadView i.locked { opacity: 0.3; }
 #dpadView i.on { opacity: 1; background: var(--c); border-color: #fff; box-shadow: 0 0 10px var(--c); }
 #dpadView i.deny { animation: deny 0.4s; }

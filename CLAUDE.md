@@ -33,7 +33,8 @@ prop it is drawing).
 | familiars.js | Niman (V): unseen Force attacks / the soldier's droid |
 | enemy.js | ranged trooper, laser sight, bolts |
 | boss.js | FIGHTERS: melee enemies, bosses, teammates |
-| eshield.js | enemy energy shields |
+| eshield.js | enemy energy shields, BREAKERS (each style's shield-breaking moves) |
+| stalemate.js | Niman: enemies are stunned instead of killed, the cane finishes them |
 | campaign.js | campaign format (header), KOTOR 1 CAMPAIGNS, class Campaign (steps, dormant enemies, scenes, talk, save) |
 | campaign_k2.js, _k2b.js, _k2c.js | KOTOR 2 chapters, in story order; add to campaign.js's tables |
 | loadout.js | story loadout: styles and outfit per chapter, STYLES (icons), tutorials |

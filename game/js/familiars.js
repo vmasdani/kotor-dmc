@@ -7,15 +7,16 @@
 // = Piercing Bolt.
 import * as THREE from 'three';
 import { makeDrone } from './specials.js';
+import { STORM_SAP } from './eshield.js';
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 
 // one hit: damage scales with the player's form (dmgMul); small hits skip the hit pause
-export function nimanHit(g, p, e, from, { dmg, name, push = 1, launch = 0, stun = 0.5, juggle, heavy = false, gun = false }) {
+export function nimanHit(g, p, e, from, { dmg, name, push = 1, launch = 0, stun = 0.5, juggle, heavy = false, gun = false, sap, finish }) {
   _v.subVectors(e.pos, from).setY(0);
   if (_v.lengthSq() < 1e-6) _v.copy(p.facing());
   _v.normalize();
-  e.takeHit({ dmg: dmg * p.dmgMul(), dir: _v.clone(), push, launch, stun, juggle, gun });
+  e.takeHit({ dmg: dmg * p.dmgMul(), dir: _v.clone(), push, launch, stun, juggle, gun, sap, finish }); // sap: breaks shields (eshield.js); finish: ends a stunned enemy (stalemate.js)
   g.onHit(e, { kind: 'melee', name, dmg, noStop: !heavy, heavyFx: heavy, hitVol: 0.6 }, false);
 }
 
@@ -287,14 +288,39 @@ export function chainLightning(g, p, t, hand) {
 // no giant: an unseen slam where it lands, then lightning strikes from above on the enemies
 // around it every STORM_TICK for STORM_DUR s
 const STORM_DUR = 7, STORM_TICK = 0.45;
+// Royal Fork (lock-on + back + B, user: like V's, with spectral sabers): a blade drops through every stunned
+// enemy at once and ends them all (stalemate.js). A soldier's drones fire down on them instead
+export function royalFork(g, p) {
+  const list = g.enemies.filter((e) => e.stale && e.hittable && !e.dead);
+  if (!list.length) return false;
+  list.forEach((e, i) => p.vLater(0.16 + i * 0.07, () => {
+    if (!e.stale || e.dead || !e.hittable) return;
+    const to = e.chestPos(new THREE.Vector3()), from = to.clone();
+    from.y += 5.5;
+    to.y -= 0.9; // through the body, into the floor
+    if (g.force) { g.fx.spectralBlade(from, to, 0xb9a4ff); g.audio.sfx('sabSwing', 0.5, 1.3, 0); }
+    else { g.fx.tracer(from, to, 0xff5030); g.audio.sfx('blast', 0.45, 1.2); }
+    g.fx.flash(to, color(g), 1.3);
+    g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()), 0x9a7cff);
+    nimanHit(g, p, e, p.pos, { dmg: 10, name: 'Royal Fork', push: 3, stun: 1, heavy: true, finish: true });
+  }));
+  g.addStyle?.(20 * list.length, 'Royal Fork');
+  return true;
+}
+
 export class ForceStorm {
-  constructor(g, player, at) {
+  // level (user): how long B was held, 1 to 3. 2: a wider slam and a longer storm. 3: the slam also breaks
+  // every energy shield it lands on outright: Niman's shield breaker
+  constructor(g, player, at, level = 1) {
     this.g = g; this.p = player; this.pos = at.clone(); this.t = 0; this.tick = 0.5; this.dead = false;
-    this.slam(4.5, 24, 8);
+    this.level = level;
+    this.dur = STORM_DUR * (level > 1 ? 1.4 : 1);
+    this.slam(level > 1 ? 6 : 4.5, level > 2 ? 30 : 24, 8);
   }
   slam(r, dmg, launch) {
-    const g = this.g;
-    for (const e of enemiesNear(g, this.pos, r, 4)) nimanHit(g, this.p, e, this.pos, { dmg, name: g.force ? 'Force Storm' : 'Orbital Strike', push: 6, launch, stun: 1.2, heavy: true });
+    const g = this.g, sap = this.level > 2 ? STORM_SAP : undefined;
+    for (const e of enemiesNear(g, this.pos, r, 4)) nimanHit(g, this.p, e, this.pos, { dmg, name: g.force ? 'Force Storm' : 'Orbital Strike', push: 6, launch, stun: 1.2, heavy: true, sap });
+    if (sap) g.fx.shockwave?.(this.pos.clone().setY(this.pos.y + 0.2));
     g.fx.flash(this.pos.clone().setY(this.pos.y + 0.3), color(g), 2.4);
     g.fx.sparks?.(this.pos.clone().setY(this.pos.y + 0.3), color(g), 18, 7, 0.2, 0.4);
     g.shake(0.45);
@@ -304,13 +330,13 @@ export class ForceStorm {
     const g = this.g, p = this.p;
     if (p.dead) return this.kill();
     this.t += dt;
-    if (this.t >= STORM_DUR) return this.kill();
+    if (this.t >= this.dur) return this.kill();
     // drifts with the lock-on target
     const lt = p.locked && p.locked.hittable ? p.locked : null;
     if (lt) this.pos.lerp(lt.pos, Math.min(1, dt * 1.5));
     if ((this.tick -= dt) <= 0) {
       this.tick = STORM_TICK;
-      const list = enemiesNear(g, this.pos, 9, 5);
+      const list = enemiesNear(g, this.pos, this.level > 1 ? 11 : 9, 5);
       const e = list[Math.floor(Math.random() * list.length)];
       if (e) {
         const to = e.chestPos(new THREE.Vector3());

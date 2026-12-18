@@ -752,7 +752,7 @@ export const VERGIL_ACTIONS = {
 // assets/v_dmc5.json (tools/dmc5_v_filter.py + dmc5_retarget.py --mirror: V's cane hand is his
 // right, like Dante's sword hand). Indices = the FILTERED sets (scratchpad v_banks.txt).
 // Y = unseen saber cuts at the target, X = Force lightning, hold B = Force Storm (familiars.js;
-// no familiars shown, user), cast on the move; Final Attack (def.execute) finishes weakened enemies.
+// no familiars shown, user), cast on the move; Final Attack (def.execute) finishes stunned enemies.
 // The cane is the Yamato hilt with the blade never lit (stick.js cane).
 const VV = (bank, clip) => ({ bank: 'v_' + bank, clip });
 export const V_BINDINGS = {
@@ -775,9 +775,9 @@ export const V_BINDINGS = {
 // (familiars.js). The only full-body move is the cane finisher:
 export const NIMAN_ACTIONS = {
   // Final Attack (lock-on + B, player.js startFromInput): V appears in front of the target and stabs with the
-  // cane. execute: an enemy at or below 35% health dies outright (bosses take x3 instead)
+  // cane. execute: it ends an enemy V's attacks have stunned (stalemate.js); on anyone else it is a plain hit
   backFwd: { anim: 'vFinal', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true,
-    dmg: 10, hits: [[0.06, 0.14]], range: 2.6, arc: 0, push: 6, execute: 0.35, heavyFx: true, cancel: 0.3, end: 0.45, next: null, magnet: 0, noExceed: true },
+    dmg: 10, hits: [[0.06, 0.14]], range: 2.6, arc: 0, push: 6, execute: true, heavyFx: true, cancel: 0.3, end: 0.45, next: null, magnet: 0, noExceed: true },
 };
 // finishers end right after their last hit; their sheathing tails (sheath: [from, at], clip
 // progress) play on after `end`, cancellable by the stick or any press (player.js), and the blade

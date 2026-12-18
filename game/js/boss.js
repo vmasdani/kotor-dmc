@@ -337,12 +337,12 @@ export class Fighter {
   // otherwise stay close to the player. Enemies don't target allies and allies can't be hurt.
   _allyAI(dt, player) {
     const g = this.game, rng = this.cfg.ranged;
-    if (this.tgt && !this.tgt.targetable) this.tgt = null;
+    if (this.tgt && (!this.tgt.targetable || this.tgt.stale)) this.tgt = null; // stale: stunned by Niman, left for the cane (stalemate.js)
     if (!this.tgt || (this.retarget -= dt) <= 0) {
       this.retarget = 1;
       let best = 22;
       for (const e of g.enemies) {
-        if (!e.targetable || Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) > 25) continue;
+        if (!e.targetable || e.stale || Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) > 25) continue;
         const d = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
         if (d < best) { best = d; this.tgt = e; }
       }

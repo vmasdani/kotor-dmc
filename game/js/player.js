@@ -1,14 +1,14 @@
 // Nero-style player controller: locomotion, lock-on, input buffering with cancel windows,
 // Red Queen combos, Streak / High Roller, aerial rave, Split, Blue Rose, Snatch / Buster,
 // evasion with i-frames, enemy step. (The Exceed / rev system was removed by request.)
-import { SAP } from './eshield.js';
+import { SAP, breakerSap } from './eshield.js';
 import { STYLES, styleAt } from './loadout.js';
 import * as THREE from 'three';
 import { Animator } from './anim.js';
 import { StickFigure, NERO_BONES } from './stick.js';
 import { ACTIONS, TUNING, gunStagger, TOMBOY_ACTIONS } from './moves.js';
 import { SABER_COLORS } from './kotor.js';
-import { phantomCuts, lightningVolley, chainLightning, griffonStrike, ForceStorm, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
+import { phantomCuts, lightningVolley, chainLightning, griffonStrike, ForceStorm, royalFork, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
 import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone } from './specials.js';
 
 // Blue Rose arm = the weapon arm (32-35 clavicle..hand, fingers 36-51, mount/helper joints
@@ -77,6 +77,7 @@ const STYLE_BUTTONS = [['formLeft', 'left'], ['formRight', 'right'], ['formUp', 
 export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', staff: 'shiicho', yamato: 'makashi', forceedge: 'juyo', niman: 'niman', balrog: 'tkPunch', balrogKick: 'tkKick' };
 const TK_FLARE_HITS = 10, TK_FLARE_HOLD = 0.6, TK_FLARE_DUR = 30, TK_FLARE_MUL = 2; // (user) flared hits: x2 damage // Echani flare-up (DMC5 Balrog's Flush)
 const NIGHTMARE_CD = 25; // s between Force Storms (Niman, hold B)
+const STORM_HOLD = 0.5;  // s of holding B per charge level of the storm (3 levels)
 const V_CHARGE = 0.6;    // s held for a charged Niman cast
 // hitSfx (user): a blade hit, the vibroblade one even with a lightsaber equipped, not a blaster hit
 const SUMMON = { name: 'Summoned Swords', dmg: 1.8, push: 0.2, juggle: 1.2, kind: 'gun', hitSfx: ['hitBlade', 'hitBladeArmor'] };
@@ -385,10 +386,19 @@ export class Player {
     if ((ataru || g.moveset === 'niman') && input.down('devil')) {
       const before = this.devilHeld || 0;
       this.devilHeld = before + dt;
-      if (danteB && before < 0.5 && this.devilHeld >= 0.5) {
-        if (ataru) this.summonSpiral();
-        else if (g.time >= (this.nightmareReadyT || 0) && !this.storm) this.summonNightmare();
+      if (danteB && ataru && before < 0.5 && this.devilHeld >= 0.5) this.summonSpiral();
+      // Niman (user): the hold charges in three levels and the storm comes as B is let go. Level 3 breaks shields
+      if (danteB && !ataru && g.time >= (this.nightmareReadyT || 0) && !this.storm) {
+        const lv = chargeLevel(this.devilHeld, STORM_HOLD);
+        if (lv > chargeLevel(before, STORM_HOLD)) {
+          g.audio.sfx('parryBlast', 0.4, 1.1 + 0.25 * lv, 0);
+          g.fx.flash(this.pos.clone().setY(this.pos.y + 1.3), lv > 2 ? 0xffffff : 0x9a7cff, 0.25 + 0.15 * lv);
+        }
       }
+    }
+    if (g.moveset === 'niman' && input.released('devil')) {
+      const lv = chargeLevel(this.devilHeld || 0, STORM_HOLD);
+      if (lv > 0 && !this.lockHeld && !this.dead && g.time >= (this.nightmareReadyT || 0) && !this.storm) this.summonNightmare(lv);
     }
     // Nero, B (user): it acts as the button is let go. A tap: Overture, Soresu's lock-on Snatch. Charged for
     // PLANT_HOLD s or longer, lock-on or not, the claw: he lunges, plants a charge on an enemy within reach and kicks off
@@ -885,6 +895,8 @@ export class Player {
         // no longer does it), else Ground Trick (in the air: Air Trick). b.cmd, not cmd: cmd
         // turns back-forward into forward for every button but melee
         // V (Niman), lock-on + B: Final Attack, the cane finisher (lock, back-forward + Y is Hedgehog)
+        // lock-on + back + B: Royal Fork, every stunned enemy at once (nobody stunned: the Final Attack)
+        if (b.lock && g.moveset === 'niman' && b.cmd === 'back' && royalFork(g, this)) { g.onPlayerAction('royalFork', { name: 'Royal Fork' }); return true; }
         if (b.lock && g.moveset === 'niman' && !air) return this.startAction('backFwd');
         // Echani = DMC5 Balrog's B commands (moves.js). Punch: B = Middle Break, air B =
         // Cruiser Dive, lock-on + forward + B = Minimum Dragon (B again: Rising / Divine Dragon),
@@ -1584,10 +1596,8 @@ export class Player {
       this.hitSet.add(e);
       const dir = d > 0.01 ? _w.copy(_v).divideScalar(d) : _w.copy(f);
       let dmg = def.dmg * this.dmgMul(def);
-      // V's Final Attack (def.execute): an enemy at or below that share of its health is finished
-      // outright; a boss takes x3 instead
-      if (def.execute && !(e.shield > 0) && e.maxHp && e.hp <= e.maxHp * def.execute) {
-        dmg = 'poise' in e ? dmg * 3 : e.hp + 1; // duelists / bosses (boss.js Fighter): x3
+      // V's Final Attack (def.execute): the cane ends an enemy his attacks have stunned (stalemate.js)
+      if (def.execute && e.stale) {
         g.addStyle(60, 'Final Attack');
         g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()), 0x9a7cff);
         g.shake(0.35);
@@ -1597,7 +1607,8 @@ export class Player {
       const last = def.hits && this.hitWindow === def.hits.length - 1;
       if (last && def.lastMul) dmg *= def.lastMul;
       const launchV = (last && def.lastLaunch) || def.launch || 0;
-      e.takeHit({ dmg, dir, push: (last && def.lastPush) || def.push || 0, launch: launchV, juggle: def.juggle, stun: def.grand ? 1.6 : 0.7 });
+      e.takeHit({ dmg, dir, push: (last && def.lastPush) || def.push || 0, launch: launchV, juggle: def.juggle, stun: def.grand ? 1.6 : 0.7,
+        sap: breakerSap(this.form, def), finish: !!def.execute }); // sap: a shield breaker (eshield.js)
       // syncLaunch (Rising Star): rise with the launched enemy to the same height. Enemies fall at
       // 0.8 gravity (enemy.js), so the same peak needs launchV * sqrt(1 / 0.8) under full gravity
       if (def.syncLaunch && launchV) {
@@ -1635,7 +1646,7 @@ export class Player {
     const color = g.moveset === 'dante' || g.moveset === 'staff' ? 0xff4a30 : 0x6fb0ff;
     if (g.moveset === 'dante' || def.chargeWave) size *= 1 + 0.3 * (this.driveLv || 0); // (Shii-Cho's Drive has no readied charge) // readied Drive: bigger waves
     const dmg = (def.waveDmg || 12) * size * this.dmgMul(def) * (def.exceed ? TUNING.exceedDmgMul : 1);
-    (this.waves ||= []).push(new DriveWave(g, from, f, { dmg, size, color, name: def.name, push: 3 + 2 * size }));
+    (this.waves ||= []).push(new DriveWave(g, from, f, { dmg, size, color, name: def.name, push: 3 + 2 * size, sap: breakerSap(this.form, def) }));
     g.audio.sfx('swingBig', 0.7, 1.15 - 0.1 * size);
     g.shake?.(0.08 * size);
   }
@@ -1888,11 +1899,11 @@ export class Player {
     return this.fig.bonePos(NERO_BONES.lHand, new THREE.Vector3());
   }
   // hold B: Force Storm (no Nightmare shown): slam + lightning strikes around the target
-  summonNightmare() {
+  summonNightmare(level = 1) {
     const g = this.game, f = this.facing();
     const t = this.locked && this.locked.hittable ? this.locked : g.pickTarget(this.pos, f, 18, 0.3);
     const at = t ? t.pos.clone() : this.pos.clone().addScaledVector(f, 4);
-    this.storm = new ForceStorm(g, this, at);
+    this.storm = new ForceStorm(g, this, at, level);
     this.nightmareReadyT = g.time + NIGHTMARE_CD;
     g.onPlayerAction('nightmare', { name: g.force ? 'Force Storm' : 'Orbital Strike' });
   }
@@ -2224,7 +2235,7 @@ export class Player {
         if (e) {
           e.release();
           // air slam: driven straight down into the floor
-          e.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: this.facing().clone(), push: def.push, launch: def.slamDown ? 0 : def.launch, juggle: def.slamDown ? -24 : undefined, stun: 1.4 });
+          e.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: this.facing().clone(), push: def.push, launch: def.slamDown ? 0 : def.launch, juggle: def.slamDown ? -24 : undefined, stun: 1.4, sap: breakerSap(this.form, def) });
           this.lastHitTime = g.time;
           g.onHit(e, def, false, true);
           g.hitstop = Math.max(g.hitstop, 0.22); // the slam lands: a longer freeze (user)
@@ -2326,7 +2337,7 @@ export class Player {
         if (d > def.range || e.pos.y - this.pos.y > (def.landVReach ?? 3)) continue; // wide landing blast: dives rarely land dead on
         // an enemy still up in the air (landVReach: Split) is slammed down instead of launched
         const up = def.landVReach && e.pos.y - this.pos.y > 1;
-        e.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: def.push, launch: up ? 0 : def.launch, juggle: up ? -22 : undefined, stun: 1 });
+        e.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: def.push, launch: up ? 0 : def.launch, juggle: up ? -22 : undefined, stun: 1, sap: breakerSap(this.form, def) });
         g.onHit(e, def, false);
       }
       // Djem So (Tomboy) is the exception (user): the landing sends a shockwave over the ground
