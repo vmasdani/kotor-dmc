@@ -39,7 +39,7 @@ prop it is drawing).
 | loadout.js | story loadout: styles and outfit per chapter, STYLES (icons), tutorials |
 | life.js | a module's props, doors, neutral NPCs |
 | world.js, nav.js | area meshes, collision, wallDist / clearLine; walkmesh grid and A* |
-| kotor.js, kfx.js, anim.js, robe.js | KOTOR models and animation, effect sprites, DMC clips, robe cloth |
+| kotor.js, kfx.js, anim.js, robe.js | KOTOR models and animation, lip sync (Lips), effect sprites, DMC clips, robe cloth |
 | audio.js | sfx, voices (voiceFor), music |
 | minimap.js, movies.js, kolto.js, browser.js, input.js, paddiagram.js | as named |
 

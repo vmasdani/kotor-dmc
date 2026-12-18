@@ -4,7 +4,8 @@
 #   game/assets/kotor/dlg/<dlg>.json   { e: [[speaker tag, text, vo file, [reply ids]]], r: [[text, [entry ids]]] }
 #   game/assets/audio/vo/<vo>.(mp3|wav)
 # An entry the game stages itself has a fifth field: { c: static camera number (.git CameraList), t: seconds
-# it stays up, a: [[participant tag, animation clip, loops]] }
+# it stays up, a: [[participant tag, animation clip, loops]], l: the voiced line's lip sync, [time, mouth shape,
+# time, mouth shape ...] (lips\*.mod; the shapes are the frames of the supermodel's 'talk' clip) }
 #
 # Usage:
 #   python kotor_dlg.py dump <dialog.tlk> <file.dlg>                      (read a conversation: node numbers, text)
@@ -56,6 +57,37 @@ class Tlk:
             return ''
         flags, snd, vv, pv, o, n, sl = struct.unpack_from('<I16sIIIIf', self.d, 20 + 40 * i)
         return self.d[self.off + o:self.off + o + n].decode('cp1252', 'replace')
+
+
+def lip_index(game):
+    # every .lip of the install by name (lips\<module>_loc.mod, ERF archives; type 3004)
+    out = {}
+    folder = os.path.join(game, 'lips')
+    for f in os.listdir(folder) if os.path.isdir(folder) else []:
+        if not f.lower().endswith('.mod'):
+            continue
+        d = open(os.path.join(folder, f), 'rb').read()
+        if d[:4] not in (b'MOD ', b'ERF '):
+            continue
+        n, keys, res = struct.unpack_from('<I', d, 16)[0], struct.unpack_from('<I', d, 24)[0], struct.unpack_from('<I', d, 28)[0]
+        for i in range(n):
+            name, _, typ = struct.unpack_from('<16sIH', d, keys + 24 * i)
+            if typ == 3004:
+                o, sz = struct.unpack_from('<II', d, res + 8 * i)
+                out[name.rstrip(b'\0').decode('ascii', 'replace').lower()] = d[o:o + sz]
+    return out
+
+
+def lip_keys(b):
+    # 'LIP V1.0', length (s), count, then count x (time, shape 0..15) -> [t, shape, t, shape ...]
+    if not b or b[:8] != b'LIP V1.0' or len(b) < 16:
+        return []
+    n = struct.unpack_from('<I', b, 12)[0]
+    out = []
+    for i in range(min(n, (len(b) - 16) // 5)):
+        t, s = struct.unpack_from('<fB', b, 16 + 5 * i)
+        out += [round(t, 2), s & 15]
+    return out
 
 
 def text(loc, tlk):
@@ -122,6 +154,7 @@ def build(game, ext, campaign_js, assets, pre=''):
         for root, _, files in os.walk(os.path.join(game, folder)):
             for f in files:
                 vo_index.setdefault(os.path.splitext(f)[0].lower(), os.path.join(root, f))
+    lips = lip_index(game)
     od, ov = os.path.join(assets, 'kotor', 'dlg', pre), os.path.join(assets, 'audio', 'vo', pre)
     os.makedirs(od, exist_ok=True)
     os.makedirs(ov, exist_ok=True)
@@ -192,6 +225,10 @@ def build(game, ext, campaign_js, assets, pre=''):
         g = read_gff(found[nm])
         st = [staging(e, anims) for e in g.get('EntryList', [])]
         sp_ = [speech(e, g.get('AlienRaceOwner', 0), k) for k, e in enumerate(g.get('EntryList', []))]
+        for i in u:
+            lk = lip_keys(lips.get(sp_[i])) if i < len(sp_) and sp_[i] else []
+            if lk:
+                st[i]['l'] = lk
         # the player's replies under each quoted line (KOTOR's numbered choices; the game shows them
         # with the one leading on preselected): e = [speaker, text, vo, [reply ids]], r = [text, [entry ids]]
         rs = sorted({j for i in u if i < len(E) for j in E[i][3] if j is not None and j < len(R)})

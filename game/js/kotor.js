@@ -419,6 +419,32 @@ function sampleP(k, t, out) {
   return out.set(a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f);
 }
 
+// KOTOR's lip sync. The supermodel's 'talk' clip (anim_lips.json) is not played: each of its 16 frames is one
+// mouth shape, and a line's .lip file (kotor_dlg.py, a line's `l`) says which shape the face has at each
+// moment of the recording. Only heads with the face bones (f_jaw_g ...) move: droids and helmets do not.
+const _qc = new THREE.Quaternion(), _vc = new THREE.Vector3();
+export class Lips {
+  constructor(model, clip) {
+    this.tracks = [];
+    for (const [name, tr] of Object.entries(clip?.nodes || {})) {
+      const i = model.byName.get(name);
+      if (i !== undefined) this.tracks.push({ n: model.nodes[i], q: tr.q || null, p: tr.p || null });
+    }
+    this.step = clip ? clip.length / 15 : 0;
+  }
+  get ok() { return this.tracks.length > 0; }
+  // the face f of the way from shape a to shape b (0..15)
+  pose(a, b, f) {
+    const ta = a * this.step, tb = b * this.step;
+    for (const tr of this.tracks) {
+      const o = tr.n.obj;
+      if (tr.q) { sampleQ(tr.q, tb, _qc); sampleQ(tr.q, ta, o.quaternion); o.quaternion.slerp(_qc, f); }
+      if (tr.p) { sampleP(tr.p, tb, _vc); sampleP(tr.p, ta, _v); o.position.copy(tr.n.restP).add(_v.lerp(_vc, f)); }
+    }
+  }
+  rest() { for (const tr of this.tracks) { tr.n.obj.quaternion.copy(tr.n.restQ); tr.n.obj.position.copy(tr.n.restP); } }
+}
+
 // Lightsaber blade for a KOTOR saber prop: the blade nodes (flag 0x800, "saber" in the JSON) mark
 // where it starts; the blade runs along the node's local +Z. White core + additive coloured glow.
 export const SABER_COLORS = { blue: 0x3d8bff, green: 0x3dff6a, red: 0xff2a2a, yellow: 0xffd43d, purple: 0xb04dff };

@@ -50,7 +50,7 @@ import { bossShield } from './eshield.js';
 import { Fighter, FIGHTERS } from './boss.js';
 import { Minimap } from './minimap.js';
 import { Life, fetchSome } from './life.js';
-import { fetchRetry } from './kotor.js';
+import { fetchRetry, Lips } from './kotor.js';
 import { KoltoTank } from './kolto.js';
 import { K2_CAMPAIGNS, K2_SPEAKERS } from './campaign_k2.js';
 import { K2B_CAMPAIGNS, K2B_SPEAKERS } from './campaign_k2b.js';
@@ -2847,6 +2847,23 @@ const $ = (id) => document.getElementById(id);
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const _v = new THREE.Vector3();
 
+// mouth shapes for a line without a .lip file, in the format of one: [time, shape, ...]. KOTOR's 16 shapes:
+// 0 ee, 1 eh, 2 schwa, 3 ah, 4 oh, 5 ooh, 6 y, 7 s, 8 f / v, 9 n, 10 th, 11 m / p / b (shut), 12 t / d,
+// 13 sh, 14 l / r, 15 k / g
+const LIP_OF = { a: 3, e: 1, i: 0, o: 4, u: 5, y: 6, s: 7, z: 7, c: 7, x: 7, f: 8, v: 8, n: 9, m: 11, p: 11, b: 11, t: 12, d: 12, j: 13, l: 14, r: 14, k: 15, g: 15, q: 15, h: 2, w: 5 };
+function lipGuess(text, dur) {
+  const shapes = [];
+  for (const ch of text.toLowerCase()) {
+    const s = LIP_OF[ch] ?? (/[\s.,;:!?-]/.test(ch) ? 11 : null);
+    if (s != null && s !== shapes[shapes.length - 1]) shapes.push(s);
+  }
+  // about nine shapes a second reads as speech: more is a flutter
+  const n = Math.max(1, Math.min(shapes.length, Math.round(dur * 9))), out = [];
+  for (let i = 0; i < n; i++) out.push(+(dur * i / n).toFixed(2), shapes[Math.floor(i * shapes.length / n)] ?? 11);
+  out.push(+dur.toFixed(2), 11);
+  return out;
+}
+
 export class Campaign {
   constructor(game, id, partIdx) {
     this.game = game;
@@ -2910,6 +2927,8 @@ export class Campaign {
     // the gestures KOTOR's conversations ask for (_stage), and extra clips a part's actors need
     const k2 = gameOf(this.id) === 2 || P.map.startsWith('k2/');
     fetchSome([k2 ? 'k2/anim_talk' : 'anim_talk', ...(P.clips || [])]).then((r) => { this.gestures = Object.values(r); });
+    // the 16 mouth shapes of KOTOR's lip sync (_lipStart)
+    fetchSome([k2 ? 'k2/anim_lips' : 'anim_lips']).then((r) => { this.lipClip = Object.values(r)[0]?.anims?.[0] || null; });
     // the area's own props and (people: true) its neutral NPCs
     // KOTOR's own music for the area (its .git, kotor_module.py): the area theme while exploring
     // (Taris hideout: Bastila's theme), the battle track only while enemies are up (user)
@@ -3363,6 +3382,7 @@ export class Campaign {
   update(dt, input) {
     const g = this.game;
     this.life?.update(dt);
+    this._lipTick(); // after everybody's own animation: it puts the face back at rest
     if (this.part.meanwhile) this._cutHide(true);
     this.tank?.update(dt);
     if (this.modal === 'movie') { this.movie?.tick(dt, input); return; }
@@ -3889,6 +3909,7 @@ export class Campaign {
   _advance(first = false) {
     const box = this.el.dlg, p = box.querySelector('p'), ol = box.querySelector('ol');
     const ln = this.queue.shift();
+    this._lipEnd();
     if (!ln) {
       this.modal = null;
       this.cutCam = null;
@@ -3931,9 +3952,32 @@ export class Campaign {
       a.volume = Math.min(1, (this.game.audio.sfxVol ?? 1) * 1.1);
       a.play().catch(() => {});
       this._vo = a;
+      this._lipStart(ln, ent);
     }
     p.textContent = ln.text; // the whole line at once, like KOTOR (user: no typewriter)
     this._showOpts();
+  }
+
+  // The speaker's mouth moves with the voice (user: characters talking in the cutscenes). KOTOR's own
+  // lip sync where the line has a .lip file; a line without one (alien speech, a few stock sounds)
+  // gets its shapes from the letters of its text, spread over the recording
+  _lipStart(ln, ent) {
+    const model = ent?.model || ent?.fig?.k?.model;
+    if (!model || !this.lipClip || !ln.vo) return;
+    if (model._lips?.clip !== this.lipClip) { model._lips = new Lips(model, this.lipClip); model._lips.clip = this.lipClip; }
+    if (model._lips.ok) this._lip = { lips: model._lips, keys: ln.s?.l || null, text: ln.text, vo: this._vo };
+  }
+  _lipEnd() { this._lip?.lips.rest(); this._lip = null; }
+  _lipTick() {
+    const L = this._lip;
+    if (!L) return;
+    if (this.modal !== 'talk' || L.vo !== this._vo || L.vo.ended) { this._lipEnd(); return; }
+    if (!L.keys) { if (!(L.vo.duration > 0)) return; L.keys = lipGuess(L.text, L.vo.duration); }
+    const k = L.keys, t = L.vo.currentTime;
+    let i = 0;
+    while (i + 2 < k.length && k[i + 2] <= t) i += 2;
+    const last = i + 2 >= k.length;
+    L.lips.pose(k[i + 1], last ? k[i + 1] : k[i + 3], last || t <= k[i] ? 0 : (t - k[i]) / Math.max(1e-3, k[i + 2] - k[i]));
   }
 
   // the player's replies, numbered like KOTOR's; the story's choice is already picked,

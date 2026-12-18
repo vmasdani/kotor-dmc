@@ -303,6 +303,8 @@ if ($Only -contains 'kotor') {
   # the gestures conversations call for (campaign.js _stage)
   $reTalk = '(?i)^(taunt|greeting|listen|salute|bow|tlk(norm|plead|force|laugh|sad)|victory|kneel|pausetrd|pausepsn|flirt|usecomp(lp)?|horror|persuade|activate|choke|talkinj|listeninj|touchheart|rolleyes|nodyes|nodno|point(loop|down)?|scanning|shrug|standstill|spasm|uppoint|downpoint)$'
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 's_male02.mdl'), (Join-Path $KA 'anim_talk.json'), $reTalk) | Select-Object -Last 1
+  # lip sync: the 16 mouth shapes, one per frame of 'talk' (game/js/kotor.js Lips)
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $md 's_male02.mdl'), (Join-Path $KA 'anim_lips.json'), '(?i)^talk$') | Select-Object -Last 1
   Prog 88 'KOTOR: creature animations'
   $rr = Join-Path $T 'rancor_raw.json'
   PS1 'kotor_anim.ps1' @('export', (Join-Path $md 'c_rancor.mdl'), $rr,
@@ -469,6 +471,7 @@ for s in (m - {'k2/plc_invis'}, t, d, b): print(','.join(sorted(x[3:] for x in s
   $reTalk = '(?i)^(taunt|greeting|listen|salute|bow|tlk(norm|plead|force|laugh|sad)|victory|kneel|pausetrd|pausepsn|flirt|usecomp(lp)?|horror|persuade|activate|choke|talkinj|listeninj|touchheart|rolleyes|nodyes|nodno|point(loop|down)?|scanning|shrug|standstill|spasm|uppoint|downpoint)$'
   PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, $mdl2, '^s_male02\.(mdl|mdx)$') | Select-Object -Last 1
   PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 's_male02.mdl'), (Join-Path $KA2 'anim_talk.json'), $reTalk) | Select-Object -Last 1
+  PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 's_male02.mdl'), (Join-Path $KA2 'anim_lips.json'), '(?i)^talk$') | Select-Object -Last 1
   PS1 'kotor_anim.ps1' @('export', (Join-Path $mdl2 'n_darthsion.mdl'), (Join-Path $KA2 'anim_sion.json'), '^cuthand$') | Select-Object -Last 1
   # the Harbinger's medical bay: the big kolto tank bursting (game/js/kolto.js)
   PS1 'kotor_anim.ps1' @('export', (Join-Path $E 'kotor2\152har\152har36.mdl'), (Join-Path $KA2 'ranim_152har36.json'), '(?i)^scriptloop0[13]$') | Out-Null
