@@ -19,10 +19,10 @@ Republic enemies, in KOTOR's own areas, in your browser.
 
 | | |
 | --- | --- |
-| ![The Exile with a purple lightsaber in Khoonda, mercenaries with energy shields ahead](docs/shot-khoonda.png) | ![A sword swing on the plains of Dantooine, the Ebon Hawk behind](docs/shot-dantooine.png) |
-| <sub>KOTOR 2, the Battle of Khoonda: shielded mercenaries, Master Vrook fighting alongside.</sub> | <sub>KOTOR 2, Dantooine: before the lightsaber, a vibroblade.</sub> |
-| ![Force lightning chaining through Sand People on Tatooine's dunes](docs/shot-tatooine.png) | ![A launcher with a vibroblade in Ahto City on Manaan](docs/shot-manaan.png) |
-| <sub>KOTOR 1, the Dune Sea: Niman's chain lightning, Bastila and HK-47 at your side.</sub> | <sub>KOTOR 1, Manaan: an uppercut into an air combo.</sub> |
+| ![The Exile with a purple lightsaber in Khoonda, mercenaries with energy shields ahead](docs/shot-khoonda.png) | ![A sword swing in the restoration zone on Telos, a crashed shuttle behind](docs/shot-telos.png) |
+| <sub>KOTOR 2, the Battle of Khoonda: shielded mercenaries, Master Vrook fighting alongside.</sub> | <sub>KOTOR 2, the Telos restoration zone: before the lightsaber, a vibroblade.</sub> |
+| ![Force lightning chaining through Sand People on Tatooine's dunes](docs/shot-tatooine.png) | ![A launcher with a vibroblade in Davik's estate on Taris](docs/shot-davik.png) |
+| <sub>KOTOR 1, the Dune Sea: Soresu's Force lightning, Bastila and HK-47 at your side.</sub> | <sub>KOTOR 1, Davik's estate: an uppercut into an air combo.</sub> |
 
 <sub>Taken with the game's photo mode, from a local build. No game content is in this repository or its downloads.</sub>
 
