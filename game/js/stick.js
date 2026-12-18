@@ -187,16 +187,24 @@ export class StickFigure {
     const swordY = vprop(m.yamato, m.saber || 'blue');
     // soldier Yamato = the quarterstaff (user): collapsed to a hilt, extended by the cut (_updateStaff)
     if (swordY && !m.vSaber) swordY.userData.staff = true;
-    // Niman's Final Attack (user: a single blade, held backhanded): the player's own lightsaber takes the cane's
-    // place for the stab (caneLit, player.js); without one (the soldier, a Jedi before her saber) the vibroblade,
-    // which is carried on the back the rest of the time (user)
-    let swordFin = null;
+    // Niman's Final Attack (user: a single blade, held backhanded): a spectral saber takes the cane's place for the
+    // stab (caneLit, player.js); the soldier's is the vibroblade, carried on the back the rest of the time (user)
+    // A Jedi without her saber gets the spectral blade too (user); only the soldier keeps the vibroblade.
+    // Both are built when there is no saber, as the story can turn the Force on mid-part (setWeaponSet picks)
+    let swordFin = null, finSteel = null, finSpectral = null;
     if (m.finSaber) {
-      swordFin = makeProp(m.finSaber);
-      if (m.finSteel) addTrailAnchor(swordFin); else spectralFin(swordFin, m.finSaber);
-      swordFin.userData.steel = !!m.finSteel;
-      swordFin.visible = false;
-      this.group.add(swordFin);
+      const mk = (data, steel) => {
+        const f = makeProp(data);
+        if (steel) addTrailAnchor(f); else spectralFin(f, data);
+        f.userData.steel = steel;
+        f.visible = false;
+        this.group.add(f);
+        return f;
+      };
+      if (m.finSteel) finSteel = mk(m.finSaber, true);
+      const sd = m.finSteel ? m.finSpectral : m.finSaber;
+      if (sd) finSpectral = mk(sd, false);
+      swordFin = finSteel || finSpectral;
     }
     // soldier Djem So (Tomboy, user): KOTOR's long sword in place of the vibroblade
     let swordLong = null;
@@ -210,7 +218,7 @@ export class StickFigure {
     const sword2 = vprop(m.fe1, this.lib.mirror ? feR : feL);
     const sword3 = vprop(m.fe2, this.lib.mirror ? feL : feR, 0.7); // shorter off-hand blade
     this.k = { model, rt: new Retarget(model, NERO_TO_KOTOR, src, { node: 'rootdummy', src: NERO_BONES.hips }),
-      sword, gun, gun2, swordMain: sword, swordY, sword2, sword3, swordLong, swordFin, gunMain: gun, gunY, gunFE, gaunt,
+      sword, gun, gun2, swordMain: sword, swordY, sword2, sword3, swordLong, swordFin, finSteel, finSpectral, gunMain: gun, gunY, gunFE, gaunt,
       // KOTOR hand hooks: weapon hand = arm 32-35 (mount 55: Red Queen, and Blue Rose when
       // shooting); off hand carries the blaster, and the vibroblade while shooting
       swordHook: model.node(this.lib.mirror ? 'rhand' : 'lhand'), gunHook: model.node(this.lib.mirror ? 'lhand' : 'rhand'),
@@ -272,6 +280,11 @@ export class StickFigure {
   // blade with iaido blade-on-draw and no blaster, Vergil Force Edge = the long red saber
   setWeaponSet(style, powers = true) {
     this._style = style; this._powers = powers;
+    const kk = this.k;
+    if (kk?.finSpectral || kk?.finSteel) { // Niman's finisher: the spectral blade with the Force, the vibroblade without
+      const want = (powers && kk.finSpectral) || kk.finSteel || kk.finSpectral;
+      if (kk.swordFin !== want) { kk.swordFin.visible = false; kk.swordFin = want; }
+    }
     const tk = style === 'balrog' || style === 'balrogKick'; // Echani: bare hands, no weapon of any kind (user)
     this.fists = tk;
     this.dualGuns = style === 'dante' || style === 'staff';
