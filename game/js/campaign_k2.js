@@ -310,10 +310,12 @@ export const K2_CAMPAIGNS = {
         hideProps: ['kreia_corpse', 'doorinvblk', 'attoncageblocker'], open: ['attoncage'], // Atton is out of it
         doors: { harbinger: [42.4, -76.5, 0] },
         steps: [
-          { type: 'clear', obj: 'Find out who has docked', trigger: [-20, -21, 4],
-            spawn: [['sithAssassin', -13.5, -28.7], ['sithAssassin', -12.7, -27.3]] },
+          // (user) no Sith here: they come aboard only after the Harbinger (Fuel Line on). The station's droids still
+          // roam the halls
+          { type: 'clear', obj: 'Get past the station’s droids', trigger: [-20, -21, 4],
+            spawn: [['miningDroid', -13.5, -28.7], ['miningDroidC', -12.7, -27.3]] },
           { type: 'clear', obj: 'Get back to the command console', trigger: [2, -35, 5],
-            spawn: [['sithAssassin', 10, -37], ['miningDroidL', 6, -41]] },
+            spawn: [['miningDroidB', 10, -37], ['miningDroidL', 6, -41]] },
           { type: 'scene', obj: 'Meet Atton at the command console', trigger: [85.6, -52, 5],
             actions: [['spawn', 'kreia'], ['spawn', 'atton'], ['walk', 'atton', 88.4, -55, 3.6], ['face', 'atton', 'player'], ['face', 'kreia', 'player'],
               ['say', [{ d: 'k2/101per.hk50', e: [13, 14, 15, 16, 17] }]], ['spawn', 'hk50'], ['face', 'hk50', 'player'],
@@ -321,7 +323,8 @@ export const K2_CAMPAIGNS = {
               ['remove', 'kreia'], ['remove', 'atton']] },
           { type: 'boss', obj: 'Destroy the HK-50', boss: 'hk50Boss', fromNpc: 'hk50', at: [97.5, -46], trigger: [85.6, -52, 60],
             join: [['kreiaAlly', 90.5, -54.2], ['attonAlly', 88.4, -55]],
-            spawn: [['miningDroidL', 96, -48.5], ['miningDroidB', 94.3, -44.6]] },
+            // (user: the station's droids fight beside it, as in KOTOR 2) four, round the room
+            spawn: [['miningDroidL', 96, -48.5], ['miningDroidB', 94.3, -44.6], ['miningDroid', 92.5, -51.5], ['miningDroidC', 99, -42.5]] },
           { type: 'exit', obj: 'Board the Harbinger', at: [43.6, -76.6], r: 2.6 },
         ],
       },

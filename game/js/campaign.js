@@ -3661,6 +3661,7 @@ export class Campaign {
       c.tape.querySelector('.clk').textContent = `${z(k / 3600)}:${z(k / 60 % 60)}:${z(k % 60)}:${z(k % 1 * 25)}`;
     }
     if (input.uiPressed('jump') || input.uiPressed('melee')) { // skip: what is left happens at once
+      if (this._vo) { this._vo.pause(); this._vo = null; } // and its voice stops (user)
       for (let i = c.i + 1; i < c.shots.length; i++) for (const a of c.shots[i].do || []) this._act(a, 0, {});
     } else if (c.t < c.shots[c.i].t) return;
     else if (c.i + 1 < c.shots.length) { this._cutShot(c.i + 1); return; }
@@ -3915,6 +3916,8 @@ export class Campaign {
     const ln = this.queue.shift();
     this._lipEnd();
     if (!ln) {
+      // (user: skipping the last line left its voice playing on)
+      if (this._vo) { this._vo.pause(); this._vo = null; }
       this.modal = null;
       this.cutCam = null;
       this._unpose();
