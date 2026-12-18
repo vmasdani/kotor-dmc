@@ -1917,8 +1917,11 @@ class Game {
   talkCamera(dt, tc) {
     const head = (ent) => {
       const m = ent.model || ent.fig?.k?.model;
-      const n = m?.node?.('headhook') || m?.node?.('head_g');
-      if (n) { n.getWorldPosition(_tcA); _tcA.y -= 0.1; return _tcA.clone(); }
+      // head_g is the head bone, at the jaw: the face is just above it. headhook (the neck joint) sits
+      // 5 to 9 cm lower. The aim used to be 10 cm UNDER the neck joint: the collar (user: too zoomed in,
+      // a chest on screen once a wall pushed the camera close)
+      const hg = m?.node?.('head_g'), n = hg || m?.node?.('headhook');
+      if (n) { n.getWorldPosition(_tcA); _tcA.y += hg ? 0.04 : 0.11; return _tcA.clone(); }
       const h = /t3m4|astro/i.test(ent.rec?.model || '') ? 0.75 : 1.6; // an astromech has no head bone and is short
       return new THREE.Vector3(ent.pos.x, ent.pos.y + h, ent.pos.z);
     };
@@ -1930,15 +1933,23 @@ class Game {
     dir.normalize();
     const side = new THREE.Vector3(dir.z, 0, -dir.x);
     const dist = Math.min(1.7, lis ? Math.max(0.9, face.distanceTo(lis) * 0.8) : 1.4);
-    const want = face.clone().addScaledVector(dir, dist).addScaledVector(side, 0.45);
-    want.y += 0.08;
-    // walls: pull in front of them
-    if (this.world.colliders.length) {
-      const d = _camDir.subVectors(want, face), len = d.length();
-      _ray.set(face, d.divideScalar(len));
-      _ray.far = len;
-      const hit = _ray.intersectObjects(this.world.colliders, false)[0];
-      if (hit) want.copy(face).addScaledVector(d, Math.max(0.35, hit.distance - 0.15));
+    // walls: the first of these spots with open air up to it (over one shoulder, over the other, straight
+    // on); else the roomiest, pulled in front of the wall but never closer than a face fills the screen
+    // (it was 0.35 m: a neck and a collar)
+    let want = null, room = -1;
+    for (const sd of tc.side ? [tc.side, -tc.side, 0] : [0.45, -0.45, 0]) {
+      const w = face.clone().addScaledVector(dir, dist).addScaledVector(side, sd);
+      w.y += 0.08;
+      let free = Infinity;
+      if (this.world.colliders.length) {
+        const d = _camDir.subVectors(w, face), len = d.length();
+        _ray.set(face, d.divideScalar(len));
+        _ray.far = len + 0.15;
+        const hit = _ray.intersectObjects(this.world.colliders, false)[0];
+        if (hit) { free = hit.distance - 0.15; w.copy(face).addScaledVector(d, Math.max(0.75, free)); }
+      }
+      if (free > room) { room = free; want = w; tc.side = sd || tc.side; }
+      if (free === Infinity) break;
     }
     // glides between people who stand together; a cut to anyone farther off
     const k = this._talkCamOn && this.camera.position.distanceTo(want) < 5 ? 1 - Math.exp(-dt * 6) : 1;
@@ -2654,5 +2665,5 @@ function startMenu() {
 const _q = new URLSearchParams(location.search);
 // in a game: its Options and results screens take that game's menu colours (css: body.k1 / body.k2)
 const _k2 = _q.has('campaign') ? gameOf(_q.get('campaign')) === 'k2' : (_q.get('map') || '').startsWith('k2/');
-if (['stage', 'campaign', 'map', 'arena', 'test'].some((k) => _q.has(k))) { document.body.classList.add(_k2 ? 'k2' : 'k1'); new Game().init(); }
+if (['stage', 'campaign', 'map', 'arena', 'test'].some((k) => _q.has(k))) { document.body.classList.add(_k2 ? 'k2' : 'k1'); (window.game = new Game()).init(); } // window.game: for the console and tests
 else startMenu();

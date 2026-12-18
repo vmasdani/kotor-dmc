@@ -3830,9 +3830,14 @@ export class Campaign {
       let pick = same && nx.r != null ? ids.indexOf(nx.r) : -1;
       if (pick >= 0) out.splice(k + 1, 1);
       else if (same && nx.i != null) pick = ids.findIndex((j) => ln.D.r[j][1].includes(nx.i));
+      // the last quoted line: its replies lead on to lines the story does not quote, so picking one was
+      // followed by nothing (user: a choice, then the talk ends abruptly). Only replies that end the
+      // conversation in KOTOR too are offered there; if there is none, no choice is shown
+      let end = null;
+      if (!same || (nx.i == null && nx.r == null)) { end = ids.filter((j) => !(ln.D.r[j][1] || []).length); if (!end.length) continue; }
       const seen = new Set(), opts = [];
-      const pickText = name(ln.D.r[ids[Math.max(0, pick)]][0]);
-      for (const j of ids) { const t = name(ln.D.r[j][0]); if (!seen.has(t)) { seen.add(t); opts.push(t); } }
+      const pickText = name(ln.D.r[(end || ids)[end ? 0 : Math.max(0, pick)]][0]);
+      for (const j of end || ids) { const t = name(ln.D.r[j][0]); if (!seen.has(t)) { seen.add(t); opts.push(t); } }
       ln.opts = opts;
       ln.pick = Math.max(0, opts.indexOf(pickText));
     }
