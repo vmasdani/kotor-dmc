@@ -1335,7 +1335,7 @@ class Game {
   _applyMoveset(m) {
     let S = this.movesets[m];
     // V's own Final Attack (the cane stab), kept for both games before the swaps below
-    const vFin = m === 'niman' ? S.B.vFinal : null, vFinAir = m === 'niman' ? S.B.vFinalAir : null, vKill = m === 'niman' ? S.B.vFinalKill : null;
+    const vFin = m === 'niman' ? S.B.vFinal : null, vFinAir = m === 'niman' ? S.B.vFinalAir : null, vKill = m === 'niman' ? S.B.vFinalKill : null, vFork = m === 'niman' ? S.B.vFork : null;
     // soldier V (user): Nero's animations (his shooting and aiming), V's command logic; Final Attack: V's stab
     // with a backhanded vibroblade (user), set below
     if (m === 'niman' && (this.force === false || this.nimanNero) && this.movesets.nero) {
@@ -1354,6 +1354,7 @@ class Game {
       if (vFin) { B.vFinal = structuredClone(vFin); B.vFinalAir = structuredClone(vFinAir || vFin); }
       else B.vFinal = B.vFinalAir = Y.idle;
       if (vKill) B.vFinalKill = structuredClone(vKill);
+      if (vFork) B.vFork = structuredClone(vFork);
       delete B.walkBattle; delete B.runBattle;
       S = { B, A: S.A };
     }
@@ -2281,10 +2282,10 @@ const FORM_CARDS = [
     abilities: [['Phantom Cuts', 'Y Y Y: unseen saber cuts land on the target: cut, double cut, spinning cuts around it. paced like Shadow (a press during a move waits for it). Lock-on + forward + Y = Piercer (a spear of Force drives through the target); lock-on, back then forward + Y = Hedgehog (spikes burst all around it); lock-on + back + Y = rising cut; in the air, Y = air cut. What the cuts hit is held in stasis, pale blue, until the move\'s last cut (Stasis Field, only for the move)'],
       ['Phantom Blades', 'hold Y, release: a storm of unseen blades around the target, heavy last cut'],
       ['Force Lightning', 'X: three bolts from the hand; lock-on + forward + X = Griffon Strike, a lightning line through the target and everyone behind it; hold X = Chain Lightning, a heavy bolt that arcs on to 4 more enemies'],
-      ['Force Storm', 'hold B, let go: a slam at the target, then lightning strikes around it for 7 s (25 s cooldown). The hold charges in three levels: 2 = a wider slam and a longer storm, 3 = the slam also breaks every energy shield it lands on', 'level 3'],
+      ['Force Storm', 'hold B, let go: a slam at the target, then lightning strikes around it for 7 s; then 8 s to recover (the B ring counts it down, a ping when ready). The hold charges in three levels: 2 = a wider slam and a longer storm, 3 = the slam also breaks every energy shield it lands on', 'level 3'],
       ['Final Attack', 'B: V appears before the nearest stunned enemy (else the one ahead; lock-on: the target). A stunned one gets DMC5\'s kill: he flips up and drives a backhanded blade down into it, the only way he ends a stunned enemy; anyone else a thrust. The blade: the lightsaber, or the vibroblade carried on the back (a soldier, a Jedi before her saber)'],
       ['Stalemate', 'V\'s attacks never kill: an enemy with no health left freezes, white with static, for 8 s (a boss 5 s). End it with the cane, or it wakes with a fifth of its health (a boss a tenth). Teammates leave it to you; another style kills it as always'],
-      ['Royal Fork', 'lock-on + back + B: a spectral saber drops through every stunned enemy at once (a soldier: his drones fire on them)'],
+      ['Royal Fork', 'lock-on + a circle of the stick + B (or lock-on + back + B): spectral sabers rain down on every stunned enemy, then one drops through each and ends them all (a soldier: a ring of drone fire rains on them)'],
       ['Soldier', 'without Force powers: droid fire and steel cuts, Orbital Strike for the storm']] },
   { key: 'D-pad ▼ / 4', title: 'Vergil · Force Edge', form: 'Form VII · Juyo', color: '#ff3a6a',
     lore: 'The most demanding form, often called the most vicious. Juyo channels raw emotion through strict discipline into unpredictable, relentless attacks. Few Jedi were permitted to learn it; it walks the edge of the dark side.',

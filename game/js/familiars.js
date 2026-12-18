@@ -6,7 +6,7 @@
 // every cut; X is the blaster in his hand: a three-round burst, a charged shot, lock-on + forward
 // = Piercing Bolt.
 import * as THREE from 'three';
-import { makeDrone } from './specials.js';
+import { makeDrone, makeForceBlade } from './specials.js';
 import { STORM_SAP } from './eshield.js';
 import { stasis } from './stalemate.js';
 
@@ -294,22 +294,74 @@ export function chainLightning(g, p, t, hand) {
 // no giant: an unseen slam where it lands, then lightning strikes from above on the enemies
 // around it every STORM_TICK for STORM_DUR s
 const STORM_DUR = 7, STORM_TICK = 0.45;
-// Royal Fork (lock-on + back + B, user: like V's, with spectral sabers): a blade drops through every stunned
-// enemy at once and ends them all (stalemate.js). A soldier's drones fire down on them instead
+// Royal Fork (user: lock-on + a circle of the stick + B as in DMC5, or lock-on + back + B): spectral sabers appear
+// over every stunned enemy, hang there point down (user: "held on top of enemies first, then fall"), then rain down
+// as V points his cane at the floor (player.js vRoyalFork), the last one through each body, ending them all
+// (stalemate.js). A soldier: drones hover in a ring over each, then circle and rain bolts down, then a last volley
+const RAIN = 8, HOVER = 0.55, RAIN_T = 0.35; // blades (bolts) per enemy; s hanging; s the rain takes
 export function royalFork(g, p) {
   const list = g.enemies.filter((e) => e.stale && e.hittable && !e.dead);
   if (!list.length) return false;
-  list.forEach((e, i) => p.vLater(0.16 + i * 0.07, () => {
-    if (!e.stale || e.dead || !e.hittable) return;
-    const to = e.chestPos(new THREE.Vector3()), from = to.clone();
-    from.y += 5.5;
-    to.y -= 0.9; // through the body, into the floor
-    if (g.force) { g.fx.spectralBlade(from, to, 0xb9a4ff); g.audio.sfx('sabSwing', 0.5, 1.3, 0); }
-    else { g.fx.tracer(from, to, 0xff5030); g.audio.sfx('blast', 0.45, 1.2); }
-    g.fx.flash(to, color(g), 1.3);
-    g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()), 0x9a7cff);
-    nimanHit(g, p, e, p.pos, { dmg: 10, name: 'Royal Fork', push: 3, stun: 1, heavy: true, finish: true });
-  }));
+  const col = g.force ? 0xb9a4ff : 0xff5030;
+  list.forEach((e, i) => {
+    const base = e.pos.clone();
+    const spots = Array.from({ length: RAIN }, (_, k) => {
+      const a = g.force ? Math.random() * Math.PI * 2 : (k / RAIN) * Math.PI * 2, r = g.force ? 0.5 + Math.random() * 1.2 : 1.6;
+      return { a, to: new THREE.Vector3(base.x + Math.cos(a) * r, base.y, base.z + Math.sin(a) * r), h: 2.9 + Math.random() * 0.9 };
+    });
+    // hanging over it: blades point down (a soldier: drones in a ring, turning)
+    const hang = new THREE.Group();
+    const items = spots.map((s, k) => {
+      const m = g.force ? makeForceBlade(col) : (k % 2 ? null : makeDrone(true));
+      if (!m) return null;
+      if (g.force) m.rotation.z = -Math.PI / 2; // +X (the tip) down, the hilt up
+      hang.add(m);
+      return m;
+    });
+    const over = makeForceBlade(col); // the last, right over the body
+    if (g.force) { over.rotation.z = -Math.PI / 2; over.scale.setScalar(1.4); hang.add(over); }
+    const life = HOVER + 0.05;
+    g.fx.add(hang, life, (it, k) => {
+      const t = k * life, grow = Math.min(1, t / 0.18), spin = g.time * 1.6;
+      spots.forEach((s, j) => {
+        const m = items[j];
+        if (!m) return;
+        const a = g.force ? s.a : s.a + spin;
+        const r = g.force ? Math.hypot(s.to.x - base.x, s.to.z - base.z) : 2.2;
+        m.position.set(base.x + Math.cos(a) * r, base.y + s.h + Math.sin(t * 6 + j) * 0.06, base.z + Math.sin(a) * r);
+        m.scale.setScalar(grow * (g.force ? 1 : 0.9));
+      });
+      if (g.force) { over.position.set(base.x, base.y + 4.2, base.z); over.scale.setScalar(1.4 * grow); }
+    });
+    g.fx.flash(base.clone().setY(base.y + 3.5), col, 0.8);
+    g.audio.sfx(g.force ? 'sabOn' : 'mineBeep', 0.4, g.force ? 1.2 : 1.5, 0);
+    // the fall: each from where it hung
+    spots.forEach((s, k) => p.vLater(HOVER + (k / RAIN) * RAIN_T, () => {
+      const a = g.force ? s.a : s.a + g.time * 1.6, r = g.force ? Math.hypot(s.to.x - base.x, s.to.z - base.z) : 2.2;
+      const from = new THREE.Vector3(base.x + Math.cos(a) * r, base.y + s.h, base.z + Math.sin(a) * r);
+      if (g.force) {
+        g.fx.spectralBlade(from, s.to.clone().setY(s.to.y - 0.4), col);
+        if (k % 3 === 0) g.audio.sfx('sabSwing', 0.3, 1.4 + Math.random() * 0.3, 0);
+      } else {
+        g.fx.tracer(from, s.to, col);
+        if (k % 2 === 0) g.audio.sfx('blast', 0.3, 1.25, 0);
+      }
+      g.fx.sparks?.(s.to.clone().setY(s.to.y + 0.05), col, 4, 3, 0.1);
+    }));
+    // the last: straight down through the body
+    p.vLater(HOVER + RAIN_T + 0.08 + i * 0.04, () => {
+      if (!e.stale || e.dead || !e.hittable) return;
+      const to = e.chestPos(new THREE.Vector3()), from = new THREE.Vector3(base.x, base.y + 4.2, base.z);
+      to.y -= 0.9; // through the body, into the floor
+      if (g.force) { g.fx.spectralBlade(from, to, col); g.audio.sfx('sabSwing', 0.6, 1.1, 0); }
+      else { for (let j = 0; j < 3; j++) g.fx.tracer(from.clone().add(new THREE.Vector3((j - 1) * 0.4, 0, 0)), to, col); g.audio.sfx('blast', 0.6, 1); }
+      g.fx.flash(to, color(g), 1.5);
+      g.fx.groundQuake?.(base.clone(), col, 3, 0.8);
+      g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()), 0x9a7cff);
+      nimanHit(g, p, e, p.pos, { dmg: 10, name: 'Royal Fork', push: 3, stun: 1, heavy: true, finish: true });
+      g.shake(0.3);
+    });
+  });
   g.addStyle?.(20 * list.length, 'Royal Fork');
   return true;
 }

@@ -76,7 +76,7 @@ export const FORMS = {
 const STYLE_BUTTONS = [['formLeft', 'left'], ['formRight', 'right'], ['formUp', 'up'], ['formDown', 'down']];
 export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', staff: 'shiicho', yamato: 'makashi', forceedge: 'juyo', niman: 'niman', balrog: 'tkPunch', balrogKick: 'tkKick' };
 const TK_FLARE_HITS = 10, TK_FLARE_HOLD = 0.6, TK_FLARE_DUR = 30, TK_FLARE_MUL = 2; // (user) flared hits: x2 damage // Echani flare-up (DMC5 Balrog's Flush)
-const NIGHTMARE_CD = 25; // s between Force Storms (Niman, hold B)
+const NIGHTMARE_CD = 8; // s after a Force Storm ends before the next (Niman, hold B; was 25 s from the cast, user: "only works once")
 const STORM_HOLD = 0.5;  // s of holding B per charge level of the storm (3 levels)
 const V_CHARGE = 0.6;    // s held for a charged Niman cast
 // hitSfx (user): a blade hit, the vibroblade one even with a lightsaber equipped, not a blaster hit
@@ -375,6 +375,21 @@ export class Player {
     if (lockCmd === 'back' && this._prevLockCmd !== 'back') this._backUsed = false;
     if (lockCmd === 'back' && !this._backUsed) this._backT = g.time;
     this._prevLockCmd = lockCmd;
+    // a stick turned round (user: Royal Fork is lock-on + a circle + B, as in DMC5): the angle swept one way, in
+    // the last 0.9 s; a press of B with 250 degrees or more behind it counts as the circle (_circleAt)
+    {
+      const m = input.move, mag = Math.hypot(m.x, m.y), C = (this._circ ||= { a: null, sum: 0, t0: 0, t: -9 });
+      if (mag > 0.5) {
+        const a = Math.atan2(m.y, m.x);
+        if (C.a != null) {
+          const d = Math.atan2(Math.sin(a - C.a), Math.cos(a - C.a));
+          if (d * C.sum < 0 || g.time - C.t0 > 0.9) { C.sum = 0; C.t0 = g.time; }
+          C.sum += d;
+        } else C.t0 = g.time;
+        C.a = a; C.t = g.time;
+      } else if (g.time - C.t > 0.25) { C.a = null; C.sum = 0; }
+      if (input.pressed('devil')) this._circleAt = Math.abs(C.sum) >= 4.36 && g.time - C.t < 0.3 ? g.time : -9;
+    }
     const cmdNow = lockCmd === 'fwd' && g.time - (this._backT ?? -9) < 0.45 ? 'backFwd' : lockCmd;
     // Dante, no lock-on: B is a tap (Trickster dash, on release) or a hold (0.5 s: Spiral Swords)
     // V (Niman) the same: tap = Force Push, hold = Nightmare
@@ -382,7 +397,7 @@ export class Player {
     // Swords. Shii-Cho (user): the hold too (the drones / flying sabers of Spiral Swords), so its
     // Trickster B goes on release as a tap
     const ataru = g.moveset === 'dante' || g.moveset === 'staff';
-    const danteB = (ataru || g.moveset === 'niman') && !this.lockHeld;
+    const danteB = (ataru || g.moveset === 'niman') && !this.lockHeld; // (user) Niman's storm: without lock-on only
     if ((ataru || g.moveset === 'niman') && input.down('devil')) {
       const before = this.devilHeld || 0;
       this.devilHeld = before + dt;
@@ -398,7 +413,10 @@ export class Player {
     }
     if (g.moveset === 'niman' && input.released('devil')) {
       const lv = chargeLevel(this.devilHeld || 0, STORM_HOLD);
-      if (lv > 0 && !this.lockHeld && !this.dead && g.time >= (this.nightmareReadyT || 0) && !this.storm) this.summonNightmare(lv);
+      if (lv > 0 && !this.lockHeld && !this.dead) {
+        if (g.time >= (this.nightmareReadyT || 0) && !this.storm) this.summonNightmare(lv);
+        else g.audio.sfx('parryBlast', 0.25, 0.45, 0); // not ready yet: a dull fizzle
+      }
     }
     // Nero, B (user): it acts as the button is let go. A tap: Overture, Soresu's lock-on Snatch. Charged for
     // PLANT_HOLD s or longer, lock-on or not, the claw: he lunges, plants a charge on an enemy within reach and kicks off
@@ -432,7 +450,7 @@ export class Player {
     for (const n of ['melee', 'gun', 'devil', 'jump', 'buster']) {
       if (niman && (n === 'melee' || n === 'gun')) continue; // cast on release (updateNimanInput)
       // act / pr: which move was playing and how far, for pause combos
-      const mk = () => ({ n, t: g.time, cmd: cmdNow, lock: this.lockHeld, act: this.action, pr: this.action ? this.anim.progress : -1 });
+      const mk = () => ({ n, t: g.time, cmd: cmdNow, lock: this.lockHeld, act: this.action, pr: this.action ? this.anim.progress : -1, circle: n === 'devil' && g.time - (this._circleAt ?? -9) < 1.2 });
       if (n === 'devil' && danteB) {
         if (input.released(n) && (this.devilHeld || 0) < 0.35) this.buffer = mk();
         continue;
@@ -478,8 +496,16 @@ export class Player {
     }
     // the bomb has recharged: a blip, in any style (user: sound only)
     if (this._plantWait && g.time >= this._plantReady) { this._plantWait = false; if (!this.dead) g.audio.sfx('mineBeep', 0.7, 1.7, 0); }
-    g.chargeHud(g.moveset === 'nero' || this.rapidGuns ? this.gunHeld : null, step, g.moveset === 'nero' ? this.devilHeld || 0 : null, PLANT_HOLD,
-      Math.max(0, (this._plantReady || 0) - g.time), this._plantCool);
+    // Niman (user: a hint like the bomb's): the same B ring shows the storm's charge, then greys out and counts down
+    // while the storm rages and cools off
+    const nim = g.moveset === 'niman';
+    let cool = Math.max(0, (this._plantReady || 0) - g.time), coolOf = this._plantCool;
+    if (nim) {
+      if (this.storm) { cool = this.storm.dur - this.storm.t + NIGHTMARE_CD; coolOf = this.storm.dur + NIGHTMARE_CD; }
+      else { cool = Math.max(0, (this.nightmareReadyT || 0) - g.time); coolOf = NIGHTMARE_CD; }
+    }
+    g.chargeHud(g.moveset === 'nero' || this.rapidGuns ? this.gunHeld : null, step, g.moveset === 'nero' ? this.devilHeld || 0 : nim ? (this.lockHeld ? 0 : this.devilHeld || 0) : null,
+      nim ? STORM_HOLD : PLANT_HOLD, cool, coolOf);
     // charging: the gun hand glows, brighter per charge level
     // charge shot hand glow: blue while charging to level 1, then purple at 2, red at 3 (user)
     const clv = chargeLevel(this.gunHeld || 0, step);
@@ -899,8 +925,9 @@ export class Player {
         // no longer does it), else Ground Trick (in the air: Air Trick). b.cmd, not cmd: cmd
         // turns back-forward into forward for every button but melee
         // V (Niman), lock-on + B: Final Attack, the cane finisher (lock, back-forward + Y is Hedgehog)
-        // lock-on + back + B: Royal Fork, every stunned enemy at once (nobody stunned: the Final Attack)
-        if (b.lock && g.moveset === 'niman' && b.cmd === 'back' && royalFork(g, this)) { g.onPlayerAction('royalFork', { name: 'Royal Fork' }); return true; }
+        // lock-on + a circle of the stick + B (DMC5's input, user), or lock-on + back + B: Royal Fork, every stunned
+        // enemy at once (nobody stunned: the Final Attack)
+        if (b.lock && g.moveset === 'niman' && (b.circle || b.cmd === 'back') && royalFork(g, this)) { if (!air) this.startAction('vRoyalFork'); g.onPlayerAction('royalFork', { name: 'Royal Fork' }); return true; }
         // plain B (user): the same finisher, at the nearest stunned enemy, else the one ahead (none: a thrust on the
         // spot). In the air only with someone to land at. A stunned target gets DMC5's kill (vFinalKill), anyone
         // else the thrust
@@ -1611,19 +1638,21 @@ export class Player {
       this.hitSet.add(e);
       const dir = d > 0.01 ? _w.copy(_v).divideScalar(d) : _w.copy(f);
       let dmg = def.dmg * this.dmgMul(def);
-      // V's Final Attack (def.execute): the cane ends an enemy his attacks have stunned (stalemate.js)
-      if (def.execute && e.stale) {
-        g.addStyle(60, 'Final Attack');
-        g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()), 0x9a7cff);
-        g.shake(0.35);
-      }
       // lastMul / lastLaunch / lastPush / lastHeavy: the move's last hit window lands harder (Real Impact's
       // uppercut, the charged Streak's barrage)
       const last = def.hits && this.hitWindow === def.hits.length - 1;
       if (last && def.lastMul) dmg *= def.lastMul;
+      // V's Final Attack (def.execute): the cane ends an enemy his attacks have stunned (stalemate.js); with two hits
+      // (the kill: the stab, then the plunge, user: both land with weight) only the last one ends it
+      const fin = !!def.execute && (!def.hits || def.hits.length < 2 || last);
+      if (fin && e.stale) {
+        g.addStyle(60, 'Final Attack');
+        g.fx.heavySlash?.(e.chestPos(new THREE.Vector3()), 0x9a7cff);
+        g.shake(0.35);
+      } // the first hit: the usual heavy hit (onHit: hit stop, slash, shake), as on any enemy
       const launchV = (last && def.lastLaunch) || def.launch || 0;
       e.takeHit({ dmg, dir, push: (last && def.lastPush) || def.push || 0, launch: launchV, juggle: def.juggle, stun: def.grand ? 1.6 : 0.7,
-        sap: breakerSap(this.form, def), finish: !!def.execute }); // sap: a shield breaker (eshield.js)
+        sap: breakerSap(this.form, def), finish: fin }); // sap: a shield breaker (eshield.js)
       // syncLaunch (Rising Star): rise with the launched enemy to the same height. Enemies fall at
       // 0.8 gravity (enemy.js), so the same peak needs launchV * sqrt(1 / 0.8) under full gravity
       if (def.syncLaunch && launchV) {
@@ -1930,7 +1959,7 @@ export class Player {
     const t = this.locked && this.locked.hittable ? this.locked : g.pickTarget(this.pos, f, 18, 0.3);
     const at = t ? t.pos.clone() : this.pos.clone().addScaledVector(f, 4);
     this.storm = new ForceStorm(g, this, at, level);
-    this.nightmareReadyT = g.time + NIGHTMARE_CD;
+    this.nightmareReadyT = Infinity; // the cooldown starts as the storm ends (updateSpecials)
     g.onPlayerAction('nightmare', { name: g.force ? 'Force Storm' : 'Orbital Strike' });
   }
   updateSpecials(dt) {
@@ -1953,8 +1982,13 @@ export class Player {
     if (soldierV && !this.droid) this.droid = new AssistDroid(this.game, this);
     if (this.droid) { if (!soldierV) { this.droid.dispose(); this.droid = null; } else this.droid.update(dt); }
     if (this.storm) {
-      if (!v || this.storm.dead) this.storm = null;
+      if (!v || this.storm.dead) { this.storm = null; this.nightmareReadyT = this.game.time + NIGHTMARE_CD; this._stormWait = true; }
       else this.storm.update(dt);
+    }
+    // ready again: a ping and a glint at the hand
+    if (this._stormWait && this.game.time >= (this.nightmareReadyT || 0)) {
+      this._stormWait = false;
+      if (v && !this.dead) { this.game.audio.sfx('sabClash', 0.3, 1.9, 0); this.game.fx.flash(this.pos.clone().setY(this.pos.y + 1.3), 0x9a7cff, 0.35); }
     }
     if (this.thrown) {
       if (!this.thrown.dead) this.thrown.update(dt);

@@ -770,6 +770,9 @@ export const V_BINDINGS = {
   // Final_Attack_Hit (300 f): DMC5's kill once the stab connects: V flips up, drives the blade down (~0.19), lands,
   // twirls it and poses. Sped up: the whole clip is 5 s
   vFinalKill: { ...VV('battle', 22), speed: 1.3 },
+  // Royal Fork: DMC5 has no clip of that name for V; Order_R-Hand_D, the cane pointed at the floor, slowed so the
+  // point comes as the hanging sabers fall (familiars.js royalFork)
+  vFork: { ...VV('battle', 43), speed: 0.9 },
   vNightmare: VV('special', 0),                                        // DT_Start (gesture 0.09)
   // V has no shooting poses: the gun button calls Griffon instead
   shoot: VV('battle', 9), shootAir: VV('battle', 12), lockAim: VV('battle', 0),
@@ -782,8 +785,11 @@ export const NIMAN_ACTIONS = {
   backFwd: { anim: 'vFinal', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true,
     dmg: 10, hits: [[0.06, 0.14]], range: 2.6, arc: 0, push: 6, heavyFx: true, cancel: 0.3, end: 0.45, next: null, magnet: 0, noExceed: true },
   // execute: the hit that ends a stunned enemy, as the blade comes down; untouchable while it plays
+  // Royal Fork's gesture (the hits are familiars.js royalFork)
+  vRoyalFork: { anim: 'vFork', kind: 'melee', name: 'Royal Fork', skill: undefined, exByLv: undefined, ex: undefined, dmg: 0, hits: [], range: 0, arc: 0, push: 0,
+    iframes: 1.6, cancel: 0.45, end: 0.55, next: null, magnet: 0, noExceed: true },
   vFinalKill: { anim: 'vFinalKill', kind: 'melee', name: 'Final Attack', skill: undefined, exByLv: undefined, ex: undefined, teleport: true, ground: true,
-    dmg: 14, hits: [[0.17, 0.23]], range: 3, arc: -1, push: 2, execute: true, heavyFx: true, iframes: 2, cancel: 0.42, end: 0.5, next: null, magnet: 0, noExceed: true },
+    dmg: 14, hits: [[0.05, 0.09], [0.17, 0.23]], range: 3, arc: -1, push: 0, lastPush: 2, execute: true, heavyFx: true, hitPause: 0.09, iframes: 2, cancel: 0.42, end: 0.5, next: null, magnet: 0, noExceed: true },
 };
 // finishers end right after their last hit; their sheathing tails (sheath: [from, at], clip
 // progress) play on after `end`, cancellable by the stick or any press (player.js), and the blade
