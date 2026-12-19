@@ -11,11 +11,11 @@
 import * as THREE from 'three';
 import { KModel, KAnimator, makeProp, addSaberBlade, addTrailAnchor, stepPropTrails, removePropTrails } from './kotor.js';
 import { TUNING, gunStagger } from './moves.js';
-import { NERO_BONES } from './stick.js';
+import { NERO_BONES, DmcPuppet } from './stick.js';
 import { makeLaser, setLaser } from './enemy.js';
 import { voiceFor } from './audio.js';
 
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _dA = new THREE.Vector3(), _dB = new THREE.Vector3();
 const LIGHT = ['c2d2', 'f2d1'];     // recoil and recover
 const HEAVY = 'g1z1';               // knocked down, gets up
 const RESPAWN = 8;                  // seconds after death until he stands again
@@ -37,9 +37,23 @@ const ATTACKS = [
 // Fighter presets. body/head/anim/weapon = model names in the loaded KOTOR set (game.kotor).
 // boss: shows the boss bar. respawn: stands up again RESPAWN s after dying (free play Malak);
 // stage fighters stay down. armor: super armour while swinging. dmgMul scales ATTACKS damage.
+// bosses fight with DMC5's basic moves (user: it sets them apart from their own men; started with Malak). Vergil's
+// Force Edge clips: one blade in the weapon hand (stick.js DmcPuppet). Each move is a string of clips played
+// through: hits = the clip fractions where a cut lands (the player's own windows, moves.js FORCEEDGE_ACTIONS),
+// end = where the next clip starts or the boss is free again, root = root motion scale (the Stinger's dash),
+// stopAt = no nearer the player than that. far: a move to close the distance with, from mid range
+const FE = 'vergil_forceedge';
+export const DMC_VERGIL = [
+  { name: 'Combo A', seq: [{ bank: FE, clip: 3, hits: [0.1, 0.24], dmg: 6, end: 0.5 }, { bank: FE, clip: 4, hits: [0.03, 0.14], dmg: 6, end: 0.48 },
+    { bank: FE, clip: 5, hits: [0.03, 0.22], dmg: 9, end: 0.62 }] },
+  { name: 'Combo B', seq: [{ bank: FE, clip: 6, hits: [0.11], dmg: 10, end: 0.42 }] },
+  { name: 'Stinger', far: true, seq: [{ bank: FE, clip: 23, hits: [], end: 1, root: 5, stopAt: 1.6 },
+    { bank: FE, clip: 25, hits: [0.05], dmg: 10, end: 0.5, root: 2.5, stopAt: 1.3 }] },
+];
+
 export const FIGHTERS = {
   malak: { name: 'DARTH MALAK', body: 'n_darthmalak', anim: 'anim_malak', weapon: 'w_lghtsbr_001', saber: 'red',
-    hp: 800, walk: WALK_SPEED, boss: true, respawn: true, armor: true, dmgMul: 1 }, // hp was 2000 ("our damage too low")
+    hp: 800, walk: WALK_SPEED, boss: true, respawn: true, armor: true, dmgMul: 1, dmc: DMC_VERGIL }, // hp was 2000 ("our damage too low")
   brejik: { name: 'BREJIK', body: 'n_commm', head: 'n_brejikh', anim: 'anim_male', weapon: 'w_vbroswrd_001',
     hp: 450, walk: 1.6, boss: true, armor: true, dmgMul: 0.8 },
   juhani: { name: 'JUHANI', body: 'p_juhanibb', head: 'p_juhanih', anim: 'anim_female', weapon: 'w_lghtsbr_001', saber: 'blue',
@@ -194,6 +208,9 @@ export class Fighter {
       const hook = this.model.node('rhand');
       if (hook) hook.add(prop);
     }
+    // DMC5's basic moves (cfg.dmc), when the player's DMC5 banks are loaded: otherwise his KOTOR swings
+    const lib = game.lib;
+    if (cfg.dmc && lib?.banks && cfg.dmc.every((m) => m.seq.every((c) => lib.get(c.bank, c.clip)))) this.puppet = new DmcPuppet(lib, this.model, this.group);
     this.mats = this.model.materials.filter((m) => m.emissive);
     this.maxHp = cfg.hp;
     this.hp = this.maxHp;
@@ -283,6 +300,8 @@ export class Fighter {
 
   _say(cat, chance) { this.game.audio.bark?.(this.voice, cat, chance, this, this.cfg.ally ? 0.75 : 0.85); }
   _set(state, clip, opts) {
+    // out of a DMC move: the KOTOR clips take over, easing out of the pose it left (no clip = a fresh blend)
+    if (this.puppet?.on && (state !== 'attack' || clip)) { this.puppet.stop(); this.anim.clip = null; }
     if (this.hasToken && state !== 'attack') { this.game.releaseToken(this); this.hasToken = false; }
     if (state === 'attack' && this.state !== 'attack') this._say('atk', this.cfg.ally ? 0.22 : this.cfg.boss ? 0.45 : 0.18);
     this.state = state; this.stateT = 0; this.anim.play(clip, opts);
@@ -329,7 +348,7 @@ export class Fighter {
       this.yaw = by.yaw + Math.PI;
     }
     this.group.rotation.y = this.yaw;
-    this.anim.update(dt);
+    this._animUpdate(dt);
   }
   dropAim() {}
 
@@ -422,7 +441,7 @@ export class Fighter {
     if (this.state !== 'idle') this._idle();
     if (this.gesture) this.anim.play(this.gesture[0], { loop: this.gesture[1], blend: 0.25 }); // campaign.js _stage
     this.group.rotation.y = this.yaw;
-    this.anim.update(dt);
+    this._animUpdate(dt);
     this._trails(); // keeps fading a swing's trail (user: trails got left hanging in the air)
   }
 
@@ -440,7 +459,7 @@ export class Fighter {
       }
       this._allyAI(dt, player);
       this.group.rotation.y = this.yaw;
-      this.anim.update(dt);
+      this._animUpdate(dt);
       this._trails();
       return;
     }
@@ -449,7 +468,7 @@ export class Fighter {
       const gy0 = this.game.world.floorAt(this.pos.x, this.pos.z, this.pos.y);
       if (gy0 !== null) this.pos.y = gy0;
       this.group.rotation.y = this.yaw;
-      this.anim.update(dt);
+      this._animUpdate(dt);
       if (this.sBg) this.sBg.visible = this.sFg.visible = false;
       return;
     }
@@ -524,6 +543,7 @@ export class Fighter {
         break;
       case 'rise': if (this.anim.finished) { this._idle(); this.cool = 1.5; } break;
       case 'attack': {
+        if (this.atk.dmc) { this._dmcAttack(dt, player); break; }
         const a = this.atk, t = this.stateT * a.speed;
         // the aiming line while a shot winds up, like the troopers' (user: the droids fired without one)
         if (this.atkRanged && !this.atkHit && !player.dead && this.game.enemyFire) {
@@ -547,29 +567,9 @@ export class Fighter {
         }
         if (!this.atkHit && t >= a.hit) {
           this.atkHit = true;
-          // saber connects if the player is in reach and in front of him
-          _v.subVectors(player.pos, this.pos);
-          const dy = Math.abs(_v.y); _v.y = 0;
-          const d = _v.length();
-          const front = d < 0.01 || (_v.x * Math.sin(this.yaw) + _v.z * Math.cos(this.yaw)) / d > 0.3;
-          if (!player.dead && d < this.reach + 0.6 && dy < (this.cfg.chest ? 3 : 1.6) && front && player.iframes <= 0) {
-            if (player.hurt(Math.round(a.dmg * (this.cfg.dmgMul ?? 1)), _v.normalize().clone())) {
-              this.game.audio.sfx('sabHitHeavy', 0.9);
-              this.game.shake(0.2);
-            }
-          } else this.game.audio.sfx('sabSwingBig', 0.7);
+          this._strike(player, a.dmg);
         }
-        if (this.anim.finished) {
-          this._idle();
-          this.cool = (this.cfg.cool ?? 0.9) + Math.random() * 1.3;
-          // bosses keep at it (user: they stood about between attacks, less of a threat than their own men):
-          // a shorter rest, shorter still under half health, and often a second or third blow at once
-          if (this.cfg.boss && !this.cfg.fixed && !this.cfg.joke) { // joke: a boss bar, not a boss (Deadeye Duncan)
-            const hurt = this.hp < this.maxHp * 0.5;
-            this.cool = ((this.cfg.cool ?? 0.9) * 0.7 + Math.random() * 0.6) * (hurt ? 0.7 : 1);
-            if ((this.chain || 0) < 2 && Math.random() < (hurt ? 0.55 : 0.4)) { this.chain = (this.chain || 0) + 1; this.cool = 0.12; } else this.chain = 0;
-          }
-        }
+        if (this.anim.finished) this._attackDone();
         break;
       }
       default: {
@@ -604,10 +604,16 @@ export class Fighter {
           // grunts take turns (attack token, like the troopers' fire token); bosses always may
           if (!detour && dist < this.reach && this.cool <= 0 && Math.abs(turn) < 0.6 && this.attacks.length &&
               (this.cfg.boss || (this.hasToken = this.game.requestToken(this)))) {
+            if (this.puppet) { this._dmcMove(this.cfg.dmc.filter((m) => !m.far)); break; }
             this.atk = this.attacks[(Math.random() * this.attacks.length) | 0];
             this.atkHit = false;
             this._set('attack', this.atk.clip, { loop: false, speed: this.atk.speed, blend: 0.12, restart: true });
             break;
+          }
+          // a DMC boss closes the distance with a Stinger now and then, from mid range with a clear line
+          if (this.puppet && !detour && !fixed && this.cool <= 0 && dist > 4 && dist < 9 && Math.abs(turn) < 0.3 && Math.random() < dt * 1.2 && this._sees(player)) {
+            const far = this.cfg.dmc.filter((m) => m.far);
+            if (far.length) { this._dmcMove(far); break; }
           }
           // gunslingers hold shooting distance; melee fighters close in
           // a boss with a gun walks the player down between shots (and all the way in when enemy fire is off)
@@ -642,10 +648,80 @@ export class Fighter {
     }
 
     this.group.rotation.y = this.yaw;
-    this.anim.update(dt);
+    this._animUpdate(dt);
     this._trails();
     // no red hit-flash overlay on the body (user: removed); the hit sparks / flinch show the hit
     this._bar(dt);
+  }
+
+  // a cut lands if the player is in reach and in front of him
+  _strike(player, dmg) {
+    _v.subVectors(player.pos, this.pos);
+    const dy = Math.abs(_v.y); _v.y = 0;
+    const d = _v.length();
+    const front = d < 0.01 || (_v.x * Math.sin(this.yaw) + _v.z * Math.cos(this.yaw)) / d > 0.3;
+    if (!player.dead && d < this.reach + 0.6 && dy < (this.cfg.chest ? 3 : 1.6) && front && player.iframes <= 0) {
+      if (player.hurt(Math.round(dmg * (this.cfg.dmgMul ?? 1)), _v.normalize().clone())) {
+        this.game.audio.sfx('sabHitHeavy', 0.9);
+        this.game.shake(0.2);
+      }
+    } else this.game.audio.sfx('sabSwingBig', 0.7);
+  }
+  _attackDone() {
+    this._idle();
+    this.cool = (this.cfg.cool ?? 0.9) + Math.random() * 1.3;
+    // bosses keep at it (user: they stood about between attacks, less of a threat than their own men):
+    // a shorter rest, shorter still under half health, and often a second or third blow at once
+    if (this.cfg.boss && !this.cfg.fixed && !this.cfg.joke) { // joke: a boss bar, not a boss (Deadeye Duncan)
+      const hurt = this.hp < this.maxHp * 0.5;
+      this.cool = ((this.cfg.cool ?? 0.9) * 0.7 + Math.random() * 0.6) * (hurt ? 0.7 : 1);
+      if ((this.chain || 0) < 2 && Math.random() < (hurt ? 0.55 : 0.4)) { this.chain = (this.chain || 0) + 1; this.cool = 0.12; } else this.chain = 0;
+    }
+  }
+  // the body: the DMC move while one plays, the KOTOR clips otherwise
+  _animUpdate(dt) {
+    if (this.puppet?.on && this.state === 'attack' && this.atk?.dmc) { this.puppet.update(dt); return; }
+    if (this.puppet?.on) { this.puppet.stop(); this.anim.clip = null; this._idle(); }
+    this.anim.update(dt);
+  }
+
+  // one of the boss's DMC5 moves (cfg.dmc). Combo A may stop after its first or second cut
+  _dmcMove(list) {
+    const m = list[(Math.random() * list.length) | 0];
+    const n = m.seq.length < 3 ? m.seq.length : Math.random() < 0.5 ? 3 : Math.random() < 0.6 ? 2 : 1;
+    this.atk = { dmc: m, seq: m.seq.slice(0, n), i: 0, hitI: 0 };
+    this.atkHit = false; this.atkRanged = false;
+    this._set('attack', null);
+    this._dmcClip();
+  }
+  _dmcClip() {
+    const a = this.atk, c = a.seq[a.i];
+    a.hitI = 0;
+    this.puppet.play(this.game.lib.get(c.bank, c.clip), { speed: c.speed || 1, prop: this.prop });
+  }
+  _dmcAttack(dt, player) {
+    const a = this.atk, c = a.seq[a.i], A = this.puppet.anim, p = A.progress;
+    _v.subVectors(player.pos, this.pos); _v.y = 0;
+    const dist = _v.length();
+    // he keeps turning to the player until the clip's cuts have landed
+    if (a.hitI < c.hits.length || !c.hits.length) {
+      const want = Math.atan2(_v.x, _v.z), turn = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+      this.yaw += turn * Math.min(1, dt * 6);
+    }
+    // root motion (the Stinger's dash), as the player's (player.js applyRootMotion); never through a wall or off the floor
+    if (c.root) {
+      const [x, , z] = A.rootDelta, k = c.root * 0.01, co = Math.cos(this.yaw), sn = Math.sin(this.yaw);
+      const dx = (x * co + z * sn) * k, dz = (-x * sn + z * co) * k;
+      if (dist > (c.stopAt || 0) + Math.hypot(dx, dz)) {
+        const w = this.game.world, nx = this.pos.x + dx, nz = this.pos.z + dz, gy = w.floorAt(nx, nz, this.pos.y);
+        if (gy !== null && Math.abs(gy - this.pos.y) < 0.6 && w.clearLine(_dA.set(this.pos.x, this.pos.y + 1, this.pos.z), _dB.set(nx, gy + 1, nz))) this.pos.set(nx, gy, nz);
+      }
+    }
+    while (a.hitI < c.hits.length && p >= c.hits[a.hitI]) { a.hitI++; this._strike(player, c.dmg); }
+    if (p >= (c.end ?? 1) || A.finished) {
+      if (++a.i < a.seq.length) this._dmcClip();
+      else this._attackDone();
+    }
   }
 
   _idle(swap = false) {

@@ -2,6 +2,7 @@
 // stick-figure "Sith trooper" holding a blaster. Both get replaced by KOTOR models later.
 import * as THREE from 'three';
 import { KModel, Retarget, KAnimator, makeProp, addSaberBlade, addTrailAnchor, stepTrail, makeBlade, SaberTrail, SABER_COLORS, NERO_TO_KOTOR, setNeroToKotorSides, K2G } from './kotor.js';
+import { Animator } from './anim.js';
 import { makeForceBlade } from './specials.js'; // (specials imports NERO_BONES from here: both used only at run time)
 
 const G2K = K2G.clone().invert();
@@ -1160,5 +1161,98 @@ export class TrooperFigure {
     this.group.traverse((c) => {
       if (c.material) { c.material.transparent = o < 1; c.material.opacity = o; }
     });
+  }
+}
+
+// A KOTOR body moved by DMC5 clips through the player's own retarget: the bosses fight with DMC5's basic moves,
+// the lesser enemies keep KOTOR's swings (user, starting with Malak). Its own Animator over the player's AnimLib
+// (the same banks and handedness, so the same NERO_TO_KOTOR sides). Between its moves the body goes back to its
+// KOTOR clips: play() eases in from whatever pose KOTOR left, the KOTOR animator eases out by itself.
+export class DmcPuppet {
+  constructor(lib, model, group) {
+    this.lib = lib; this.model = model; this.group = group;
+    this.anim = new Animator(lib);
+    const nb = lib.nb, bones = lib.bones;
+    this.world = Array.from({ length: nb }, () => new THREE.Matrix4());
+    const order = [], seen = new Set();
+    const visit = (i) => { if (seen.has(i)) return; if (bones[i].parent >= 0) visit(bones[i].parent); seen.add(i); order.push(i); };
+    bones.forEach((_, i) => visit(i));
+    this.order = order;
+    const restQ = [], restP = [];
+    for (const i of order) {
+      const q = new THREE.Quaternion().fromArray(lib.bindRot, i * 4), p = new THREE.Vector3().fromArray(lib.bindPos, i * 3);
+      const pr = bones[i].parent;
+      if (pr >= 0) { p.applyQuaternion(restQ[pr]).add(restP[pr]); q.premultiply(restQ[pr]); }
+      restQ[i] = q; restP[i] = p;
+    }
+    const world = this.world;
+    this.rt = new Retarget(model, NERO_TO_KOTOR, {
+      restQ: (b, o) => o.copy(restQ[b]),
+      restP: (b, o) => o.copy(restP[b]).multiplyScalar(0.01),
+      q: (b, o) => o.setFromRotationMatrix(world[b]),
+      p: (b, o) => o.setFromMatrixPosition(world[b]).multiplyScalar(0.01),
+    }, { node: 'rootdummy', src: NERO_BONES.hips });
+    // the weapon hand the DMC clips swing with (the player's rule: KOTOR's left hand unless mirrored), and the
+    // DMC5 grip on its mount (StickFigure.attachKotor)
+    this.hook = model.node(lib.mirror ? 'rhand' : 'lhand');
+    this.grip = lib.mirror ? { rx: 146.4, ry: -87.5, rz: 56.4, x: 0, y: 0, z: 0 } : { rx: 146.5, ry: 87.5, rz: -56.6, x: 0, y: 0, z: 0 };
+    this.on = false; this.w = 0;
+    this._fromQ = model.nodes.map(() => new THREE.Quaternion());
+    this._fromP = new THREE.Vector3();
+    this.prop = null;
+  }
+
+  // a move starts: the KOTOR pose of the moment is where it eases in from; the weapon goes on the DMC mount
+  play(clip, { speed = 1, blend = 0.12, prop = null } = {}) {
+    if (!clip) return false;
+    if (!this.on) {
+      this.model.nodes.forEach((n, i) => this._fromQ[i].copy(n.obj.quaternion));
+      const h = this.rt.hips && this.model.nodes[this.rt.hips.i];
+      if (h) this._fromP.copy(h.obj.position);
+      this.w = 0;
+      this.blendDur = blend;
+    }
+    this.on = true;
+    this.anim.play(clip, { loop: false, blend: 0.08, speed });
+    if (prop && this.prop !== prop) {
+      this.prop = prop;
+      this._home = { parent: prop.parent, q: prop.quaternion.clone(), p: prop.position.clone() };
+      this.group.add(prop);
+    }
+    return true;
+  }
+  // back to the KOTOR clips: the weapon goes back to the hand hook it came from
+  stop() {
+    this.on = false;
+    const p = this.prop, h = this._home;
+    if (p && h) { h.parent?.add(p); p.quaternion.copy(h.q); p.position.copy(h.p); }
+    this.prop = null;
+  }
+
+  update(dt) {
+    if (!this.on) return;
+    const A = this.anim;
+    A.update(dt);
+    const P = A.pos, R = A.rot, bones = this.lib.bones;
+    for (const i of this.order) {
+      _a.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+      _q.set(R[i * 4], R[i * 4 + 1], R[i * 4 + 2], R[i * 4 + 3]);
+      _m.compose(_a, _q, _s.set(1, 1, 1));
+      const pr = bones[i].parent;
+      if (pr >= 0) this.world[i].multiplyMatrices(this.world[pr], _m); else this.world[i].copy(_m);
+    }
+    this.rt.update();
+    if (this.blendDur > 0 && this.w < 1) {
+      this.w = Math.min(1, this.w + dt / this.blendDur);
+      const nodes = this.model.nodes, w = this.w;
+      for (let i = 0; i < nodes.length; i++) nodes[i].obj.quaternion.copy(_tq.copy(this._fromQ[i]).slerp(nodes[i].obj.quaternion, w));
+      const h = this.rt.hips && nodes[this.rt.hips.i];
+      if (h) h.obj.position.lerpVectors(this._fromP, h.obj.position, w);
+    }
+    if (this.prop && this.hook) {
+      this.group.updateMatrixWorld(true);
+      _gInv.copy(this.group.matrixWorld).invert();
+      placeWeapon(this.prop, this.hook, this.world[NERO_BONES.swordMount], this.grip, 1);
+    }
   }
 }
