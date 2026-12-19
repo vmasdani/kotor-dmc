@@ -405,7 +405,8 @@ export const K2C_CAMPAIGNS = {
   // teammates (user: parts played as a teammate): Mandalore leads the attack outside, Visas goes in to the ritual. In
   // KOTOR the Exile enters the tomb herself, before the civil war; the crew's fight there is the Sith attack on the camp
   dxunTomb: {
-    ...K2S, name: 'Dxun: Tomb of Freedon Nadd', blurb: 'The Sith are waking an old tomb. The Exile is needed in Iziz: her crew goes instead',
+    // alone: its own entry in the story menu, just before the Siege of the Palace, not inside Dxun (user)
+    ...K2S, alone: true, name: 'Dxun: Tomb of Freedon Nadd', blurb: 'The Sith are waking an old tomb. The Exile is needed in Iziz: her crew goes instead',
     music: 'k2/mus_bat_400.mp3', par: 780,
     parts: [
       {
@@ -450,7 +451,8 @@ export const K2C_CAMPAIGNS = {
 
   // the same hours in Iziz: the city (511), the Sky Ramp (504), the palace (506), the throne room
   ondSiege: {
-    ...K2S, name: 'Onderon: Siege of the Palace', blurb: 'Vaklu has brought the Sith and their beasts into Iziz. The Queen has a few hundred soldiers, and you',
+    // alone: its own entry in the story menu, in story order before the Last Council, not inside Onderon (user)
+    ...K2S, alone: true, name: 'Onderon: Siege of the Palace', blurb: 'Vaklu has brought the Sith and their beasts into Iziz. The Queen has a few hundred soldiers, and you',
     music: 'k2/mus_bat_500.mp3', par: 900,
     parts: [
       {
@@ -594,7 +596,8 @@ export const K2C_CAMPAIGNS = {
 
   // Darth Nihilus has come to Telos: Citadel Station (221, 220, 222)
   telSiege: {
-    ...K2S, name: 'Telos: Battle of Citadel Station', blurb: 'A dead fleet out of Malachor hangs over Telos, and its master is hungry',
+    // alone: its own entry among the last chapters, not part 4 of Telos (user)
+    ...K2S, alone: true, name: 'Telos: Battle of Citadel Station', blurb: 'A dead fleet out of Malachor hangs over Telos, and its master is hungry',
     music: 'k2/mus_bat_800.mp3', par: 540,
     parts: [
       {

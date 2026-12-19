@@ -380,7 +380,7 @@ for f in os.listdir(d):
 s.discard('plc_invis')
 print(','.join(sorted(m for m in s if not os.path.exists(os.path.join(a, m + '.json')))))
 print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_smuggler01', 'c_gammorean02', 'c_gammorean03', 'c_gammorean04', 'c_shyrack01', 'c_shyrack02',
-    'pmbc04', 'pmbd01', 'pmbd02', 'pmbe05', 'pmbe07', 'pmbf03', 'pfbc01'})))
+    'pmbc04', 'pmbd01', 'pmbd02', 'pmbe05', 'pmbe07', 'pmbf03', 'pfbc01', 'pfbi02'})))
 "@ $md2 $KA
   $lifeLines = @($lifeList)
   Slice 89 92 'KOTOR: area people and props'

@@ -87,10 +87,12 @@ FIGHTERS.darkJediBoss = { ...FIGHTERS.darkJedi, name: 'DARK JEDI', hp: 420, boss
 FIGHTERS.bastilaBoss = { ...FIGHTERS.bastila, ally: false, allyDmg: undefined, name: 'BASTILA SHAN', hp: 650, boss: true, armor: true,
   dmgMul: 0.95, cool: 0.5, walk: 2.4 };
 // Lehon Temple: the Sith Master who trains on droids (unk44_darkjed443, red saber) and the fallen
-// Bastila at the summit (unk44_evilbast: p_bastilaba body, red double-bladed saber)
+// Bastila at the summit (unk44_evilbast: the dark Jedi robe, red double-bladed saber)
 FIGHTERS.templeMaster = { ...FIGHTERS.sithAppren, name: 'SITH MASTER', weapon: 'w_lghtsbr_001', saber: 'red', hp: 450, boss: true,
   armor: true, dmgMul: 0.9, cool: 0.55, walk: 2.5 };
-FIGHTERS.bastilaFallen = { ...FIGHTERS.bastilaBoss, body: 'p_bastilaba', saber: 'red' };
+// she wears KOTOR's dark Jedi robe (unk44_evilbast's armour slot: the robe body of her appearance row, PFBIM / PFBI02); her
+// bare body p_bastilaba had her fight in her underwear on the Temple summit and the Star Forge (user)
+FIGHTERS.bastilaFallen = { ...FIGHTERS.bastilaBoss, body: 'pfbim', tex: 'pfbi02', saber: 'red' };
 
 // Dantooine: Sherruk, the Mandalorian raiders' leader (dan14_sherruk: two vibroswords, 156 hp in KOTOR)
 FIGHTERS.sherruk = { ...FIGHTERS.mandoBlade, name: 'SHERRUK', weapon: 'w_vbroswrd_001', hp: 500, boss: true, armor: true,

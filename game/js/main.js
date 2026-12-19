@@ -2609,13 +2609,14 @@ function startMenu() {
     const planets = [];
     for (const [id, c] of Object.entries(CAMPAIGNS)) {
       if (gameOf(id) !== game) continue;
-      const p = c.name.includes(':') ? c.name.split(':')[0].trim() : c.name;
+      // grouped by planet; a chapter marked alone (KOTOR 2's last battles) keeps its own entry in story order
+      const p = c.alone ? c.name : c.name.includes(':') ? c.name.split(':')[0].trim() : c.name;
       let g = planets.find((x) => x.name === p);
       if (!g) planets.push(g = { name: p, parts: [] });
       g.parts.push([id, c]);
     }
     planets.forEach((g, i) => {
-      const lore = PLANET_LORE[game]?.[g.name] || '';
+      const lore = PLANET_LORE[game]?.[g.name] || PLANET_LORE[game]?.[g.name.split(':')[0].trim()] || ''; // (an alone chapter: its planet's)
       if (g.parts.length === 1) { const [id, c] = g.parts[0]; campBtn(id, c, `${i + 1}. ${c.name}`, camp, lore); return; }
       const sub = document.createElement('div');
       sub.className = 'col';
