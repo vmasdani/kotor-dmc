@@ -6,7 +6,7 @@
 // NPCs are not targets: no HP, enemies and allies ignore them. Campaign scenes (campaign.js)
 // drive them by resref / tag: walk somewhere, shoot or strike another NPC, die, turn hostile.
 import * as THREE from 'three';
-import { KModel, KAnimator, fetchModels, makeProp, addSaberBlade, fetchRetry } from './kotor.js';
+import { KModel, KAnimator, setNodeAlpha, fetchModels, makeProp, addSaberBlade, fetchRetry } from './kotor.js';
 import { txiFlags, flipbook } from './world.js';
 
 // about the light the scene gives a door's upright face, on the rooms' lightmap scale: the hemisphere light (0.9) reaches a
@@ -17,6 +17,10 @@ const _v = new THREE.Vector3();
 const NEAR = 55;          // m: NPCs further than this from the player skip animation updates
 const MAX_NPCS = 40;
 const SKIP_PROPS = new Set(['plc_invis', 'k2/plc_invis']);
+// props that play their own clips (tools: panim_<model>, with scale and alpha keys): the Star Map, closed until used,
+// then KOTOR's opening (off2on), the full map of the stars once (animloop06: the galaxy, the routes, the zoom on the
+// sun) and the turning star dome after it (animloop01; animloop06 fades it all out at its end)
+const PROP_ANIM = { plc_starmap: 'panim_plc_starmap' };
 // a door model's open / close clips: danim_<model>, in the same folder (k2/dor_per01 -> k2/danim_dor_per01)
 const doorAnim = (m) => m.replace(/[^/]*$/, 'danim_$&');
 // party members appear in their own outfit in KOTOR, not the bare body + clothes texture the
@@ -208,7 +212,47 @@ export class Life {
       this._relight(m);
       if (p.model.startsWith('k2/') || /fccage/.test(p.model)) this._glow(m); // (KOTOR 1: the Leviathan's torture cages)
       this._solid(this.props[this.props.length - 1]);
+      if (K[PROP_ANIM[p.model]]) this._animProp(this.props[this.props.length - 1], K[PROP_ANIM[p.model]]);
     }
+  }
+
+  // the hologram's parts (every node a clip fades) glow instead of standing solid: additive, so the star dome's black
+  // is see-through (it stood as a grey ball, user). They start as the opening starts them: the closed shell shown, the
+  // rest gone (KOTOR keeps that in the model's own fixed alpha, which isn't converted)
+  _animProp(p, set) {
+    const m = p.model, open = set.anims.find((a) => a.name === 'off2on'), first = new Map();
+    for (const a of set.anims) for (const [n, tr] of Object.entries(a.nodes)) if (tr.a && !first.has(n)) first.set(n, 0);
+    for (const [n, tr] of Object.entries(open?.nodes || {})) if (tr.a) first.set(n, tr.a[0][1]);
+    for (const [n, a0] of first) {
+      const o = m.node(n);
+      if (!o) continue;
+      if (a0 < 0.99) for (const c of o.children) {
+        if (!c.isMesh) continue;
+        const old = c.material;
+        // a light colour over a texture, brighter than white (the star dome's diffuse is black, which drew nothing at all added on; at
+        // white it was faint against the cave; this bright it went snow white, so a hologram blue)
+        c.material = new THREE.MeshBasicMaterial({ map: old.map || null, color: old.map ? new THREE.Color(0.75, 1.0, 1.45) : old.color?.clone() || 0xffffff, transparent: true,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        c.castShadow = false;
+      }
+      setNodeAlpha(o, a0);
+    }
+    p.anim = new KAnimator(m, set);
+    p.anim.play('off', { loop: true, blend: 0 });
+  }
+  // the Star Map nearest a spot (KOTOR coordinates) opens
+  openStarMap(kx, ky) {
+    let best = null, bd = 10;
+    for (const p of this.props) {
+      if (!p.anim || p.rec.model !== 'plc_starmap' || p.opened) continue;
+      const d = Math.hypot(p.rec.pos[0] - kx, p.rec.pos[1] - ky);
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (!best) return false;
+    best.opened = true;
+    best.anim.play('off2on', { loop: false, speed: 1.5, blend: 0 });
+    best.next = ['animloop06', 'animloop01'];
+    return true;
   }
 
   // a big prop standing on the floor (Telos's parked shuttle, 232tel) is solid: walls round its footprint, or
@@ -431,6 +475,11 @@ export class Life {
     const p = this.game.player;
     for (const n of this.npcs) n.update(dt, p);
     this._updateDoors(dt);
+    for (const p of this.props) {
+      if (!p.anim) continue;
+      if (p.next?.length && p.anim.finished) { const n = p.next.shift(); p.anim.play(n, { loop: !p.next.length, blend: 0 }); }
+      p.anim.update(dt);
+    }
     if (this.npcs.some((n) => n.removed)) this.npcs = this.npcs.filter((n) => !n.removed);
   }
 }
@@ -449,7 +498,7 @@ export function lifeModels(digest, opts = {}) {
     if (c.anim) s.add(c.anim); // a cast member's own clips (HK-47, Malak)
     if (CREATURE_ANIM[c.model]) s.add(CREATURE_ANIM[c.model]);
   }
-  if (!skipProps) for (const p of digest.placeables) if (!SKIP_PROPS.has(p.model)) s.add(p.model);
+  if (!skipProps) for (const p of digest.placeables) if (!SKIP_PROPS.has(p.model)) { s.add(p.model); if (PROP_ANIM[p.model]) s.add(PROP_ANIM[p.model]); }
   for (const d of digest.doors || []) if (d.model) { s.add(d.model); s.add(doorAnim(d.model)); }
   s.add('anim_male'); s.add('anim_female');
   return [...s];

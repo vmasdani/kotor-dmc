@@ -1,7 +1,7 @@
 # KOTOR 1 binary MDL animations -> JSON.
 # Usage: kotor_anim.ps1 list <model.mdl>
 #        kotor_anim.ps1 export <model.mdl> <out.json> <regex on animation name>
-# Output: { super, anims: [{ name, length, trans, root, nodes: { name: { p: [[t,x,y,z]..], q: [[t,x,y,z,w]..] } } }] }
+# Output: { super, anims: [{ name, length, trans, root, nodes: { name: { p: [[t,x,y,z]..], q: [[t,x,y,z,w]..], s: [[t,scale]..], a: [[t,alpha]..] } } }] }
 # Values are in KOTOR node-local space (Z-up), same convention as kotor_mdl.ps1 output.
 param([string]$Mode, [string]$In, [string]$Out, [string]$Pattern = '.')
 
@@ -70,7 +70,7 @@ public static class KAnim {
     static void Node(int o) {
         int ni = S(o + 4);
         int cOff = I(o + 56), cCnt = I(o + 60), dOff = I(o + 68);
-        var p = new StringBuilder(); var q = new StringBuilder();
+        var p = new StringBuilder(); var q = new StringBuilder(); var sc = new StringBuilder(); var al = new StringBuilder();
         for (int i = 0; i < cCnt; i++) {
             int c = cOff + i * 16;
             int type = I(c), rows = S(c + 6), ti = S(c + 8), di = S(c + 10), cols = m[B + c + 12];
@@ -81,6 +81,13 @@ public static class KAnim {
                     int d = dOff + (di + r * stride) * 4;
                     if (p.Length > 0) p.Append(',');
                     p.Append('[').Append(N(F(dOff + (ti + r) * 4))).Append(',').Append(N(F(d))).Append(',').Append(N(F(d + 4))).Append(',').Append(N(F(d + 8))).Append(']');
+                }
+            } else if ((type == 36 || type == 132) && nc == 1) {
+                // scale (36) and mesh alpha (132): the placeables' holograms grow, shrink and fade (the Star Map)
+                var sa = type == 36 ? sc : al;
+                for (int r = 0; r < rows; r++) {
+                    if (sa.Length > 0) sa.Append(',');
+                    sa.Append('[').Append(N(F(dOff + (ti + r) * 4))).Append(',').Append(N(F(dOff + (di + r * (bez ? 3 : 1)) * 4))).Append(']');
                 }
             } else if (type == 20) {
                 for (int r = 0; r < rows; r++) {
@@ -98,12 +105,15 @@ public static class KAnim {
                 }
             }
         }
-        if (p.Length > 0 || q.Length > 0) {
+        if (p.Length > 0 || q.Length > 0 || sc.Length > 0 || al.Length > 0) {
             if (!firstNode) sb.Append(','); firstNode = false;
             sb.Append('"').Append(ni < names.Count ? names[ni] : ("n" + ni)).Append("\":{");
-            if (p.Length > 0) sb.Append("\"p\":[").Append(p).Append(']');
-            if (q.Length > 0) { if (p.Length > 0) sb.Append(','); sb.Append("\"q\":[").Append(q).Append(']'); }
-            sb.Append('}');
+            var parts = new List<string>();
+            if (p.Length > 0) parts.Add("\"p\":[" + p + "]");
+            if (q.Length > 0) parts.Add("\"q\":[" + q + "]");
+            if (sc.Length > 0) parts.Add("\"s\":[" + sc + "]");
+            if (al.Length > 0) parts.Add("\"a\":[" + al + "]");
+            sb.Append(string.Join(",", parts)).Append('}');
         }
         int chOff = I(o + 44), chCnt = I(o + 48);
         for (int i = 0; i < chCnt; i++) Node(I(chOff + i * 4));

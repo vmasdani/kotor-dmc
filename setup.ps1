@@ -390,6 +390,9 @@ print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_s
     $src = Join-Path $md "$dm.mdl"
     if (Test-Path $src) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_anim.ps1') export $src (Join-Path $KA "danim_$dm.json") '^(opening1|closing1)$' | Out-Null }
   }
+  # the Star Map's own clips (life.js PROP_ANIM: closed until used, then it opens onto the map of the stars)
+  $src = Join-Path $md 'plc_starmap.mdl'
+  if (Test-Path $src) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_anim.ps1') export $src (Join-Path $KA 'panim_plc_starmap.json') '^(off|off2on|animloop01|animloop06)$' | Out-Null }
   # which textures keep an env / bump mask in alpha, which blend additively (world.js)
   PY 'kotor_txi.py' @($E, (Join-Path $KA 'tex\_txi.json'))
   Prog 92 'KOTOR: campaign dialogue and voices'

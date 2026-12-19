@@ -138,6 +138,12 @@ const STAGES = {
     allies: ['carth', 'mission'], music: 'mus_bat_gang.mp3',
     waves: [[['vulkar', 2], ['vulkarGun', 1]], [['vulkar', 1], ['vulkarGun', 1], ['twilekGuard', 1]]], boss: 'kandon',
     bossAt: { pos: [107.66, 54.52, 0.79], dir: [0, -1] } },
+  // the Upper City cantina's duel ring (user: a stage of its own): the five duelists one at a time from the far corner
+  // (spawnAt: tar02_wpopparena2), then Bendak Starkiller's death match. One against one: no allies
+  duelring: { name: 'Taris: The Duel Ring', map: 'm02ae', outfit: 'pmbbm', saber: false, force: false, at: [209.6, 100],
+    allies: [], music: 'mus_bat_gang.mp3', spawnAt: { pos: [190.5, 99.9, 0], dir: [1, 0] },
+    waves: [[['duelDuncan', 1]], [['duelGerlon', 1]], [['duelIce', 1]], [['duelMarl', 1]], [['duelTwitch', 1]]], boss: 'bendak',
+    bossAt: { pos: [190.5, 99.9, 0], dir: [1, 0] } },
   dantooine: { name: 'Dantooine: Mandalorian Raiders', map: 'm14ad', outfit: 'pmbim', saber: true, force: true, at: [474.7, 113.2], // the raiders' camp floor (z 56; 462,118 was a hilltop)
     allies: ['bastila', 'carth'], music: 'mus_bat_acad.mp3',
     waves: [[['mando', 2], ['mandoBlade', 1]], [['mando', 2], ['mandoBlade', 2]], [['mando', 3], ['mandoBlade', 2]]] },
@@ -177,6 +183,9 @@ const ENEMY_KINDS = {
   vulkarGun: { ranged: { body: 'n_swoopgang', gun: 'w_blstrpstl_001', hp: 70 } },
   mando: { ranged: { body: 'n_mandalorian', gun: 'w_blstrrfl_001', hp: 130 } },
   vulkar: { melee: 'vulkar' },
+  // the duel ring's fighters (campaign.js FIGHTERS.duel*): gunslingers among them, all on the Fighter AI
+  duelDuncan: { melee: 'duelDuncan' }, duelGerlon: { melee: 'duelGerlon' }, duelIce: { melee: 'duelIce' },
+  duelMarl: { melee: 'duelMarl' }, duelTwitch: { melee: 'duelTwitch' },
   mandoBlade: { melee: 'mandoBlade' },
   sithBlade: { melee: 'sithBlade' },
   rancorS: { melee: 'rancorS' },
@@ -1117,7 +1126,7 @@ class Game {
         finSaber: wdef.saber ? K[wdef.model] : blade, finSteel: !wdef.saber, finSpectral: K.w_lghtsbr_001, finColor: this.saberColor,
         // soldier Djem So (Tomboy, user): KOTOR's long sword instead of the vibroblade
         longSword: wdef.saber ? null : K.w_lngswrd_001,
-        fe1: wdef.saber ? K.w_lghtsbr_001 : this.stage?.sword ? blade : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001, feSpectral: K.w_lghtsbr_001, // (the Force: the spectral main blade, stick.js sword2S)
+        fe1: wdef.saber ? K.w_lghtsbr_001 : this.stage?.sword ? blade : K.w_vbroswrd_001, fe2: wdef.saber ? K.w_lghtsbr_001 : K.w_shortswrd_001, feSpectral: wdef.saber ? null : K.w_lghtsbr_001, // (the Force without a lightsaber: the spectral main blade, stick.js sword2S; Revan with his saber cuts with the real one, user)
         feRight: feColor(FE_RIGHT_KEY, 'purple'), feLeft: feColor(FE_LEFT_KEY, 'blue') });
       if (this.outfit === this.story?.outfit) this.player.fig.k.model.retexture(this.story.tex);
       this.player.fig.bare = !!this.story?.bare;
@@ -1431,7 +1440,12 @@ class Game {
   }
   // one stage enemy near the player
   spawnKind(kind) {
-    const pp = this.player.pos;
+    const pp = this.player.pos, at = this.stage?.spawnAt;
+    // a stage with its own spawn spot (the duel ring: the opponent's corner, not somewhere in the crowd)
+    if (at && this.world instanceof KotorWorld) {
+      const p = this.world.toGame(at.pos[0], at.pos[1], at.pos[2]);
+      return this.spawnKindAt(kind, p.x, p.y, p.z, Math.atan2(-at.dir[0], at.dir[1]));
+    }
     const sp = this.world.randomPoint(pp.x, pp.z, 6, 12, pp.y);
     return this.spawnKindAt(kind, sp.x, sp.y, sp.z, Math.atan2(pp.x - sp.x, pp.z - sp.z));
   }

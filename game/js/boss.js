@@ -564,7 +564,7 @@ export class Fighter {
           this.cool = (this.cfg.cool ?? 0.9) + Math.random() * 1.3;
           // bosses keep at it (user: they stood about between attacks, less of a threat than their own men):
           // a shorter rest, shorter still under half health, and often a second or third blow at once
-          if (this.cfg.boss && !this.cfg.fixed) {
+          if (this.cfg.boss && !this.cfg.fixed && !this.cfg.joke) { // joke: a boss bar, not a boss (Deadeye Duncan)
             const hurt = this.hp < this.maxHp * 0.5;
             this.cool = ((this.cfg.cool ?? 0.9) * 0.7 + Math.random() * 0.6) * (hurt ? 0.7 : 1);
             if ((this.chain || 0) < 2 && Math.random() < (hurt ? 0.55 : 0.4)) { this.chain = (this.chain || 0) + 1; this.cool = 0.12; } else this.chain = 0;

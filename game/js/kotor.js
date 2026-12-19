@@ -345,7 +345,8 @@ export class KAnimator {
       for (const [name, tr] of Object.entries(a.nodes)) {
         const i = model.byName.get(name);
         if (i === undefined) continue;
-        tracks.push({ i, q: tr.q || null, p: tr.p || null });
+        // s / a: scale and mesh alpha (placeables: the Star Map's hologram grows and fades, tools/kotor_anim.ps1)
+        tracks.push({ i, q: tr.q || null, p: tr.p || null, s: tr.s || null, a: tr.a || null });
       }
       this.clips.set(a.name, { name: a.name, length: a.length, tracks });
     }
@@ -391,6 +392,8 @@ export class KAnimator {
       const n = nodes[tr.i];
       if (tr.q) sampleQ(tr.q, t, n.obj.quaternion);
       if (tr.p) { sampleP(tr.p, t, _v); n.obj.position.add(_v); }
+      if (tr.s) n.obj.scale.setScalar(Math.max(1e-4, sample1(tr.s, t)));
+      if (tr.a) setNodeAlpha(n.obj, sample1(tr.a, t));
     }
     if (this.blendDur > 0 && this.blend < this.blendDur) {
       const w = this.blend / this.blendDur;
@@ -400,6 +403,21 @@ export class KAnimator {
         o.position.lerpVectors(this.fromP[i], o.position, w);
       }
     }
+  }
+}
+
+function sample1(k, t) {
+  const i = keyIndex(k, t), a = k[i];
+  if (i + 1 >= k.length || t <= a[0]) return a[1];
+  const b = k[i + 1];
+  return a[1] + (b[1] - a[1]) * Math.min(1, (t - a[0]) / Math.max(1e-6, b[0] - a[0]));
+}
+// a node's own meshes faded (KOTOR's alpha controller): see-through, and not drawn at all when gone
+export function setNodeAlpha(obj, v) {
+  for (const o of obj.children) {
+    if (!o.isMesh) continue;
+    o.visible = v > 0.01;
+    if (o.material.opacity !== v) { o.material.transparent = true; o.material.opacity = v; }
   }
 }
 

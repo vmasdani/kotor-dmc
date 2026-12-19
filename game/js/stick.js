@@ -217,7 +217,7 @@ export class StickFigure {
     const feR = m.feRight || 'purple', feL = m.feLeft || 'blue';
     const sword2 = vprop(m.fe1, this.lib.mirror ? feR : feL);
     const sword3 = vprop(m.fe2, this.lib.mirror ? feL : feR, 0.7); // shorter off-hand blade
-    // a Jedi's Force Edge (user): the main blade is a spectral saber like the summoned swords, summoned for the
+    // a Jedi's Force Edge without a lightsaber (user): the main blade is a spectral saber like the summoned swords, summoned for the
     // cut and gone between them; the off hand keeps its real blade (saber, or the short sword without one)
     let sword2S = null;
     if (m.feSpectral) { sword2S = makeProp(m.feSpectral); spectralFin(sword2S, m.feSpectral); sword2S.visible = false; this.group.add(sword2S); }
