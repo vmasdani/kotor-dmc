@@ -223,8 +223,9 @@ if __name__ == '__main__':
         print(json.dumps(t.appearance(int(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else 0)))
         sys.exit(0)
     mod_dir, tpl_dir, dir2da, out = sys.argv[1:5]
-    # KOTOR 2 (prefix): people are dressed in what their template wears
-    d = digest(mod_dir, tpl_dir, Tables(dir2da), '--prefix' in sys.argv)
+    # people are dressed in what their template wears: KOTOR 2 (prefix) always, KOTOR 1 with --dress (user: Davik
+    # and Ice stood in plain clothes, their armour left off)
+    d = digest(mod_dir, tpl_dir, Tables(dir2da), '--prefix' in sys.argv or '--dress' in sys.argv)
     if '--prefix' in sys.argv:
         d = prefixed(d, sys.argv[sys.argv.index('--prefix') + 1])
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)

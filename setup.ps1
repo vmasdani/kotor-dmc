@@ -333,14 +333,15 @@ if ($Only -contains 'kotor') {
   Prog 89 'KOTOR: area people, props and dialogue'
   $tbl = Join-Path $K '2da'; $tpl = Join-Path $K 'templates'
   PS1 'kotor_extract.ps1' @('extract', $KotorDir, $tbl, '^(appearance|heads|placeables|ambientmusic|genericdoors|dialoganimations)\.2da$') | Select-Object -Last 1
-  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $tpl, '\.(utp|utc|utd)$') | Select-Object -Last 1
+  # items too (uti): the armour people wear picks their body (kotor_module.py --dress)
+  PS1 'kotor_extract.ps1' @('extract', $KotorDir, $tpl, '\.(utp|utc|utd|uti)$') | Select-Object -Last 1
   $modDir = Join-Path $KotorDir 'modules'; $md2 = Join-Path $KA 'mod'
   New-Item -ItemType Directory -Force $md2 | Out-Null
   foreach ($m in ($maps -split ',')) {
     $mo = Join-Path $K "${m}_mod"
     # module files are named for the area (tar_m02aa.rim), but some drop the 'aa' (danm13.rim holds m13aa)
     foreach ($rim in @(Get-ChildItem $modDir -File | ? { $_.Name -match "^[a-z]+_?($m|$($m -replace 'aa$',''))(_s)?\.(rim|mod)$" })) {
-      & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_extract.ps1') extract $rim.FullName $mo '\.(git|are|utc|utp|utd|dlg)$' | Out-Null
+      & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_extract.ps1') extract $rim.FullName $mo '\.(git|are|utc|utp|utd|uti|dlg)$' | Out-Null
     }
     # and a few hold a sibling area (korr_m38aa.rim holds m38ab, korr_m38ab.rim m38aa): then look in
     # the rims of the same area group for the one whose .git it is (with its _s rim)
@@ -353,14 +354,14 @@ if ($Only -contains 'kotor') {
           $base = $rim.FullName -replace '\.(rim|mod)$', ''
           if (Test-Path $mo) { Remove-Item -Recurse -Force $mo }
           foreach ($f in @($rim.FullName, "${base}_s.rim") | ? { Test-Path $_ }) {
-            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_extract.ps1') extract $f $mo '\.(git|are|utc|utp|utd|dlg)$' | Out-Null
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_extract.ps1') extract $f $mo '\.(git|are|utc|utp|utd|uti|dlg)$' | Out-Null
           }
           break
         }
       }
       if (Test-Path $probe) { Remove-Item -Recurse -Force $probe }
     }
-    if (Test-Path (Join-Path $mo "$m.git")) { PY 'kotor_module.py' @($mo, $tpl, $tbl, (Join-Path $md2 "$m.json")) | Out-Null }
+    if (Test-Path (Join-Path $mo "$m.git")) { PY 'kotor_module.py' @($mo, $tpl, $tbl, (Join-Path $md2 "$m.json"), '--dress') | Out-Null }
   }
   # conversations of KOTOR's cutscene modules and of the Ebon Hawk before the Leviathan (campaign.js: 'st03a.' / 'ebo40.')
   foreach ($c in @(@('STUNT_03a', 'st03a'), @('STUNT_12', 'st12'), @('STUNT_14', 'st14'), @('STUNT_16', 'st16'), @('STUNT_18', 'st18'),
@@ -370,7 +371,7 @@ if ($Only -contains 'kotor') {
       if (Test-Path $rim) { PS1 'kotor_extract.ps1' @('extract', $rim, (Join-Path $K "$($c[1])_mod"), '\.dlg$') | Out-Null }
     }
   }
-  # models and skins the areas use (plus the campaign fighters' skin variants)
+  # models and skins the areas use (plus the campaign fighters' skin variants and the soldier chapters' armour skins, loadout.js ARMOR)
   $lifeList = & $Py -c @"
 import json, os, sys
 d = sys.argv[1]; a = sys.argv[2]; s = set(); t = set()
@@ -378,7 +379,8 @@ for f in os.listdir(d):
     j = json.load(open(os.path.join(d, f))); s |= set(j['models']); t |= set(j['textures'])
 s.discard('plc_invis')
 print(','.join(sorted(m for m in s if not os.path.exists(os.path.join(a, m + '.json')))))
-print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_smuggler01', 'c_gammorean02', 'c_gammorean03', 'c_gammorean04', 'c_shyrack01', 'c_shyrack02'})))
+print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_smuggler01', 'c_gammorean02', 'c_gammorean03', 'c_gammorean04', 'c_shyrack01', 'c_shyrack02',
+    'pmbc04', 'pmbd01', 'pmbd02', 'pmbe05', 'pmbe07', 'pmbf03', 'pfbc01'})))
 "@ $md2 $KA
   $lifeLines = @($lifeList)
   Slice 89 92 'KOTOR: area people and props'

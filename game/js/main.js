@@ -206,7 +206,8 @@ const ENEMY_KINDS = {
   // Davik's estate (tar_m08aa): Duros guards, his Trandoshan bounty hunter, Davik himself
   duros: { ranged: { body: 'n_duros', gun: 'w_blstrpstl_001', hp: 80 } },
   trandoshan: { ranged: { body: 'n_trandoshan', gun: 'w_blstrrfl_001', hp: 150 } },
-  davik: { ranged: { body: 'n_commm', head: 'n_davikh', gun: 'w_hvyblstr_001', hp: 220 } },
+  // in his armour (tar08_davik082 wears g_a_class6007: PMBEM, texture variation 7; user)
+  davik: { ranged: { body: 'pmbem', tex: 'pmbe07', head: 'n_davikh', gun: 'w_hvyblstr_001', hp: 220 } },
   // Dantooine
   kathHound: { melee: 'kathHound' },
   kathHoundB: { melee: 'kathHoundB' },

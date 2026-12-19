@@ -185,7 +185,8 @@ FIGHTERS.duelDuncan = { name: 'DEADEYE DUNCAN', body: 'n_commm', tex: 'n_commm01
   hp: 70, walk: 1.2, boss: true, joke: true, dmgMul: 0.12, cool: 2.6 };
 FIGHTERS.duelGerlon = { name: 'GERLON TWO-FINGERS', body: 'n_commm', tex: 'n_commm01', head: 'comm_w_m', anim: 'anim_male', weapon: 'w_blstrpstl_001',
   hp: 320, walk: 2.2, boss: true, dmgMul: 0.65, cool: 0.7, ranged: { range: 14, shots: 1, attacks: DUEL_SHOTS } };
-FIGHTERS.duelIce = { name: 'ICE', body: 'n_commf', tex: 'n_commf01', head: 'comm_w_f2', anim: 'anim_female', weapon: 'w_vbroshort_001',
+// Ice in her light armour (tar02_ice021 wears g_a_class4001: body C of her appearance row, PFBCM / PFBC01; user)
+FIGHTERS.duelIce = { name: 'ICE', body: 'pfbcm', tex: 'pfbc01', head: 'comm_w_f2', anim: 'anim_female', weapon: 'w_vbroshort_001',
   hp: 380, walk: 2.6, boss: true, armor: true, dmgMul: 0.75, cool: 0.55 };
 FIGHTERS.duelMarl = { name: 'MARL', body: 'n_commm', tex: 'n_commm01', head: 'old_w_m', anim: 'anim_male', weapon: 'w_vbrdblswd_001',
   hp: 440, walk: 2.3, boss: true, armor: true, dmgMul: 0.85, cool: 0.55 };

@@ -38,16 +38,20 @@ export const styleAt = (dir, dbl) => Object.keys(STYLES).find((k) => STYLES[k].d
 // Kashyyyk and Lehon, the dark one on Korriban, the Star Forge robes at the end.
 const ROBE = { outfit: 'pmbim' };
 const DARK = { outfit: 'pmbim', tex: 'pmbi02' }, KNIGHT = { outfit: 'pmbim', tex: 'pmbi03' }, BLUE = { outfit: 'pmbim', tex: 'pmbi04' };
+// KOTOR 1's soldier chapters go through the armours in turn, one each (user): light armour, combat suit, medium,
+// heavy, battle and powered armour, then round again with other skins of the same suits
+const ARMOR = [['pmbcm', 'pmbc01'], ['pmbdm', 'pmbd02'], ['pmbem', 'pmbe01'], ['pmbfm', 'pmbf03'], ['pmbgm', 'pmbg01'], ['pmbhm', 'pmbh01'],
+  ['pmbcm', 'pmbc04'], ['pmbdm', 'pmbd01'], ['pmbem', 'pmbe05']].map(([outfit, tex]) => ({ outfit, tex }));
 const CHAPTERS = [
-  ['endar', { add: ['soresu'], at: { shiicho: [1, 2, 'Rifles all over the last hall. Let the guard droid stop the bolts, and sweep through them.'] }, outfit: 'pmbbm', parts: { 0: { outfit: 'pmbam', bare: true } } }],
-  ['tarisUpper', { at: { ataru: [1, 1, 'One officer and his droids. Get in fast, before they spread out.'] }, outfit: 'pmbbm' }],
-  ['tarisLower', { at: { teraskasi: [0, 1, 'A gang fight in the street. Settle it with your hands.'] }, outfit: 'pmbcm' }],
-  ['tarisSewers', { at: { djemso: [0, 2, 'Gamorreans with axes. Meet strength with more of it.'] }, outfit: 'pmbcm' }],
-  ['vulkarBase', { at: { niman: [1, 2, 'A barracks full of guns. Hit them from where you stand, and keep walking.'] }, outfit: 'pmbdm' }],
-  ['swoop', { outfit: 'pmbbm' }],
-  ['tarisSith', { at: { makashi: [1, 1, 'Your first Dark Jedi, alone. A duel wants precision.'] }, outfit: 'pmbem' }],
-  ['tarisDuel', { outfit: 'pmbbm' }], // the duel ring: the Stranger in his own clothes
-  ['davik', { outfit: 'pmbbm' }],
+  ['endar', { add: ['soresu'], at: { shiicho: [1, 2, 'Rifles all over the last hall. Let the guard droid stop the bolts, and sweep through them.'] }, ...ARMOR[0], parts: { 0: { outfit: 'pmbam', bare: true } } }],
+  ['tarisUpper', { at: { ataru: [1, 1, 'One officer and his droids. Get in fast, before they spread out.'] }, ...ARMOR[1] }],
+  ['tarisLower', { at: { teraskasi: [0, 1, 'A gang fight in the street. Settle it with your hands.'] }, ...ARMOR[2] }],
+  ['tarisSewers', { at: { djemso: [0, 2, 'Gamorreans with axes. Meet strength with more of it.'] }, ...ARMOR[3] }],
+  ['vulkarBase', { at: { niman: [1, 2, 'A barracks full of guns. Hit them from where you stand, and keep walking.'] }, ...ARMOR[4] }],
+  ['swoop', { ...ARMOR[5] }],
+  ['tarisSith', { at: { makashi: [1, 1, 'Your first Dark Jedi, alone. A duel wants precision.'] }, ...ARMOR[6] }],
+  ['tarisDuel', { ...ARMOR[7] }],
+  ['davik', { ...ARMOR[8] }],
   ['dantEnclave', { reset: true, add: ['shiicho', 'teraskasi'], ...ROBE, parts: { 0: { outfit: 'pmbbm', bare: true } },
     at: { soresu: [2, 1, 'Raiders with blasters. Hold lock-on and the saber sends their bolts back.'] },
     limit: [{ part: 0, from: 1, to: 1, only: ['shiicho'] }] }], // the sparring match: the first form and nothing else
