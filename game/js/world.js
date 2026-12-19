@@ -57,6 +57,8 @@ const LM_LIFT = { m12aa: 1, 'k2/003ebo': 1, '003ebo': 1, 'k2/610dan': 2.6, 'k2/6
 Object.assign(LM_GAIN, { 'k2/301nar': 2.2, 'k2/302nar': 3, 'k2/303nar': 3 });
 Object.assign(LM_LIFT, { 'k2/301nar': 2, 'k2/302nar': 2.5, 'k2/303nar': 2.5 });
 Object.assign(LM_FILL, { 'k2/301nar': 0.05, 'k2/302nar': 0.08, 'k2/303nar': 0.08 });
+// the krayt dragon's cave at the east end of the Dune Sea: black inside, the desert outside bright
+Object.assign(LM_LIFT, { m18ac: 3.5 }); Object.assign(LM_FILL, { m18ac: 0.05 });
 Object.assign(LM_FILL, { 'k2/610dan': 0.06, m05aa: 0.05, m05ab: 0.05, 'k2/304nar': 0.05, m24aa: 0.04, m25aa: 0.07, 'k2/901mal': 0.07, 'k2/902mal': 0.06, 'k2/906mal': 0.04 });
 
 function fillLight(mat, fill, lift) {

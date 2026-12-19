@@ -46,6 +46,7 @@
 // Death: back to the last checkpoint (the start of the current step), its enemies reset.
 // Save (localStorage, saveKey: one per game): written at every checkpoint and part change; ?resume=1 picks it up.
 import { styleOfForm } from './loadout.js';
+import { TUNING } from './moves.js';
 import { MOVIES, partMovies, MoviePlayer } from './movies.js';
 import * as THREE from 'three';
 import { bossShield } from './eshield.js';
@@ -124,6 +125,11 @@ FIGHTERS.bandon = { name: 'DARTH BANDON', body: 'n_darthband', head: 'darthband_
 // supermodel), a blaster rifle
 FIGHTERS.hk47 = { name: 'HK-47', body: 'p_hk47', anim: 'anim_hk47', weapon: 'w_blstrrfl_001', ally: true, walk: 2.4, allyDmg: 12, cool: 0.45,
   ranged: { range: 15, attacks: [{ clip: 'b5a1', hit: 0.45, speed: 1.2 }, { clip: 'b5a2', hit: 0.45, speed: 1.2 }] } };
+// Tatooine, the Eastern Dune Sea's cave (tat18_kraytdrag): the bull krayt dragon on the Star Map. Its model has no
+// attack clips (KOTOR's mines and Komad do the killing); the roar (ctaunt) is its lunge here, and blasters barely
+// scratch the hide (tat18_11komad_01 E51)
+FIGHTERS.krayt = { name: 'KRAYT DRAGON', body: 'c_kraytdragon', anim: 'anim_kraytdragon', hp: 1500, walk: 2.2, boss: true, armor: true,
+  reach: 5, chest: 2.6, radius: 2.6, dmgMul: 1, cool: 1.1, attacks: [{ clip: 'ctaunt', hit: 0.4, dmg: 20, speed: 1.5 }] };
 FIGHTERS.tuskenChief = { ...FIGHTERS.tusken, name: 'SAND PEOPLE CHIEFTAIN', tex: 'n_tusken05', scale: 1.08, hp: 600, boss: true, armor: true,
   dmgMul: 0.95, cool: 0.5, walk: 2.6 };
 
@@ -168,6 +174,23 @@ FIGHTERS.gamorreanD = { ...FIGHTERS.gamorrean, tex: 'c_gammorean04' };
 FIGHTERS.gamorreanBoss = { ...FIGHTERS.gamorrean, name: 'GAMORREAN SLAVER CHIEF', tex: 'c_gammorean04', scale: 1.15, hp: 380, boss: true, dmgMul: 0.9, cool: 0.7 };
 FIGHTERS.probeDroid = { name: 'Assault Probe Droid', body: 'c_drdprobe', anim: 'anim_drdprobe', hp: 110, walk: 2.0, dmgMul: 0.7, cool: 0.9,
   chest: 1.3, ranged: { range: 15, shots: 2, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1 }, { clip: 'b0a2', hit: 0.5, speed: 1 }] } };
+// Taris, the Upper City cantina's duel ring (tar_m02ae): the five duelists in Ajuur's order, looks from their
+// .utc (appearance.2da) and the weapons they carry there, and Bendak Starkiller, out of retirement for one death
+// match (tar02_bendak021: Alien_Mandalorian_03, his own blaster pistol). Ice carries a heavy pistol and a
+// vibroblade; she fights with the blade, as the female clip set has no pistol shots
+const DUEL_SHOTS = [{ clip: 'b5a1', hit: 0.45, speed: 1.2 }, { clip: 'b5a2', hit: 0.45, speed: 1.2 }];
+FIGHTERS.duelDuncan = { name: 'DEADEYE DUNCAN', body: 'n_commm', tex: 'n_commm01', head: 'n_deadeyeh', anim: 'anim_male', weapon: 'w_shortswrd_001',
+  hp: 260, walk: 2.2, boss: true, dmgMul: 0.55, cool: 0.85 };
+FIGHTERS.duelGerlon = { name: 'GERLON TWO-FINGERS', body: 'n_commm', tex: 'n_commm01', head: 'comm_w_m', anim: 'anim_male', weapon: 'w_blstrpstl_001',
+  hp: 320, walk: 2.2, boss: true, dmgMul: 0.65, cool: 0.7, ranged: { range: 14, shots: 1, attacks: DUEL_SHOTS } };
+FIGHTERS.duelIce = { name: 'ICE', body: 'n_commf', tex: 'n_commf01', head: 'comm_w_f2', anim: 'anim_female', weapon: 'w_vbroshort_001',
+  hp: 380, walk: 2.6, boss: true, armor: true, dmgMul: 0.75, cool: 0.55 };
+FIGHTERS.duelMarl = { name: 'MARL', body: 'n_commm', tex: 'n_commm01', head: 'old_w_m', anim: 'anim_male', weapon: 'w_vbrdblswd_001',
+  hp: 440, walk: 2.3, boss: true, armor: true, dmgMul: 0.85, cool: 0.55 };
+FIGHTERS.duelTwitch = { name: 'TWITCH', body: 'n_rodian', anim: 'anim_male', weapon: 'w_hvyblstr_001',
+  hp: 480, walk: 2.7, boss: true, armor: true, dmgMul: 0.85, cool: 0.45, ranged: { range: 15, shots: 2, attacks: DUEL_SHOTS } };
+FIGHTERS.bendak = { name: 'BENDAK STARKILLER', body: 'n_mandalorian', tex: 'n_mandalorian03', anim: 'anim_male', weapon: 'w_blstrpstl_001',
+  hp: 720, walk: 2.5, boss: true, armor: true, dmgMul: 1, cool: 0.45, ranged: { range: 16, shots: 2, attacks: DUEL_SHOTS } };
 
 // Manaan sea floor and Hrakert Rift: the firaxa sharks (man28_firixa*, Creature_Firixa: c_firixa rig +
 // anim_firixa, jaws only). The big one in the Rift is the mod's: the brood KOTOR's survivors talk
@@ -413,8 +436,90 @@ export const CAMPAIGNS = {
           { type: 'scene', obj: 'Cross to the north side', trigger: [186, 104, 9],
             actions: [['say', [{ d: 'tar02_bountyh022', e: [0, 1, 2, 3, 4, 5, 6, 7, 12, 13] }]]] },
           { type: 'clear', obj: 'Stop the bounty hunters', from: [['bountyHunter', 'tar02_bountyh022'], ['walrus', 'tar02_bountyh023']],
-            then: [{ d: 'tar02_bullmerc21', who: 'Indebted Man', e: [1, 10] }] },
-          { type: 'exit', obj: 'Go to the Upper City North', at: [187.5, 116], r: 2 },
+            then: [{ d: 'tar02_bullmerc21', who: 'Indebted Man', tag: 'bulliedmer021', e: [1, 10] }] },
+          // the cantina door (tar02_cantdoor, to tar_m02ae)
+          { type: 'exit', obj: 'Go to the Upper City cantina', at: [90, 27], r: 2 },
+        ],
+      },
+      {
+        // tar_m02ae, the Upper City cantina: Ajuur the Hutt runs the duel ring (tar02_duelorg021) and names you the
+        // Mysterious Stranger; the announcer (tar02_duelann021) brings on the five duelists in his order, Deadeye Duncan,
+        // Gerlon Two-Fingers, Ice, Marl and Twitch. The ring (room 07a) is one fighter against one: Carth watches
+        // from the cantina. Nobody dies in the stun duels (E11): the beaten go down, and the medic droid patches
+        // you up between bouts (E26). No Sith armour here: you are the Stranger, not a trooper (user: the arena)
+        map: 'm02ae', title: 'Taris: The Duel Ring', at: [138.5, 110], face: [-1, 0], allies: ['carth'], people: true,
+        cast: [one('tar02_duelann021', 'n_commm', [101.12, 79.23], [0.6, -0.8], { head: 'old_w_m2', tex: 'n_commm01' })],
+        steps: [
+          { type: 'scene', obj: 'Talk to Ajuur the Hutt', trigger: [109.8, 79.5, 3.5],
+            actions: [['face', 'tar02_duelorg', 'player'],
+              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [21, 24, 25, 35, 26, 29, 30, 32, 34, 11, 12] }]]] },
+          { type: 'scene', obj: 'Step into the duel ring',
+            actions: [['leave', 'carth'], ['place', 'player', 209.6, 100, -1, 0], ['place', 'tar02_duelann021', 200, 101.5, 1, 0],
+              ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [1, 2, 4] }]],
+              ['walk', 'tar02_duelann021', 200.3, 113, 2.2]] },
+          { type: 'boss', obj: 'Beat Deadeye Duncan', boss: 'duelDuncan', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Wait for the next match',
+            actions: [['heal'], ['walk', 'tar02_duelann021', 200, 103, 2.2], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [18, 24] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [3, 6] }]],
+              ['walk', 'tar02_duelann021', 200.3, 113, 2.2]] },
+          { type: 'boss', obj: 'Beat Gerlon Two-Fingers', boss: 'duelGerlon', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Wait for the next match',
+            actions: [['heal'], ['walk', 'tar02_duelann021', 200, 103, 2.2], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [23] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [5] }]],
+              ['walk', 'tar02_duelann021', 200.3, 113, 2.2]] },
+          { type: 'boss', obj: 'Beat Ice', boss: 'duelIce', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Wait for the next match',
+            actions: [['heal'], ['walk', 'tar02_duelann021', 200, 103, 2.2], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [22] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [7, 8] }]],
+              ['walk', 'tar02_duelann021', 200.3, 113, 2.2]] },
+          { type: 'boss', obj: 'Beat Marl', boss: 'duelMarl', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Wait for the title match',
+            actions: [['heal'], ['walk', 'tar02_duelann021', 200, 103, 2.2], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [20, 21] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [9, 10, 11] }]],
+              ['walk', 'tar02_duelann021', 200.3, 113, 2.2]] },
+          { type: 'boss', obj: 'Beat Twitch for the title', boss: 'duelTwitch', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Claim the title',
+            actions: [['heal'], ['walk', 'tar02_duelann021', 200, 103, 2.2], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [19] }]], ['clearDead'],
+              ['place', 'player', 109.8, 79.5, 0, -1]] },
+          // the champion, with nobody left to fight but Bendak, who has retired (E44, E45, E42)
+          { type: 'scene', obj: 'Collect the purse from Ajuur', exit: true, join: [['carth', 111.5, 80.5]],
+            actions: [['face', 'tar02_duelorg', 'player'],
+              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [44, 45, 42] }]]] },
+        ],
+      },
+      {
+        // the same cantina: Bendak Starkiller watching the duels (tar02_spbendak) has seen enough to come out of retirement
+        // for a death match (tar02_bendak021 E23, E24, E18); Ajuur sets it up (tar02_duelorg021 E46 on). The announcer's
+        // death match (E12-17), Bendak's fall (E31, E32), and Ajuur's purse with Bendak's blaster as a bonus (E54, E55, E60)
+        map: 'm02ae', title: 'Taris: Death Match', at: [116, 93], face: [-1, 0], allies: ['carth'], people: true,
+        cast: [one('tar02_duelann021', 'n_commm', [101.12, 79.23], [0.6, -0.8], { head: 'old_w_m2', tex: 'n_commm01' }),
+          one('tar02_bendak021', 'n_mandalorian', [110.14, 93.47], [1, 0], { tex: 'n_mandalorian03' })],
+        steps: [
+          { type: 'scene', obj: 'Talk to Bendak Starkiller', trigger: [110.14, 93.47, 3.5],
+            actions: [['face', 'tar02_bendak021', 'player'],
+              ['say', [{ d: 'tar02_bendak021', own: 'Bendak Starkiller', tag: 'tar02_bendak021', e: [23, 24, 18] }]],
+              ['walk', 'tar02_bendak021', 140, 110, 2.2, false]] },
+          { type: 'scene', obj: 'Tell Ajuur about the death match', trigger: [109.8, 79.5, 3.5],
+            actions: [['face', 'tar02_duelorg', 'player'],
+              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [46, 48, 49, 51] }]],
+              ['leave', 'carth'], ['remove', 'tar02_bendak021'],
+              ['place', 'player', 209.6, 100, -1, 0], ['place', 'tar02_duelann021', 200, 101.5, 1, 0], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [12, 13, 14, 15, 16, 17] }]],
+              ['walk', 'tar02_duelann021', 200.3, 113, 2.2]] },
+          { type: 'boss', obj: 'Kill Bendak Starkiller', boss: 'bendak', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Hear the crowd',
+            actions: [['walk', 'tar02_duelann021', 200, 103, 2.2], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [31, 32] }]],
+              ['place', 'player', 109.8, 79.5, 0, -1]] },
+          { type: 'scene', obj: 'Collect the purse from Ajuur', exit: true, join: [['carth', 111.5, 80.5]],
+            actions: [['face', 'tar02_duelorg', 'player'],
+              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [54, 55, 60] }]]] },
         ],
       },
       {
@@ -1469,7 +1574,7 @@ export const CAMPAIGNS = {
     ],
   },
   tatooine: {
-    name: 'Tatooine: Sand People Enclave', blurb: 'Dune Sea ambushes, Calo Nord\'s trap, the enclave, the chieftain',
+    name: 'Tatooine: Sand People Enclave', blurb: 'Dune Sea ambushes, the krayt dragon and the Star Map, Calo Nord\'s trap, the enclave, the chieftain',
     outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_desert.mp3', par: 660,
     parts: [
       {
@@ -1477,13 +1582,27 @@ export const CAMPAIGNS = {
         // dewbacks (people). The Sand People ambush party (tat18_tuskamb_01..04, repeating blasters)
         // at tat18_wp_ambush1..4. Calo Nord's ambush near Komad's landspeeder (bp_calo_ambush_2 with
         // two walrusmen and two Rodians, bp_calo_ambush1..4, at the ambush_jump_* spots), in his own
-        // words (ambush_test; Canderous cuts in at E11). No lines after: Calo's ambush ends in the fight
+        // words (ambush_test; Canderous cuts in at E11). No lines after: Calo's ambush ends in the fight.
+        // Before it, the Star Map as KOTOR places it: Komad has tracked a bull krayt dragon to the cave at the east end
+        // (tat18_11komad_01: the lair looks dug out, the beast must die for the settlers' sake), the dragon at the cave
+        // mouth (tat18_kraytdrag, tat18_wp_krayt), the Star Map at the back (k_tat_star_map, tat18_starspeak). Calo waits
+        // by Komad's landspeeder for the way back (ambush_test E5: "you've led me on quite a chase"). Komad's banthas
+        // and mines, which bring the dragon out in KOTOR, are left out: the dragon comes out to the fight
         map: 'm18ac', title: 'Tatooine: Eastern Dune Sea', at: [97.14, 231.06], face: [1, 0], allies: ['hk47', 'canderous'],
         people: ['tat18_11komad_01', 'tat18_hunter_01', 'tat18_dewback'],
         doors: {}, locked: [],
         steps: [
           { type: 'clear', obj: 'Survive the Sand People ambush', trigger: [163, 168, 12],
             spawn: [['tuskenH', 177.3, 166.2], ['tuskenH', 168.9, 155.6], ['tuskenH', 168.0, 141.8], ['tuskenH', 168.8, 139.6]] },
+          { type: 'scene', obj: 'Talk to the krayt hunter', trigger: [285.78, 257.77, 3.5],
+            actions: [['face', 'tat18_11komad_01', 'player'],
+              ['say', [{ d: 'tat18_11komad_01', own: 'Komad Fortuna', tag: 'tat18_11komad_01', e: [35, 36, 37, 38, 55, 52] }]],
+              ['walk', 'tat18_11komad_01', 322, 301, 2.6, false]] }, // he comes along to the cave mouth (tat18_wp_kraytft)
+          { type: 'boss', obj: 'Slay the krayt dragon', boss: 'krayt', at: [348.06, 321.7], face: [-0.8, -0.6], trigger: [330.3, 308.8, 10],
+            say: [{ d: 'tat18_11komad_01', own: 'Komad Fortuna', tag: 'tat18_11komad_01', e: [11] }],
+            then: [{ d: 'tat18_11komad_01', own: 'Komad Fortuna', tag: 'tat18_11komad_01', e: [27, 32] }] },
+          { type: 'interact', obj: "Find the Star Map in the dragon's lair", at: [376.84, 340.44], r: 2.5, label: 'STAR MAP',
+            then: [{ d: 'tat18_starspeak', e: [7, 8, 14, 15] }] },
           { type: 'boss', obj: 'Defeat Calo Nord', boss: 'calo', at: [298.1, 268.9], face: [-1, -1], trigger: [288, 256, 9],
             say: [{ d: 'ambush_test', who: CN, e: [5] }, { d: 'ambush_test', e: [11] }, { d: 'ambush_test', who: CN, e: [6, 7] }],
             spawn: [['walrus', 294.9, 268.3], ['rodian', 295.6, 267.1], ['walrus', 299.0, 264.6], ['rodian', 297.8, 264.4]] },
@@ -2777,13 +2896,22 @@ const partPeople = (def, p) => p.people || (def.game !== 'k2' && p.cast ? p.cast
 // KOTOR 1 and KOTOR 2 are separate stories with a save each
 export const gameOf = (id) => CAMPAIGNS[id]?.game || 'k1';
 const saveKey = (game) => (game === 'k2' ? 'kotordmc.save.k2.v1' : 'kotordmc.save.v1');
-// parts added in the middle of a chapter: saves from before count the old way. { chapter: [first part moved, by how many] }
-const MOVED = { tarisLower: [1, 1], swoop: [1, 1], leviathan: [0, 1], lehonBeaches: [0, 1] };
+// parts added in the middle of a chapter: saves from before count the old way. Per save version, the moves made
+// after it: { chapter: [first part moved, by how many] }. A save without v is version 1
+const MOVED = [
+  [2, { tarisLower: [1, 1], swoop: [1, 1], leviathan: [0, 1], lehonBeaches: [0, 1] }],
+  [3, { tarisUpper: [3, 2] }], // the Upper City cantina: the duel ring and Bendak's death match
+];
+const SAVE_V = MOVED[MOVED.length - 1][0];
 export const loadSave = (game = 'k1') => {
   try {
-    const s = JSON.parse(localStorage.getItem(saveKey(game)) || 'null'), m = s && !s.v && MOVED[s.campaign];
-    if (m && s.part >= m[0]) s.part += m[1];
-    if (s) s.v = 2;
+    const s = JSON.parse(localStorage.getItem(saveKey(game)) || 'null');
+    if (!s) return s;
+    for (const [v, moves] of MOVED) {
+      const m = (s.v || 1) < v && moves[s.campaign];
+      if (m && s.part >= m[0]) s.part += m[1];
+    }
+    s.v = SAVE_V;
     return s;
   } catch { return null; }
 };
@@ -3126,7 +3254,7 @@ export class Campaign {
   // where the game is saved: the current checkpoint (start of this step)
   _save(partIdx = this.partIdx, stepIdx = this.stepIdx, at = this.checkpoint) {
     const P = this.def.parts[partIdx] || this.part;
-    localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ v: 2, campaign: this.id, part: partIdx, step: stepIdx,
+    localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ v: SAVE_V, campaign: this.id, part: partIdx, step: stepIdx,
       at: at ? [at.x, at.y, at.z].map((v) => Math.round(v * 100) / 100) : null, hp: Math.max(this.game.player.hp, 40),
       run: this.run, name: this.def.name, title: P.title, obj: P.steps[stepIdx]?.obj || '', t: Date.now() }));
   }
@@ -3631,6 +3759,7 @@ export class Campaign {
         return true;
       }
       case 'leave': this._leave(act[1]); return true;
+      case 'heal': g.player.hp = TUNING.maxHp; return true; // ['heal']: between bouts in the duel ring (Ajuur's medic droid)
       case 'enlist': { // ['enlist', npc, fighter]: someone met on the way joins the party where they stand
         const n = npc(act[1]), al = this._join(act[2], this.part.at[0], this.part.at[1]);
         if (al) { if (n) { al.pos.copy(n.pos); al.yaw = n.yaw; } (this.active.joined ||= []).push(al); n?.remove(); }
@@ -4079,7 +4208,7 @@ export class Campaign {
     // the story goes on: Continue starts the next campaign in the chain (or there is nothing left)
     if (this.nextId) {
       const n = CAMPAIGNS[this.nextId];
-      localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ v: 2, campaign: this.nextId, part: 0, step: 0, at: null, hp: null, run: null,
+      localStorage.setItem(saveKey(gameOf(this.id)), JSON.stringify({ v: SAVE_V, campaign: this.nextId, part: 0, step: 0, at: null, hp: null, run: null,
         name: n.name, title: n.parts[0].title, obj: n.parts[0].steps[0]?.obj || '', t: Date.now() }));
     } else localStorage.removeItem(saveKey(gameOf(this.id)));
     const row = (label, val, gr) => `<tr><td>${label}</td><td>${val}</td><td class="g g${gr}">${GRADES[gr]}</td></tr>`;
