@@ -46,6 +46,7 @@ const CHAPTERS = [
   ['vulkarBase', { at: { niman: [1, 2, 'A barracks full of guns. Hit them from where you stand, and keep walking.'] }, outfit: 'pmbdm' }],
   ['swoop', { outfit: 'pmbbm' }],
   ['tarisSith', { at: { makashi: [1, 1, 'Your first Dark Jedi, alone. A duel wants precision.'] }, outfit: 'pmbem' }],
+  ['tarisDuel', { outfit: 'pmbbm' }], // the duel ring: the Stranger in his own clothes
   ['davik', { outfit: 'pmbbm' }],
   ['dantEnclave', { reset: true, add: ['shiicho', 'teraskasi'], ...ROBE, parts: { 0: { outfit: 'pmbbm', bare: true } },
     at: { soresu: [2, 1, 'Raiders with blasters. Hold lock-on and the saber sends their bolts back.'] },

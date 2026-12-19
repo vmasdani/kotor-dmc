@@ -740,90 +740,6 @@ export const CAMPAIGNS = {
         ],
       },
       {
-        // tar_m02ae, the Upper City cantina: Ajuur the Hutt runs the duel ring (tar02_duelorg021) and names you the
-        // Mysterious Stranger; the announcer (tar02_duelann021) brings on the five duelists in his order, Deadeye Duncan,
-        // Gerlon Two-Fingers, Ice, Marl and Twitch. The ring (room 07a) is one fighter against one: the party watches
-        // from the cantina. Nobody dies in the stun duels (E11): the beaten go down, and the medic droid patches
-        // you up between bouts (E26). Here as the user placed it: after Canderous asks for the launch codes, before
-        // T3-M4 is bought (the purse pays for him), with every Taris style learned by then
-        map: 'm02ae', title: 'Taris: The Duel Ring', at: [138.5, 110], face: [-1, 0], allies: ['carth', 'bastila'], people: true,
-        cast: [one('tar02_duelann021', 'n_commm', [101.12, 79.23], [0.6, -0.8], { head: 'old_w_m2', tex: 'n_commm01' })],
-        steps: [
-          { type: 'scene', obj: 'Talk to Ajuur the Hutt', trigger: [109.8, 79.5, 3.5],
-            actions: [['face', 'tar02_duelorg', 'player'],
-              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [21, 24, 30, 12] }]]] }, // short: the name, the contract, the ring name, the first bout (user: not too long)
-          // the announcer steps to his spot by the ring (tar02_wpannarena1) as soon as he has called the bout, and
-          // back in when it is over: no walk to the door before every fight (user)
-          { type: 'scene', obj: 'Step into the duel ring',
-            actions: [['leave', 'carth'], ['leave', 'bastila'], ['place', 'player', 209.6, 100, -1, 0], ['place', 'tar02_duelann021', 200, 101.5, 1, 0],
-              ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [1, 2, 4] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
-          { type: 'boss', obj: 'Beat Deadeye Duncan', boss: 'duelDuncan', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
-          { type: 'scene', obj: 'Wait for the next match',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [18, 24] }]], ['clearDead'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [3, 6] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
-          { type: 'boss', obj: 'Beat Gerlon Two-Fingers', boss: 'duelGerlon', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
-          { type: 'scene', obj: 'Wait for the next match',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [23] }]], ['clearDead'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [5] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
-          { type: 'boss', obj: 'Beat Ice', boss: 'duelIce', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
-          { type: 'scene', obj: 'Wait for the next match',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [22] }]], ['clearDead'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [7, 8] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
-          { type: 'boss', obj: 'Beat Marl', boss: 'duelMarl', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
-          { type: 'scene', obj: 'Wait for the title match',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [20, 21] }]], ['clearDead'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [9, 10, 11] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
-          { type: 'boss', obj: 'Beat Twitch for the title', boss: 'duelTwitch', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
-          { type: 'scene', obj: 'Claim the title',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [19] }]], ['clearDead'],
-              ['place', 'player', 109.8, 79.5, 0, -1]] },
-          // the champion, with nobody left to fight but Bendak, who has retired (E44, E45, E42)
-          { type: 'scene', obj: 'Collect the purse from Ajuur', exit: true, join: [['carth', 111.5, 80.5], ['bastila', 108, 80.5]],
-            actions: [['face', 'tar02_duelorg', 'player'],
-              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [44, 45, 42] }]]] },
-        ],
-      },
-      {
-        // the same cantina: Bendak Starkiller watching the duels (tar02_spbendak) has seen enough to come out of retirement
-        // for a death match (tar02_bendak021 E23, E24, E18); Ajuur sets it up (tar02_duelorg021 E46 on). The announcer's
-        // death match (E12-17), Bendak's fall (E31, E32), and Ajuur's purse with Bendak's blaster as a bonus (E54, E55, E60)
-        map: 'm02ae', title: 'Taris: Death Match', at: [116, 93], face: [-1, 0], allies: ['carth', 'bastila'], people: true,
-        cast: [one('tar02_duelann021', 'n_commm', [101.12, 79.23], [0.6, -0.8], { head: 'old_w_m2', tex: 'n_commm01' }),
-          one('tar02_bendak021', 'n_mandalorian', [110.14, 93.47], [1, 0], { tex: 'n_mandalorian03' })],
-        steps: [
-          { type: 'scene', obj: 'Talk to Bendak Starkiller', trigger: [110.14, 93.47, 3.5],
-            actions: [['face', 'tar02_bendak021', 'player'],
-              ['say', [{ d: 'tar02_bendak021', own: 'Bendak Starkiller', tag: 'tar02_bendak021', e: [23, 24, 18] }]],
-              ['walk', 'tar02_bendak021', 140, 110, 2.2, false]] },
-          { type: 'scene', obj: 'Tell Ajuur about the death match', trigger: [109.8, 79.5, 3.5],
-            actions: [['face', 'tar02_duelorg', 'player'],
-              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [46, 48, 49, 51] }]],
-              ['leave', 'carth'], ['leave', 'bastila'], ['remove', 'tar02_bendak021'],
-              ['place', 'player', 209.6, 100, -1, 0], ['place', 'tar02_duelann021', 200, 101.5, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [12, 13, 14, 15, 16, 17] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
-          { type: 'boss', obj: 'Kill Bendak Starkiller', boss: 'bendak', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
-          { type: 'scene', obj: 'Hear the crowd',
-            actions: [['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [31, 32] }]],
-              ['place', 'player', 109.8, 79.5, 0, -1]] },
-          { type: 'scene', obj: 'Collect the purse from Ajuur', exit: true, join: [['carth', 111.5, 80.5], ['bastila', 108, 80.5]],
-            actions: [['face', 'tar02_duelorg', 'player'],
-              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [54, 55, 60] }]]] },
-        ],
-      },
-      {
         // tar_m02ab: Janice Nall's droid shop (tar02_janice021) and the droid made for Davik, T3-M4
         // (storet3m4). He opens the door of the Sith base at the north end (tar02_sithdoor)
         map: 'm02ab', title: "Taris: Janice Nall's Droids", at: [126.5, 128.5], face: [-0.3, -1], allies: ['carth', 'bastila'], people: true,
@@ -907,6 +823,97 @@ export const CAMPAIGNS = {
         steps: [
           { type: 'scene', obj: 'Meanwhile, aboard the Leviathan', exit: true,
             actions: [['wait', 0.2], ['say', [{ d: 'st03a.m40ab_c01', shots: true, e: [2, 3, 4, 5, 6, 7, 8] }]]] },
+        ],
+      },
+    ],
+  },
+  // the Upper City cantina's duel ring, a chapter of its own between the Sith Base and Davik's estate (user): the
+  // launch codes are taken and every Taris style is learned by then. Carth and Mission watch from the cantina
+  tarisDuel: {
+    name: 'Taris: The Duel Ring', blurb: "Ajuur's duel ring: five duelists, then Bendak Starkiller's death match",
+    outfit: 'pmbbm', saber: false, force: false, music: 'mus_bat_gang.mp3', par: 420,
+    parts: [
+      {
+        // tar_m02ae, the Upper City cantina: Ajuur the Hutt runs the duel ring (tar02_duelorg021) and names you the
+        // Mysterious Stranger; the announcer (tar02_duelann021) brings on the five duelists in his order, Deadeye Duncan,
+        // Gerlon Two-Fingers, Ice, Marl and Twitch. The ring (room 07a) is one fighter against one: the party watches
+        // from the cantina. Nobody dies in the stun duels (E11): the beaten go down, and the medic droid patches
+        // you up between bouts (E26)
+        map: 'm02ae', title: 'Taris: The Duel Ring', at: [138.5, 110], face: [-1, 0], allies: ['carth', 'mission'], people: true,
+        cast: [one('tar02_duelann021', 'n_commm', [101.12, 79.23], [0.6, -0.8], { head: 'old_w_m2', tex: 'n_commm01' })],
+        steps: [
+          { type: 'scene', obj: 'Talk to Ajuur the Hutt', trigger: [109.8, 79.5, 3.5],
+            actions: [['face', 'tar02_duelorg', 'player'],
+              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [21, 24, 30, 12] }]]] }, // short: the name, the contract, the ring name, the first bout (user: not too long)
+          // the announcer steps to his spot by the ring (tar02_wpannarena1) as soon as he has called the bout, and
+          // back in when it is over: no walk to the door before every fight (user)
+          { type: 'scene', obj: 'Step into the duel ring',
+            actions: [['leave', 'carth'], ['leave', 'mission'], ['place', 'player', 209.6, 100, -1, 0], ['place', 'tar02_duelann021', 200, 101.5, 1, 0],
+              ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [1, 2, 4] }]],
+              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+          { type: 'boss', obj: 'Beat Deadeye Duncan', boss: 'duelDuncan', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Wait for the next match',
+            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [18, 24] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [3, 6] }]],
+              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+          { type: 'boss', obj: 'Beat Gerlon Two-Fingers', boss: 'duelGerlon', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Wait for the next match',
+            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [23] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [5] }]],
+              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+          { type: 'boss', obj: 'Beat Ice', boss: 'duelIce', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Wait for the next match',
+            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [22] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [7, 8] }]],
+              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+          { type: 'boss', obj: 'Beat Marl', boss: 'duelMarl', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Wait for the title match',
+            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [20, 21] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [9, 10, 11] }]],
+              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+          { type: 'boss', obj: 'Beat Twitch for the title', boss: 'duelTwitch', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Claim the title',
+            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [19] }]], ['clearDead'],
+              ['place', 'player', 109.8, 79.5, 0, -1]] },
+          // the champion, with nobody left to fight but Bendak, who has retired (E44, E45, E42)
+          { type: 'scene', obj: 'Collect the purse from Ajuur', exit: true, join: [['carth', 111.5, 80.5], ['mission', 108, 80.5]],
+            actions: [['face', 'tar02_duelorg', 'player'],
+              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [44, 45, 42] }]]] },
+        ],
+      },
+      {
+        // the same cantina: Bendak Starkiller watching the duels (tar02_spbendak) has seen enough to come out of retirement
+        // for a death match (tar02_bendak021 E23, E24, E18); Ajuur sets it up (tar02_duelorg021 E46 on). The announcer's
+        // death match (E12-17), Bendak's fall (E31, E32), and Ajuur's purse with Bendak's blaster as a bonus (E54, E55, E60)
+        map: 'm02ae', title: 'Taris: Death Match', at: [116, 93], face: [-1, 0], allies: ['carth', 'mission'], people: true,
+        cast: [one('tar02_duelann021', 'n_commm', [101.12, 79.23], [0.6, -0.8], { head: 'old_w_m2', tex: 'n_commm01' }),
+          one('tar02_bendak021', 'n_mandalorian', [110.14, 93.47], [1, 0], { tex: 'n_mandalorian03' })],
+        steps: [
+          { type: 'scene', obj: 'Talk to Bendak Starkiller', trigger: [110.14, 93.47, 3.5],
+            actions: [['face', 'tar02_bendak021', 'player'],
+              ['say', [{ d: 'tar02_bendak021', own: 'Bendak Starkiller', tag: 'tar02_bendak021', e: [23, 24, 18] }]],
+              ['walk', 'tar02_bendak021', 140, 110, 2.2, false]] },
+          { type: 'scene', obj: 'Tell Ajuur about the death match', trigger: [109.8, 79.5, 3.5],
+            actions: [['face', 'tar02_duelorg', 'player'],
+              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [46, 48, 49, 51] }]],
+              ['leave', 'carth'], ['leave', 'mission'], ['remove', 'tar02_bendak021'],
+              ['place', 'player', 209.6, 100, -1, 0], ['place', 'tar02_duelann021', 200, 101.5, 1, 0], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [12, 13, 14, 15, 16, 17] }]],
+              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+          { type: 'boss', obj: 'Kill Bendak Starkiller', boss: 'bendak', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
+          { type: 'scene', obj: 'Hear the crowd',
+            actions: [['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [31, 32] }]],
+              ['place', 'player', 109.8, 79.5, 0, -1]] },
+          { type: 'scene', obj: 'Collect the purse from Ajuur', exit: true, join: [['carth', 111.5, 80.5], ['mission', 108, 80.5]],
+            actions: [['face', 'tar02_duelorg', 'player'],
+              ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [54, 55, 60] }]]] },
         ],
       },
     ],
@@ -2908,6 +2915,8 @@ const MOVED = [
   [3, { tarisUpper: shift(3, 2) }], // the Upper City cantina: the duel ring and Bendak's death match
   // ...moved to the swoop chapter, before T3-M4 (user): saves in the two ring parts go on to the Upper City North
   [4, { tarisUpper: (p) => (p >= 5 ? p - 2 : p >= 3 ? 3 : p), swoop: shift(5, 2) }],
+  // ...and out again to a chapter of its own after the Sith Base (user): saves in the two ring parts go on to T3-M4
+  [5, { swoop: (p) => (p >= 7 ? p - 2 : p >= 5 ? 5 : p) }],
 ];
 const SAVE_V = MOVED[MOVED.length - 1][0];
 export const loadSave = (game = 'k1') => {
