@@ -580,18 +580,23 @@ export const K2_CAMPAIGNS = {
         ],
       },
       // released (user): to the TSF station in Entertainment Module 081 for the gear, still bare-handed. The
-      // Exchange's toughs wait in front of the cantina (durothug); the gear back, the chapter is over
+      // Exchange's toughs wait just inside the module (durothug; user: the fight at the module's start, it was by
+      // the cantina); the TSF droid tells them the Ebon Hawk is gone (202drdt, user); the gear back, the chapter is over
       {
         map: 'k2/202tel', title: 'Citadel Station: Entertainment Module', at: [60, 6.5], face: [-1, 0], allies: ['kreiaBare', 'attonBare'], people: true,
         skip: ['202_gren', '202_tsf1', '202_tsf2', 'merc01'],
-        cast: [person('durothug', 'n_duros', [6.5, -38.7], [1, 0], { tex: 'k2/n_duros04' }), person('bully1', 'n_commm', [4.6, -39.6], [1, 0], { head: 'k2/comm_a_m', tex: 'k2/n_commm06' }),
-          person('bully2', 'n_commm', [8.7, -38.1], [1, 0], { head: 'k2/comm_w_m', tex: 'k2/n_commm06' })],
+        cast: [person('durothug', 'n_duros', [52.5, 8], [1, 0], { tex: 'k2/n_duros04' }), person('bully1', 'n_commm', [53.5, 6], [1, 0], { head: 'k2/comm_a_m', tex: 'k2/n_commm06' }),
+          person('bully2', 'n_commm', [53, 10], [1, 0], { head: 'k2/comm_w_m', tex: 'k2/n_commm06' })],
         steps: [
-          // outside the cantina's main door, by the info terminal (from_207tel_main, wp_from_term)
-          { type: 'scene', obj: 'Go to the TSF station', trigger: [6.5, -38.7, 9],
+          // a few steps in from Residential 082 (from_203tel)
+          { type: 'scene', obj: 'Go to the TSF station', trigger: [53, 8, 9],
             actions: [['face', 'durothug', 'player'], ['face', 'bully1', 'player'], ['face', 'bully2', 'player'],
               ['say', [{ d: 'k2/durothug', own: 'Duros Thug', tag: 'durothug', e: [0, 1, 2, 3] }]]] },
           { type: 'clear', obj: 'Beat them with your bare hands', from: [['durosThug', 'durothug'], ['brawler', 'bully1'], ['brawler', 'bully2']] },
+          // the front desk droid: the Ebon Hawk is gone, maybe on Telos' surface; Atton blames T3; the Exchange may know
+          { type: 'scene', obj: 'Ask the TSF droid about the Ebon Hawk', trigger: [-31.5, -30, 3.5],
+            actions: [['face', '202_tsfdroid', 'player'],
+              ['say', [{ d: 'k2/202drdt', own: 'TSF Droid', tag: '202_tsfdroid', e: [0, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 21, 25, 26] }]]] },
           { type: 'interact', obj: 'Get your gear back at the TSF station', at: [-21.2, -33.5], r: 2.4, label: 'EQUIPMENT', exit: true },
         ],
       },

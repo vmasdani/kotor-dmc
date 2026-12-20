@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { Animator, FPS } from './anim.js';
 import { StickFigure, NERO_BONES } from './stick.js';
 import { ACTIONS, TUNING, gunStagger, TOMBOY_ACTIONS, TB_ZIG_MAX } from './moves.js';
-import { SABER_COLORS } from './kotor.js';
+import { SABER_COLORS, SaberTrail } from './kotor.js';
 import { phantomCuts, lightningVolley, griffonThunder, griffonStrike, royalFork, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
 import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone, SeekerRemote, gerberaLaser, gerberaBeam, gerberaRing, gadgetTarget } from './specials.js';
 
@@ -77,8 +77,8 @@ const GUARDS = {
 //                 stops bolts from every side (guardAll)
 //   left twice (double tap) Nero = Form V Djem So (brute strength) = DMC5's Tomboy moveset at its
 //                 own speed: x2.4 damage, orange-hot blade, heavy hit pause, guard only in front
-//   right Dante = Form IV Ataru (max offense): +25% damage, faster swings, higher jumps, air
-//                 hits +25%, but +15% damage taken
+//   right Dante = Form IV Ataru (max offense): +50% damage, faster swings, higher jumps, air
+//                 hits +50%, but +15% damage taken
 //   right twice (double tap) Dante = Form I Shii-Cho (crowds): -10% damage, wider / longer swings
 //                 (wide), cuts disarm troopers, Prop / Shredder spins, Round Trip saber throw
 export const FORMS = {
@@ -93,7 +93,8 @@ export const FORMS = {
   // Echani (Dante, double-tap down) = DMC5's Balrog: the unarmed art, Punch and Kick modes
   tkPunch: { name: 'Dante · Echani (punch)', color: '#ff9a5a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'punch' },
   tkKick: { name: 'Dante · Echani (kick)', color: '#ffc05a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'kick' },
-  ataru: { name: 'Dante · Form IV: Ataru (max offense)', color: '#ff6a4a', dealt: 1.25, air: 1.25, taken: 1.15, speed: 1.15, jump: 1.1 },
+  // speed 1.3, dealt / air 1.5 (user: faster and harder hitting, Dante took longer to kill; were 1.15 and 1.25)
+  ataru: { name: 'Dante · Form IV: Ataru (max offense)', color: '#ff6a4a', dealt: 1.5, air: 1.5, taken: 1.15, speed: 1.3, jump: 1.1 },
   makashi: { name: 'Vergil · Yamato · Form II: Makashi (precision)', color: '#7fa8ff', dealt: 1.15, air: 1, taken: 1, speed: 1.1, jump: 1 },
   // Niman (Vergil, double-tap up) = DMC5's V animations: unseen Force attacks cast on the move,
   // ordinary toughness (user: not frail like V), the lock-on guard always up and all-round
@@ -111,6 +112,13 @@ const X_STEP = 0.6;      // s of holding X per charge level of Niman's Griffon T
 // hitSfx (user): a blade hit, the vibroblade one even with a lightsaber equipped, not a blaster hit
 // a Jedi's Summoned Swords (user: as in DMC5, the blades appear, pause a moment, then launch): s hanging, m/s in flight
 const SWORD_HOVER = 0.16, SWORD_SPEED = 48, _SX = new THREE.Vector3(1, 0, 0);
+const HELPER_SIDES = { 1: [0.6], 2: [-0.75, 0.75], 3: [-0.9, 0.2, 0.9] }; // the soldier's helper drones (helperStrike): where each appears, m to his side
+// Ataru's helper sabers (helperStrike): the follower plays the swing GHOST_DELAY s behind, GHOST_SIDE m to his right and a little
+// up; Stinger's pyramid: three blades from a ring DRILL_R wide to an apex DRILL_A ahead, spinning DRILL_SPIN rad/s
+// HELPER_AUTO (user: a spectral saber augmenting each hit): a move with no DMC5 helper number of its own gets this share of
+// each hit as the follower's cut (DMC5: Four Handed 25 on DSD's Combo A of 120)
+const HELPER_COL = 0xff4a30, GHOST_DELAY = 0.09, GHOST_SIDE = 0.42, DRILL_R = 0.38, DRILL_A = 1.5, DRILL_SPIN = 16, HELPER_AUTO = 0.25;
+const _gb = new THREE.Vector3(), _gt = new THREE.Vector3(), _go = new THREE.Vector3(), _gz = new THREE.Vector3(0, 0, 1);
 const SUMMON = { name: 'Summoned Swords', dmg: 1.8, push: 0.2, juggle: 1.2, kind: 'gun', hitSfx: ['hitBlade', 'hitBladeArmor'] };
 
 // banks whose clips animate the weapon mount joints (DMC4 Red Queen / Blue Rose, DMC5 RQ / BR)
@@ -400,6 +408,7 @@ export class Player {
     this.updateBarrages(dt);
     this.updateZapDrone();
     this.updateSwords();
+    this.updateGhost();
     this.updateSpecials(dt);
 
     // buffered inputs (direction captured at press time)
@@ -604,6 +613,7 @@ export class Player {
 
     this.fig.group.rotation.y = this.yaw;
     this.fig.update(this.anim);
+    this.updateDrill(dt); // after the move: the Stinger dash covers metres a frame at its start, and the pyramid leads it
     this.updateShield(dt);
     this.updateGuardDroid(dt);
     // move readout (diagnosing combos): current move + progress, last buffered press
@@ -1301,6 +1311,10 @@ export class Player {
     this.fxDone = false;   // def.fx (Void Slash) played
     this.thrownDone = false; // def.throwAt (Shii-Cho saber throw) done
     this._helped = null; // def.helper: who this move's helper sword has cut
+    if (g.moveset === 'dante' && g.force) { // Ataru's helper sabers (helperStrike): the follower and Stinger's pyramid start with the move
+      if (def.kind === 'melee' && def.hits?.length && def.helper?.kind !== 'pyramid') this.startGhost(name);
+      if (def.helperDrill && !(this._drill && !this._drill.out)) this.startDrill();
+    }
     this.holdStart = g.time;               // Drive readied pose: how long Y has been held
     if (def.driveStart) this.driveLv = 0;  // Drive charge level (0-2), carried into the cut / Over Drive
     this.devilStage = 0;
@@ -1776,7 +1790,7 @@ export class Player {
     }
     if (!this.dashTo) return;
     const done = () => {
-      this.game.fx.dashTrail(this.dashFrom.clone().setY(this.dashFrom.y + 1.1), this.pos.clone().setY(this.pos.y + 1.1));
+      if (this.def?.dashTrail !== false) this.game.fx.dashTrail(this.dashFrom.clone().setY(this.dashFrom.y + 1.1), this.pos.clone().setY(this.pos.y + 1.1)); // (Rapid Slash: none, moves.js)
       if (this._dashZig) this.game.fx.zigzagCuts?.(this.dashFrom.clone().setY(this.dashFrom.y + 1.1), this.pos.clone().setY(this.pos.y + 1.1));
       this._dashZig = false;
       this.dashTo = null;
@@ -1884,28 +1898,150 @@ export class Player {
       if (def.tk) this.tkHit(e);
       if (def.grand && (!def.grand.last || last)) this.grandHit(e, def.grand);
       if (def.exceed) g.fx.exceedBurst?.(e.chestPos(new THREE.Vector3()), 1 + 0.35 * (def.exLv || 1), def.exLv || 1); // Force move hit: shock of light
-      if (def.helper && g.moveset === 'dante' && !(this._helped ||= new Set()).has(e)) { this._helped.add(e); this.helperStrike(e, def); }
+      // Ataru's helper sabers: a move's DMC5 helper number once per enemy, else HELPER_AUTO of every hit (helperStrike)
+      if (g.moveset === 'dante') {
+        if (!def.helper) this.helperStrike(e, def, dmg * HELPER_AUTO);
+        else if (!(this._helped ||= new Set()).has(e)) { this._helped.add(e); this.helperStrike(e, def); }
+      }
       if (def.air) this.vel.y = Math.max(this.vel.y, def.hover || 0);
     }
   }
 
-  // Devil Sword Dante's helper swords (def.helper, moves.js; Ataru only): a red spectral blade sweeps through the
-  // enemy the move hit, def.helper.at s later, for its own damage (once per enemy per move). The soldier (no Force)
-  // has no spectral blades: a red flash at the same moment, same damage
-  helperStrike(e, def) {
-    const g = this.game, h = def.helper, F = this.formDef;
-    setTimeout(() => {
-      if (!e.hittable || e.dead || e.removed || this.dead) return;
-      const c = e.chestPos(new THREE.Vector3()), dir = _w.subVectors(c, this.pos).setY(0);
-      if (dir.lengthSq() < 1e-4) dir.copy(this.facing()); else dir.normalize();
-      e.takeHit({ dmg: h.dmg * F.dealt, dir: dir.clone(), push: 0.6, stun: 0.5 });
-      g.onHit(e, { kind: 'melee', name: (def.name || 'Rebellion') + ' (Helper Sword)', dmg: h.dmg, noStop: true, hitVol: 0.5 }, false);
-      if (g.force) {
-        const b = makeForceBlade(0xff4a30), yaw = Math.atan2(dir.x, dir.z), tilt = (Math.random() - 0.5) * 1.6;
-        b.position.copy(c);
-        g.fx.add(b, 0.22, (it, k) => { b.rotation.set(tilt, yaw + Math.PI / 2, -1.3 + 2.6 * k); b.scale.setScalar(1.15); b.traverse((m) => { if (m.material) m.material.opacity = (m.material.userData.op ??= m.material.opacity) * (1 - k * k); }); });
-      } else g.fx.flash(c, 0xff4a30, 0.4);
-    }, h.at * 1000);
+  // Devil Sword Dante's helper swords (def.helper, moves.js; Ataru only), once per enemy per move. With the Force, red
+  // spectral sabers: kind 'follow' (user: following the slash), the saber that follows the swing cuts the enemy as it
+  // passes, GHOST_DELAY s after the slash did; kind 'pyramid' (user: Stinger, a spinning pyramid helping the attack),
+  // the pyramid leading the charge drills the one the thrust hit, n ticks. The soldier (no Force) has no spectral
+  // blades: def.helper.n drone shots from over the shoulders, as with his Spiral Swords and Sword Lunge
+  // auto: the HELPER_AUTO cut of a move with no helper number (its damage, already scaled), by the follower
+  helperStrike(e, def, auto = null) {
+    const g = this.game, h = auto != null ? { kind: 'follow', n: 1 } : def.helper, dmg = auto ?? h.dmg * this.formDef.dealt;
+    const name = (def.name || 'Rebellion') + ' (Helper Sword)';
+    const gh = g.force && h.kind === 'follow' && (this._ghosts || []).find((x) => x.action === this.action && !x.out);
+    if (gh) { gh.hits.push({ e, at: g.time + GHOST_DELAY, dmg, name }); return; }
+    if (g.force && h.kind === 'pyramid' && this._drill && !this._drill.out) { this._drill.strike(e, dmg, name, h.n || 3); return; }
+    const n = h.n || 1, sides = HELPER_SIDES[n] || HELPER_SIDES[1];
+    for (let i = 0; i < n; i++) (this.swordQ ||= []).push({ at: g.time + i * 0.06, side: sides[i % sides.length], drone: !g.force, helper: { e, dmg: dmg / n, name, color: HELPER_COL } });
+    this.swordQ.sort((p, q) => p.at - q.at);
+  }
+  // one helper saber's cut (no hit stop: it comes on top of the move's own hit)
+  helperHit(e, dmg, name, at = null) {
+    if (!e.hittable || e.dead) return;
+    const g = this.game, c = at ? at.clone() : e.chestPos(new THREE.Vector3()), dir = _w.subVectors(e.pos, this.pos).setY(0);
+    if (dir.lengthSq() < 1e-4) dir.copy(this.facing()); else dir.normalize();
+    e.takeHit({ dmg, dir: dir.clone(), push: 0.6, stun: 0.5 });
+    g.onHit(e, { kind: 'melee', name, dmg, noStop: true, hitVol: 0.5 }, false);
+    g.fx.sparks?.(c, HELPER_COL, 5, 2.5, 0.09);
+  }
+  // the blade in the hand, world base and tip: a saber's lit blade, else the weapon's trail anchor (vibroblade)
+  handBlade(base, tip) {
+    const p = this.fig.k?.sword, b = p && ((p.userData.blades || []).find((x) => x.visible) || (p.userData.trailAnchors || [])[0]);
+    if (!b) return false;
+    const sc = b.scale.z || 1;
+    base.set(0, 0, (b.userData.base || 0) * sc); b.localToWorld(base);
+    tip.set(0, 0, b.userData.len * sc); b.localToWorld(tip);
+    return tip.distanceToSquared(base) > 0.04;
+  }
+  // the follower (every Ataru slash, with the Force): records the hand's blade while the move lasts and plays it back
+  // GHOST_DELAY s later as a red spectral saber beside him, with its own swing trail; the cuts it owes land on time
+  // (helperStrike). One per move: the last one still plays out while the next move's starts
+  startGhost(action) {
+    const g = this.game, list = (this._ghosts ||= []);
+    for (const x of list) if (!x.out) x.cut = true; // the move it followed is over
+    while (list.length > 3) this.endGhost(list[0]);
+    const blade = makeForceBlade(HELPER_COL);
+    blade.visible = false;
+    g.scene.add(blade);
+    list.push({ action, hist: [], hits: [], blade, trail: new SaberTrail(g.scene, new THREE.Color(HELPER_COL)), stop: null, out: false, cut: false });
+  }
+  updateGhost() {
+    for (const gh of [...(this._ghosts || [])]) this.stepGhost(gh);
+  }
+  stepGhost(gh) {
+    const g = this.game, now = g.time, H = gh.hist;
+    if (!gh.out && !gh.cut && this.action === gh.action && this.handBlade(_gb, _gt)) H.push({ t: now, b: _gb.clone(), p: _gt.clone() });
+    else if (!gh.out) { gh.out = true; gh.stop = (H.length ? H[H.length - 1].t : now) + GHOST_DELAY; }
+    for (const h of gh.hits) if (!h.done && now >= h.at) { h.done = true; this.helperHit(h.e, h.dmg, h.name); }
+    const t = now - GHOST_DELAY;
+    let i = H.length - 1;
+    while (i > 0 && H[i].t > t) i--;
+    const shown = H.length && H[0].t <= t && (!gh.out || now <= gh.stop);
+    if (shown) {
+      const A = H[i], B = H[Math.min(i + 1, H.length - 1)], k = B.t > A.t ? Math.min(1, (t - A.t) / (B.t - A.t)) : 0;
+      const f = this.facing();
+      _go.set(-f.z * GHOST_SIDE, 0.12, f.x * GHOST_SIDE); // to his right, a little up
+      _gb.lerpVectors(A.b, B.b, k).add(_go); _gt.lerpVectors(A.p, B.p, k).add(_go);
+      const bl = gh.blade, d = _w.subVectors(_gt, _gb), len = d.length();
+      bl.visible = true;
+      bl.position.addVectors(_gb, _gt).multiplyScalar(0.5);
+      bl.quaternion.setFromUnitVectors(_SX, d.divideScalar(len || 1));
+      bl.scale.set(len / 1.1, 1.4, 1.4);
+    } else gh.blade.visible = false;
+    gh.trail.update(_gb, _gt, !!shown);
+    // gone: once played back and its trail has faded, or a long move cut off
+    if ((gh.out && now > gh.stop + 0.35) || now - (H[0]?.t ?? now) > 3) this.endGhost(gh);
+  }
+  endGhost(gh) {
+    for (const h of gh.hits) if (!h.done) this.helperHit(h.e, h.dmg, h.name); // owed cuts still land
+    gh.blade.removeFromParent();
+    gh.blade.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); }); // new every move: free them (the texture is shared, kept)
+    gh.trail.mesh.removeFromParent();
+    gh.trail.mesh.geometry.dispose(); gh.trail.mesh.material.dispose();
+    const list = this._ghosts, i = list.indexOf(gh);
+    if (i >= 0) list.splice(i, 1);
+  }
+  // Stinger's pyramid (def.helperDrill on Dante's Stinger dash, user): three red spectral sabers from a ring around the
+  // charge's line to an apex ahead of him, spinning like a drill in front of the thrust through the dash and the
+  // thrust; the thrust's hit (helperStrike) has it drill that enemy, n ticks, spinning faster
+  startDrill() {
+    const g = this.game;
+    this.endDrill();
+    const grp = new THREE.Group(), spin = new THREE.Group(), apex = new THREE.Vector3(0, 0, DRILL_A);
+    grp.add(spin);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2, base = new THREE.Vector3(Math.cos(a) * DRILL_R, Math.sin(a) * DRILL_R, 0);
+      const d = new THREE.Vector3().subVectors(apex, base), b = makeForceBlade(HELPER_COL);
+      b.traverse((m) => { if (m.material) m.material.userData.op = m.material.opacity; }); // (its own materials: fade them)
+      b.position.addVectors(apex, base).multiplyScalar(0.5);
+      b.scale.set(d.length() / 1.1, 1.5, 1.5);
+      b.quaternion.setFromUnitVectors(_SX, d.normalize());
+      spin.add(b);
+    }
+    g.scene.add(grp);
+    g.fx.flash?.(this.pos.clone().setY(this.pos.y + 1.2), HELPER_COL, 0.3);
+    this._drill = { grp, spin, t: 0, out: false, fade: 1, ticks: [], boost: 0,
+      strike(e, dmg, name, n) { for (let k = 0; k < n; k++) this.ticks.push({ e, at: g.time + k * 0.08, dmg: dmg / n, name }); this.boost = 0.35; } };
+  }
+  updateDrill(dt) {
+    const dr = this._drill;
+    if (!dr) return;
+    const g = this.game, f = this.facing();
+    dr.t += dt;
+    if (!dr.out && (this.action !== 'streak' && this.action !== 'streakSlash' || dr.t > 4)) dr.out = true;
+    dr.boost = Math.max(0, dr.boost - dt);
+    dr.spin.rotation.z += dt * DRILL_SPIN * (dr.boost > 0 ? 2.2 : 1);
+    dr.grp.position.set(this.pos.x + f.x * 0.45, this.pos.y + 1.15, this.pos.z + f.z * 0.45);
+    dr.grp.quaternion.setFromUnitVectors(_gz, f);
+    const grow = Math.min(1, dr.t / 0.12); // it opens out of the thrust's line as the charge starts
+    dr.grp.scale.setScalar(Math.max(0.01, grow));
+    for (const tk of dr.ticks) if (!tk.done && g.time >= tk.at) {
+      tk.done = true;
+      _gb.set(0, 0, DRILL_A); dr.grp.localToWorld(_gb);
+      this.helperHit(tk.e, tk.dmg, tk.name, _gb);
+    }
+    if (dr.out) {
+      dr.fade -= dt / 0.18;
+      if (dr.fade <= 0 && dr.ticks.every((tk) => tk.done)) return this.endDrill();
+    }
+    const op = Math.max(0, dr.fade);
+    dr.spin.traverse((m) => { if (m.material) m.material.opacity = m.material.userData.op * op; });
+  }
+  endDrill() {
+    const dr = this._drill;
+    if (!dr) return;
+    for (const tk of dr.ticks) if (!tk.done) this.helperHit(tk.e, tk.dmg, tk.name);
+    dr.grp.removeFromParent();
+    dr.grp.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); });
+    this._drill = null;
   }
 
   // Vergil's Summoned Swords: three spectral blades appear over his shoulders one after another, hang there a
@@ -1955,7 +2091,7 @@ export class Player {
     this.lungeCd = g.time + 0.9;
     const t = this.locked;
     if (t) this.faceToward(t.pos);
-    const color = g.force ? 0x8fc8ff : 0xff6040;
+    const color = g.force ? HELPER_COL : 0xff6040; // Jedi: red spectral swords like his helper sabers (user; were blue)
     for (let i = 0; i < 6; i++) {
       const side = (i % 2 ? 1 : -1) * (0.5 + 0.35 * Math.floor(i / 2));
       (this.swordQ ||= []).push({ at: g.time + 0.12 + i * 0.07, side, dmg: i === 5 ? 9 : 4.5, push: i === 5 ? 6 : 1.2, color, lunge: true });
@@ -2245,16 +2381,24 @@ export class Player {
     if (!q || !q.length) return;
     while (q.length && q[0].at <= g.time) {
       const s = q.shift(), f = this.facing();
-      const t = this.locked || g.pickTarget(this.pos, f, 25, 0.6);
+      const hp = s.helper; // Ataru's helper swords (helperStrike): their own enemy, gone if it is
+      if (hp && (!hp.e.hittable || hp.e.dead)) continue;
+      const t = hp ? hp.e : this.locked || g.pickTarget(this.pos, f, 25, 0.6);
       const from = new THREE.Vector3(this.pos.x - f.z * s.side, this.pos.y + 2.1 + Math.abs(s.side) * 0.3, this.pos.z + f.x * s.side);
+      if (hp && !s.drone) { from.addScaledVector(f, -0.4); this.launchSword(from, t, hp); continue; }
       if (!s.drone && !s.lunge) { this.launchSword(from, t && t.hittable ? t : null); continue; } // the visible blade
       const end = new THREE.Vector3();
       if (t && t.hittable) {
         t.chestPos(end);
         _v.subVectors(t.pos, this.pos).setY(0).normalize();
         // (s.dmg / s.push: the Ataru sword lunge's heavier blades)
-        t.takeHit({ dmg: (s.dmg ?? SUMMON.dmg) * this.dmgMul(SUMMON), dir: _v, push: s.push ?? SUMMON.push, juggle: SUMMON.juggle, stun: s.lunge ? 0.5 : 0.3, gun: true });
-        g.onHit(t, s.lunge ? { ...SUMMON, name: 'Sword Lunge', dmg: s.dmg } : SUMMON, false);
+        if (hp) { // the soldier's drone shot for a helper sword: the helper's own damage
+          t.takeHit({ dmg: hp.dmg, dir: _v, push: 0.6, stun: 0.5, gun: true });
+          g.onHit(t, { kind: 'gun', name: hp.name, dmg: hp.dmg, noStop: true, hitVol: 0.5 }, false);
+        } else {
+          t.takeHit({ dmg: (s.dmg ?? SUMMON.dmg) * this.dmgMul(SUMMON), dir: _v, push: s.push ?? SUMMON.push, juggle: SUMMON.juggle, stun: s.lunge ? 0.5 : 0.3, gun: true });
+          g.onHit(t, s.lunge ? { ...SUMMON, name: 'Sword Lunge', dmg: s.dmg } : SUMMON, false);
+        }
       } else end.copy(from).addScaledVector(f, 25);
       if (s.lunge) from.addScaledVector(f, -0.6); // the fan stands a little behind him
       if (s.drone) { // a drone blinks in over the shoulder and fires
@@ -2262,7 +2406,7 @@ export class Player {
         g.fx.tracer(from, end, 0xff5030);
         g.audio.sfx('blast', 0.35, 1.3);
       } else {
-        g.fx.spectralBlade(from, end, s.color);
+        g.fx.spectralBlade(from, end, s.color, s.lunge ? 0.6 : 1); // Dante's summoned swords smaller (user)
         g.audio.sfx('sabSwing', 0.35, 1.5, 0);
       }
     }
@@ -2270,8 +2414,9 @@ export class Player {
 
   // one Summoned Sword (user: literal spectral sabers, like DMC5): appears at `from` pointing at the target, hangs there
   // SWORD_HOVER s, then flies at it, following it; the hit lands as it arrives. No target: straight ahead
-  launchSword(from, t) {
-    const g = this.game, col = 0x8fc8ff, blade = makeForceBlade(col), f = this.facing().clone();
+  // o (Ataru's helper swords): { dmg, name, color }: the blade's colour, and its own damage instead of SUMMON's
+  launchSword(from, t, o = null) {
+    const g = this.game, col = o?.color ?? 0x8fc8ff, blade = makeForceBlade(col), f = this.facing().clone();
     const born = g.time, pos = from.clone(), aim = new THREE.Vector3(), dir = f.clone();
     let flying = false, went = 0, last = g.time;
     blade.position.copy(pos);
@@ -2292,8 +2437,13 @@ export class Player {
         const step = SWORD_SPEED * dt;
         if (d <= step + 0.3) {
           _v.subVectors(t.pos, this.pos).setY(0).normalize();
-          t.takeHit({ dmg: SUMMON.dmg * this.dmgMul(SUMMON), dir: _v.clone(), push: SUMMON.push, juggle: SUMMON.juggle, stun: 0.3, gun: true });
-          g.onHit(t, SUMMON, false);
+          if (o) { // a helper sword: a sword's cut, the helper's damage
+            t.takeHit({ dmg: o.dmg, dir: _v.clone(), push: 0.6, stun: 0.5 });
+            g.onHit(t, { kind: 'melee', name: o.name, dmg: o.dmg, noStop: true, hitVol: 0.5 }, false);
+          } else {
+            t.takeHit({ dmg: SUMMON.dmg * this.dmgMul(SUMMON), dir: _v.clone(), push: SUMMON.push, juggle: SUMMON.juggle, stun: 0.3, gun: true });
+            g.onHit(t, SUMMON, false);
+          }
           g.fx.sparks?.(aim.clone(), col, 4, 2.5, 0.08);
           it.life = 0;
           return;

@@ -405,11 +405,14 @@ export const DANTE_ACTIONS = {
   combo1: { dmg: 8, name: 'Rebellion', hits: [[0.11, 0.22]], cancel: 0.2, pauseAt: 0.32, end: 0.45, next: 'combo2', pauseNext: 'dComboB1' },
   combo2: { dmg: 9, name: 'Rebellion', hits: [[0.08, 0.17]], cancel: 0.18, pauseAt: 0.3, end: 0.42, next: 'combo3', pauseNext: 'dComboB1' },
   // helper: Devil Sword Dante's helper swords (user: Ataru = DSD; DMC5 bkbrent Four Handed 25, Stingers 35, High Times 25,
-  // x 48/140, the form's dealt taken off): a spectral blade cuts the one the move hit, a moment later (player.js helperStrike)
-  combo3: { name: 'Rebellion Finisher', dmg: 16, push: 9, hits: [[0.11, 0.2]], cancel: 0.3, end: 0.45, next: null, pauseNext: undefined, helper: { dmg: 6.86, at: 0.12 } },
-  streak: { name: 'Stinger', rootScale: 6 },                                     // ~7 m with the slash (clips: 0.98 + 0.47 m)
-  streakSlash: { dmg: 18, name: 'Stinger', hits: [[0.0, 0.12]], cancel: 1, end: 0.45, rootScale: 3, helper: { dmg: 9.6, at: 0.1 } },
-  highRoller: { dmg: 13.5, name: 'High Time', hits: [[0.22, 0.33]], followAt: 0.33, cancel: 0.45, end: 0.6, helper: { dmg: 6.86, at: 0.14 } },
+  // x 48/140, the form's dealt taken off), player.js helperStrike. kind 'follow' (user): a red spectral saber follows the swing a
+  // beat behind and cuts the one the slash hit; 'pyramid' (user): Stinger's spinning pyramid of three sabers drills it (n ticks).
+  // The soldier (no Force): n drone shots
+  combo3: { name: 'Rebellion Finisher', dmg: 16, push: 9, hits: [[0.11, 0.2]], cancel: 0.3, end: 0.45, next: null, pauseNext: undefined, helper: { dmg: 6.86, kind: 'follow', n: 2 } },
+  // helperDrill: the spinning pyramid of spectral sabers leads the charge (player.js startDrill)
+  streak: { name: 'Stinger', rootScale: 6, helperDrill: true },                                     // ~7 m with the slash (clips: 0.98 + 0.47 m)
+  streakSlash: { dmg: 18, name: 'Stinger', hits: [[0.0, 0.12]], cancel: 1, end: 0.45, rootScale: 3, helper: { dmg: 9.6, kind: 'pyramid', n: 3 } },
+  highRoller: { dmg: 13.5, name: 'High Time', hits: [[0.22, 0.33]], followAt: 0.33, cancel: 0.45, end: 0.6, helper: { dmg: 6.86, kind: 'follow', n: 2 } },
   highRollerUp: { name: 'High Time' },
   air1: { dmg: 5.4, hits: [[0.2, 0.34]], cancel: 0.45, end: 0.75 },
   air2: { dmg: 5.4, pauseNext: undefined, hits: [[0.15, 0.3]], cancel: 0.45, end: 0.75 },
@@ -930,12 +933,13 @@ export const YAMATO_ACTIONS = {
     fxAt: 0.13, fx: 'yamatoFinish' }, // 180 f
   // Rapid Slash dashes THROUGH the target (through: no body blocking, a fixed dash past it, hits
   // all around along the way) and leaves a spectral streak
-  // (trail: false: Rapid Slash draws its own dash trail in updateDash)
+  // (trail: false, dashTrail: false, no zigzag: no streak and no zig-zag cuts along the dash, user: remove Makashi's trail in
+  // Rapid Slash; the blade's own swing trail stays, user)
   // heldLaunch (user, as in DMC5): Y still held on reaching the target = no pass-through, it becomes
   // Rising Star, DMC5's own follow-up (only when the dash connects): the enemy goes up and Vergil
   // with it (player.js updateDash)
-  streak: { name: 'Rapid Slash', through: true, zigzag: true, rootScale: 0, trail: false, dmg: 7.4, hits: [[0, 1]], range: 2.4, arc: -1, push: 0.3, heldLaunch: true },
-  streakSlash: { name: 'Rapid Slash', through: true, zigzag: true, rootScale: 0, dmg: 17.4, hits: [[0, 0.2], [0.48, 0.56]], range: 2.6, arc: -1, push: 0.5, cancel: 1, end: 0.57, sheath: [0.58, 0.68], heldLaunch: true }, // 143 f
+  streak: { name: 'Rapid Slash', through: true, rootScale: 0, trail: false, dashTrail: false, dmg: 7.4, hits: [[0, 1]], range: 2.4, arc: -1, push: 0.3, heldLaunch: true },
+  streakSlash: { name: 'Rapid Slash', through: true, rootScale: 0, dashTrail: false, dmg: 17.4, hits: [[0, 0.2], [0.48, 0.56]], range: 2.6, arc: -1, push: 0.5, cancel: 1, end: 0.57, sheath: [0.58, 0.68], heldLaunch: true }, // 143 f
   // Rising Star (YMT_Risingstar, 106 f: slash peaks 0.12, 0.25-0.34; its root rises ~1 m and ends in
   // the air): the rising cuts launch, launchSelf carries Vergil up after the enemy; the aerial rave
   // can follow from the cancel point

@@ -74,13 +74,16 @@ export class DriveWave {
 // blade along local +X, hilt at -X. Spectral (user): see-through, blade and hilt alike
 export function makeForceBlade(color = 0x4a9cff) {
   const o = new THREE.Group();
+  // hilt in the blade's own colour, core toward white (user: the red spinning sabers' hilts red too); the default blue keeps
+  // its old pale blue core and blue hilt
+  const def = color === 0x4a9cff, coreCol = def ? 0xbfe0ff : new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.5), hiltCol = def ? 0x7fb4ff : color;
   const core = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.05, 6).rotateZ(Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ color: coreCol, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
   // fx_laser_01's long axis is V: build tall, turn it along X (one upright, one flat)
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.25).rotateZ(Math.PI / 2), fxMat('fx_laser_01', color, 0.28));
   const glow2 = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.25).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), fxMat('fx_laser_01', color, 0.28));
   const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 8).rotateZ(Math.PI / 2).translate(-0.62, 0, 0),
-    new THREE.MeshBasicMaterial({ color: 0x7fb4ff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ color: hiltCol, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
   // a wide soft light round the see-through blade (user: make it glow), breathing a little (update)
   const halo = fxMat('fx_laser_01', color, 0.5);
   const h1 = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.6).rotateZ(Math.PI / 2), halo);
@@ -242,8 +245,11 @@ export function makeDrone(shoulder = false) { // shoulder: the one that floats b
   return o;
 }
 // (user: 2 swords, spinning, each latching onto an enemy; the 6 chain-stabbing ones hit too hard)
-const SWORD_N = 2, DRONE_N = 4;
+const SWORD_N = 2, DRONE_N = 4; // (user: tried 4, back to 2)
+const SWORD_SIZE = 0.6; // the spiral swords' scale (user: smaller)
 const SWORD_TICK = 0.4, SWORD_DMG = 2; // each sword cuts its enemy every 0.4 s: 5 dmg / s per sword
+// Dante's spectral swords are red (user: like his helper sabers; Vergil's stay blue)
+const SPIRAL_COL = 0xff4a30;
 export class SpiralSwords {
   constructor(g, player, mode) {
     this.g = g; this.p = player; this.mode = mode; // 'force' | 'drone'
@@ -256,7 +262,7 @@ export class SpiralSwords {
     for (let i = 0; i < n; i++) {
       const o = new THREE.Group();
       if (mode === 'force') {
-        o.add(makeForceBlade(), makeSpinTrail());
+        o.add(makeForceBlade(SPIRAL_COL), makeSpinTrail(SPIRAL_COL));
       } else {
         o.add(makeDrone());
       }
@@ -264,7 +270,7 @@ export class SpiralSwords {
       this.items.push(o);
     }
     g.scene.add(this.root);
-    g.fx.flash?.(player.pos.clone().setY(player.pos.y + 1.2), mode === 'force' ? 0x6fb0ff : 0xff6040, 0.5);
+    g.fx.flash?.(player.pos.clone().setY(player.pos.y + 1.2), mode === 'force' ? SPIRAL_COL : 0xff6040, 0.5);
   }
   update(dt) {
     const g = this.g, p = this.p;
@@ -274,24 +280,26 @@ export class SpiralSwords {
     this.root.position.set(p.pos.x, p.pos.y, p.pos.z);
     const n = this.items.length;
     if (this.mode === 'force') {
-      // DSD summoned swords (user: 2 swords, spinning, they go to the enemies and stay on them):
+      // DSD summoned swords (user: 2, spinning, they go to the enemies and stay on them):
       // each blade spins flat like a buzzsaw the whole time, flies to an enemy (the locked one
-      // first, else the nearest within 25 m; the two prefer different enemies), sticks to it
+      // first, else the nearest within 25 m; they prefer enemies no other sword has), sticks to it
       // circling its chest and cuts it every SWORD_TICK, then moves on when it dies. With nobody
-      // left they wait beside Dante's shoulders.
-      const f = p.facing();
+      // left they wait beside Dante's shoulders (more than two: stacked, two a side).
+      const f = p.facing(), step = Math.PI * 2 / n;
       this.items.forEach((o, i) => {
         const u = o.userData;
-        o.scale.setScalar(fade);
-        o.rotation.set(0, this.t * 32 + i * Math.PI, 0.12); // the spin (user: faster) (blade = local X, flat)
+        o.scale.setScalar(fade * SWORD_SIZE);
+        o.rotation.set(0, this.t * 32 + i * step, 0.12); // the spin (user: faster) (blade = local X, flat)
         _w.copy(o.position).add(this.root.position); // blade in world space (root = player)
-        // keep a live target; the other sword's target is the last choice
-        const other = this.items[1 - i] && this.items[1 - i].userData.tgt;
-        if (!u.tgt || !u.tgt.hittable || u.tgt.dead) u.tgt = fade >= 1 ? this.pickFor(_w, other) : null;
+        // keep a live target; the other swords' targets are the last choice
+        if (!u.tgt || !u.tgt.hittable || u.tgt.dead) {
+          const taken = new Set(this.items.filter((x) => x !== o && x.userData.tgt).map((x) => x.userData.tgt));
+          u.tgt = fade >= 1 ? this.pickFor(_w, taken) : null;
+        }
         let speed;
         if (u.tgt) {
-          // goal: circling the target's chest
-          const a = this.t * 4 + i * Math.PI;
+          // goal: circling the target's chest (swords sharing an enemy spread round it)
+          const a = this.t * 4 + i * step;
           u.tgt.chestPos(_to);
           _to.x += Math.cos(a) * 0.55; _to.z += Math.sin(a) * 0.55;
           speed = 22;
@@ -306,13 +314,13 @@ export class SpiralSwords {
             t.takeHit({ dmg: SWORD_DMG * p.dmgMul(), dir: _v.clone(), push: 0.1, stun: 0.12 });
             // (user: the hit sound was too loud) hitVol 0.3 instead of a full slash's 0.85
             g.onHit(t, { kind: 'melee', name: 'Spiral Swords', dmg: SWORD_DMG, noStop: true, hitVol: 0.3 }, false);
-            g.fx.sparks?.(_w.clone(), 0x7cc0ff, 3, 3, 0.1);
+            g.fx.sparks?.(_w.clone(), SPIRAL_COL, 3, 3, 0.1);
             g.audio.sfx('sabSwing', 0.1, 1.6, 0);
           }
         } else {
-          // waiting: one at each shoulder, a little behind
-          const s = i ? 1 : -1;
-          _to.set(p.pos.x - f.x * 0.5 - f.z * s * 0.8, p.pos.y + 1.9, p.pos.z - f.z * 0.5 + f.x * s * 0.8);
+          // waiting: two at each shoulder, a little behind, one above the other (user: same spot, only the height differs)
+          const s = i % 2 ? 1 : -1, row = Math.floor(i / 2);
+          _to.set(p.pos.x - f.x * 0.5 - f.z * s * 0.8, p.pos.y + 1.9 + 0.5 * row, p.pos.z - f.z * 0.5 + f.x * s * 0.8);
           speed = 16;
         }
         _d.subVectors(_to, _w);
@@ -353,16 +361,17 @@ export class SpiralSwords {
   }
   // a target for a flying sword: the locked enemy first, else the nearest hittable enemy within 25 m
   // of the player (nearest to `from` when given), preferring one other than `skip`
-  pickFor(from, skip = null) {
+  // taken: enemies other swords are on (a Set), chosen only when nobody else is in reach (the nearest of them)
+  pickFor(from, taken = new Set()) {
     const g = this.g, p = this.p;
-    if (p.locked && p.locked.hittable && p.locked !== skip) return p.locked;
-    let best = null, bestD = Infinity, fallback = null;
+    if (p.locked && p.locked.hittable && !taken.has(p.locked)) return p.locked;
+    let best = null, bestD = Infinity, fallback = null, fbD = Infinity;
     for (const e of g.enemies) {
       if (!e.hittable || e.dead) continue;
       if (Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > 25) continue;
-      if (e === skip) { fallback = e; continue; }
       const o = from || p.pos;
       const d = Math.hypot(e.pos.x - o.x, e.pos.z - o.z);
+      if (taken.has(e)) { if (d < fbD) { fbD = d; fallback = e; } continue; }
       if (d < bestD) { bestD = d; best = e; }
     }
     return best || fallback;

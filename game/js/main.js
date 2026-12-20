@@ -304,7 +304,9 @@ async function loadHooked() {
 const PLAYER_HEAD = 'pmhc04';
 // KOTOR 2 is optional: were its files built? (GET: serve.ps1 and the launcher abort HEAD requests)
 const hasK2 = () => fetchRetry('assets/kotor/mod/k2/101per.json').then((r) => r.ok).catch(() => false);
-const FISTS_OFF = ['gun', 'devil', 'rev']; // weapons taken away, Echani only (loadout.js `fists`)
+// weapons taken away, Echani only (loadout.js `fists`). B stays: Echani's B moves are kicks and punches (user: B in the
+// Batu Rem cell fight)
+const FISTS_OFF = ['gun', 'rev'];
 const UNARMED_OFF = ['melee', 'gun', 'devil', 'rev', 'buster', 'formLeft', 'formRight', 'formUp', 'formDown'];
 const OUTFIT_KEY = 'kotordmc.outfit.v1', WEAPON_KEY = 'kotordmc.weapon.v1', SABER_KEY = 'kotordmc.saberColor.v1';
 // Vergil Force Edge (Juyo) sabers, one colour per hand: right purple, left blue by default
@@ -570,7 +572,8 @@ class FX {
     });
   }
   // Vergil's Summoned Swords: a pale blue spectral blade streaks from beside him to the target
-  spectralBlade(a, b, color = 0x8fc8ff) {
+  // size: the blade's scale (Dante's summoned swords 0.6, user: smaller)
+  spectralBlade(a, b, color = 0x8fc8ff, size = 1) {
     const len = 1.1;
     const m = new THREE.Group();
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, len).translate(0, 0, -len / 2),
@@ -582,6 +585,7 @@ class FX {
     const tip = fxSprite('fx_flare02', color, 0.75);
     tip.position.z = -len * 0.85;
     m.add(blade, new THREE.Mesh(plane(), halo), side, tip);
+    m.scale.setScalar(size);
     m.position.copy(a);
     m.lookAt(b);
     m.rotateY(Math.PI); // box points along -Z after the translate: tip leads
