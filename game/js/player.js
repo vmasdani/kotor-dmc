@@ -120,6 +120,9 @@ const _cmdF = new THREE.Vector3(); // command(): the direction to the lock-on ta
 const GUN_BANKS = new Set(['pl000_06', 'dmc5_br', 'dante_ebo_ivo']);
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _h = new THREE.Vector3();
+// where a blow is measured to: the nearest point of a big body (boss.js near: the krayt's hull), else the enemy's root
+const _near = new THREE.Vector3();
+const nearOf = (e, from) => (e.hull ? e.near(from, _near) : e.pos);
 // Blue Rose charge: seconds held per level, damage multiplier per level
 export const CHARGE_STEP = 1.6;   // was 0.7 (user: much slower to charge, like DMC5)
 const CHARGE_MUL = [0, 1, 1.6, 2.4];
@@ -960,7 +963,7 @@ export class Player {
         if (!air) this.plantLegs();
         const n = this.def.volley?.[lv - 1]; // Dante: so many bolts, spread over the clip
         this.def = n ? { ...this.def, dmg: this.def.volleyDmg[lv - 1], shots: Array.from({ length: n }, (_, i) => 0.1 + 0.65 * i / n), name: 'Charged Volley ' + 'I'.repeat(lv) }
-          : { ...this.def, dmg: this.def.dmg * CHARGE_MUL[lv], push: this.def.push * (0.8 + 0.2 * lv), name: 'Charge Shot ' + 'I'.repeat(lv) };
+          : { ...this.def, dmg: this.def.dmgByLv ? this.def.dmgByLv[lv - 1] : this.def.dmg * CHARGE_MUL[lv], push: this.def.push * (0.8 + 0.2 * lv), name: 'Charge Shot ' + 'I'.repeat(lv) };
         g.onPlayerAction(this.action, this.def);
         return true;
       }
@@ -1099,8 +1102,11 @@ export class Player {
             this.playAnim('jump', { blend: 0.05, start: 6 });
             this.loco = 'air';
             g.addStyle(45, 'Enemy Step');
+            this._airJump = 0; // as in DMC: an enemy step gives the double jump back
             return true;
           }
+          // (user) double jump: once per time in the air, every style
+          if (!this._airJump) { this._airJump = 1; this.airJump(); return true; }
           return false;
         }
         if (cmd === 'left') return this.startAction('rollL');
@@ -1111,6 +1117,21 @@ export class Player {
         return true;
     }
     return false;
+  }
+
+  // the second jump in the air: a little lower than the first, steered by the stick
+  airJump() {
+    this.endAction();
+    const dir = this.moveDir, mag = Math.min(1, dir.length());
+    this.vel.y = TUNING.jumpVel * this.formDef.jump * 0.9;
+    if (mag > 0.3) {
+      _v.copy(dir).normalize().multiplyScalar(TUNING.runSpeed * 0.75 * mag);
+      this.vel.x = _v.x; this.vel.z = _v.z;
+      if (!this.locked) this.yaw = Math.atan2(dir.x, dir.z);
+    }
+    if (!this.playAnim('jump2', { blend: 0.05 })) this.playAnim('jump', { blend: 0.05, start: 6 });
+    this.loco = 'air';
+    this.game.audio.sfx('swing', 0.35, 0.7);
   }
 
   jump(back = false) {
@@ -1233,7 +1254,9 @@ export class Player {
       def = ok ? cand : { ...base };
       if (!ok) ok = this.playAnim(base.anim, { loop: false, blend: 0.06 });
       if (ok) {
-        def.dmg = (def.dmg || 0) * (1 + (TUNING.exceedDmgMul - 1) * spent);
+        // exDmg (moves.js): DMC5's EX damage for this level; else the stock multiplier per bar
+        const ed = exD?.exDmg ?? base.exDmg;
+        def.dmg = ed != null ? (Array.isArray(ed) ? ed[Math.min(3, spent) - 1] : ed) : (def.dmg || 0) * (1 + (TUNING.exceedDmgMul - 1) * spent);
         def.push = (def.push || 0) * (1 + 0.25 * (spent - 1));
         def.exceed = true;
         def.exLv = spent;
@@ -1277,6 +1300,7 @@ export class Player {
     this.wavesFired = 0;   // def.waves (Drive) fired so far
     this.fxDone = false;   // def.fx (Void Slash) played
     this.thrownDone = false; // def.throwAt (Shii-Cho saber throw) done
+    this._helped = null; // def.helper: who this move's helper sword has cut
     this.holdStart = g.time;               // Drive readied pose: how long Y has been held
     if (def.driveStart) this.driveLv = 0;  // Drive charge level (0-2), carried into the cut / Over Drive
     this.devilStage = 0;
@@ -1819,13 +1843,15 @@ export class Player {
     const only = def.tbSingle && this._tbT && !this._tbT.dead ? this._tbT : null;
     for (const e of g.enemies) {
       if (!e.hittable || this.hitSet.has(e) || (only && e !== only)) continue;
-      _v.subVectors(e.pos, this.pos);
-      const dy = e.pos.y - this.pos.y;
+      const ep = nearOf(e, this.pos);
+      _v.subVectors(ep, this.pos);
+      const dy = ep.y - this.pos.y;
       _v.y = 0;
       const d = _v.length();
       const wide = this.formDef.wide; // Shii-Cho: sweeping swings, longer and wider
       if (d > def.range + 0.4 + (wide ? 0.6 : 0)) continue;
-      if (Math.abs(dy) > (def.vReach ?? (def.air ? 2.4 : 1.7))) continue; // vReach: reaches further up / down
+      // vReach: reaches further up / down. A big body (hull) stands tall: its head and neck are up there too
+      if (Math.abs(dy) > (def.vReach ?? (def.air ? 2.4 : 1.7)) + (e.hull ? 2.5 : 0)) continue;
       if (!only && d > 1.2 && _v.dot(f) / d < (wide ? Math.min(def.arc ?? 0, -0.35) : def.arc ?? 0)) continue; // point-blank: any angle connects
       this.hitSet.add(e);
       const dir = d > 0.01 ? _w.copy(_v).divideScalar(d) : _w.copy(f);
@@ -1858,8 +1884,28 @@ export class Player {
       if (def.tk) this.tkHit(e);
       if (def.grand && (!def.grand.last || last)) this.grandHit(e, def.grand);
       if (def.exceed) g.fx.exceedBurst?.(e.chestPos(new THREE.Vector3()), 1 + 0.35 * (def.exLv || 1), def.exLv || 1); // Force move hit: shock of light
+      if (def.helper && g.moveset === 'dante' && !(this._helped ||= new Set()).has(e)) { this._helped.add(e); this.helperStrike(e, def); }
       if (def.air) this.vel.y = Math.max(this.vel.y, def.hover || 0);
     }
+  }
+
+  // Devil Sword Dante's helper swords (def.helper, moves.js; Ataru only): a red spectral blade sweeps through the
+  // enemy the move hit, def.helper.at s later, for its own damage (once per enemy per move). The soldier (no Force)
+  // has no spectral blades: a red flash at the same moment, same damage
+  helperStrike(e, def) {
+    const g = this.game, h = def.helper, F = this.formDef;
+    setTimeout(() => {
+      if (!e.hittable || e.dead || e.removed || this.dead) return;
+      const c = e.chestPos(new THREE.Vector3()), dir = _w.subVectors(c, this.pos).setY(0);
+      if (dir.lengthSq() < 1e-4) dir.copy(this.facing()); else dir.normalize();
+      e.takeHit({ dmg: h.dmg * F.dealt, dir: dir.clone(), push: 0.6, stun: 0.5 });
+      g.onHit(e, { kind: 'melee', name: (def.name || 'Rebellion') + ' (Helper Sword)', dmg: h.dmg, noStop: true, hitVol: 0.5 }, false);
+      if (g.force) {
+        const b = makeForceBlade(0xff4a30), yaw = Math.atan2(dir.x, dir.z), tilt = (Math.random() - 0.5) * 1.6;
+        b.position.copy(c);
+        g.fx.add(b, 0.22, (it, k) => { b.rotation.set(tilt, yaw + Math.PI / 2, -1.3 + 2.6 * k); b.scale.setScalar(1.15); b.traverse((m) => { if (m.material) m.material.opacity = (m.material.userData.op ??= m.material.opacity) * (1 - k * k); }); });
+      } else g.fx.flash(c, 0xff4a30, 0.4);
+    }, h.at * 1000);
   }
 
   // Vergil's Summoned Swords: three spectral blades appear over his shoulders one after another, hang there a
@@ -1881,8 +1927,11 @@ export class Player {
     const g = this.game, f = this.facing();
     const from = new THREE.Vector3(this.pos.x + f.x * 0.8, this.pos.y, this.pos.z + f.z * 0.8);
     const color = g.moveset === 'dante' || g.moveset === 'staff' ? 0xff4a30 : 0x6fb0ff;
-    if (g.moveset === 'dante' || def.chargeWave) size *= 1 + 0.3 * (this.driveLv || 0); // (Shii-Cho's Drive has no readied charge) // readied Drive: bigger waves
-    const dmg = (def.waveDmg || 12) * size * this.dmgMul(def) * (def.exceed ? TUNING.exceedDmgMul : 1);
+    const s0 = size, lv = this.driveLv || 0;
+    if (g.moveset === 'dante' || def.chargeWave) size *= 1 + 0.3 * lv; // (Shii-Cho's Drive has no readied charge) // readied Drive: bigger waves
+    // waveDmgByLv (moves.js): DMC5's damage for each charge level, per unit of the wave's own size (the charge's growth is only its look)
+    const per = def.waveDmgByLv && (g.moveset === 'dante' || def.chargeWave) ? def.waveDmgByLv[Math.min(lv, def.waveDmgByLv.length - 1)] * s0 : (def.waveDmg || 12) * size;
+    const dmg = per * this.dmgMul(def) * (def.exceed ? TUNING.exceedDmgMul : 1);
     (this.waves ||= []).push(new DriveWave(g, from, f, { dmg, size, color, name: def.name, push: 3 + 2 * size, sap: breakerSap(this.form, def), flat }));
     g.audio.sfx('swingBig', 0.7, 1.15 - 0.1 * size);
     g.shake?.(0.08 * size);
@@ -2264,7 +2313,8 @@ export class Player {
       const t = this.locked || g.pickTarget(this.pos, f, 30, 0.75);
       if (t && face) this.faceToward(t.pos);
       const muzzle = this.fig.bonePos(def.volley && this.firedShots % 2 ? NERO_BONES.offMount : NERO_BONES.gunMount, new THREE.Vector3());
-      g.fireBlob(muzzle, this.facing().clone(), t, { ...def, dmg: def.dmg * this.dmgMul(def) }, def.volley ? 1 : this.chargeLv || 1);
+      const m = this.dmgMul(def); // plantMul: the planted charge's plantByLv gets the same multiplier (main.js)
+      g.fireBlob(muzzle, this.facing().clone(), t, { ...def, dmg: def.dmg * m, plantMul: m }, def.volley ? 1 : this.chargeLv || 1);
       g.fx.muzzle(muzzle, g.gun.color);
       g.audio.sfx('blastPower', def.volley ? 0.5 : 0.8, def.volley ? 1.1 : 0.7);
       return;
@@ -2304,7 +2354,7 @@ export class Player {
     let n = 0;
     for (const e of g.enemies) {
       if (!e.hittable) continue;
-      _h.subVectors(e.pos, this.pos);
+      _h.subVectors(nearOf(e, this.pos), this.pos);
       const dy = _h.y; _h.y = 0;
       const d = _h.length();
       if (d > def.range || Math.abs(dy) > 3 || (d > 1.2 && _h.dot(f) / d < 0.5)) continue;
@@ -2381,7 +2431,7 @@ export class Player {
       let t = null, bd = TUNING.clawReach;
       for (const e of g.enemies) {
         if (!e.hittable || e.dead || (e.cfg && e.cfg.ally)) continue;
-        _v.subVectors(e.pos, this.pos);
+        _v.subVectors(nearOf(e, this.pos), this.pos);
         if (Math.abs(_v.y) > 2) continue;
         const c = _v.setY(0).length(), r = Math.max(0, c - Math.max(0, (e.cfg?.radius || 0.5) - 0.5)); // to the edge of a big one
         if (c > 0.6 && _v.dot(f) / c < 0.4) continue;
@@ -2569,7 +2619,7 @@ export class Player {
         for (const e of g.enemies) {
           if (list.length >= 3) break;
           if (!e.hittable || list.includes(e)) continue;
-          _v.subVectors(e.pos, this.pos); _v.y = 0;
+          _v.subVectors(nearOf(e, this.pos), this.pos); _v.y = 0;
           const d = _v.length();
           if (d < def.range && (d < 1 || _v.dot(f) / d > 0.5)) list.push(e);
         }
@@ -2733,15 +2783,17 @@ export class Player {
     const g = this.game, def = this.def;
     this.onGround = true;
     this._airDash = 0; // Sky Star / Trick Up: one per jump
+    this._airJump = 0; // the double jump
     this.vel.set(0, 0, 0);
     if (def && def.dive) {
       for (const e of g.enemies) {
         if (!e.hittable || def.landHit === false) continue;
-        _h.subVectors(e.pos, this.pos).setY(0);
+        const ep = nearOf(e, this.pos);
+        _h.subVectors(ep, this.pos).setY(0);
         const d = _h.length();
-        if (d > def.range || e.pos.y - this.pos.y > (def.landVReach ?? 3)) continue; // wide landing blast: dives rarely land dead on
+        if (d > def.range || ep.y - this.pos.y > (def.landVReach ?? 3)) continue; // wide landing blast: dives rarely land dead on
         // an enemy still up in the air (landVReach: Split) is slammed down instead of launched
-        const up = def.landVReach && e.pos.y - this.pos.y > 1;
+        const up = def.landVReach && ep.y - this.pos.y > 1;
         e.takeHit({ dmg: (def.landDmg ?? def.dmg) * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: def.push, launch: up ? 0 : def.launch, juggle: up ? -22 : undefined, stun: 1, sap: breakerSap(this.form, def),
           bounce: up && def.tbBounce && (this._tbBounceN || 0) < TB_BOUNCES.length ? 8 * TB_BOUNCES[this._tbBounceN || 0] : 0 }); // landDmg: a dive whose own hits are light. bounce: the spinning split's slam bounces the airborne ones back up off the floor (user: to hit again)
         g.onHit(e, def, false);
@@ -2753,9 +2805,10 @@ export class Player {
         g.fx.groundQuake(this.pos, 0xff8a30, 4, 0.3);
         for (const e of g.enemies) {
           if (!e.hittable) continue;
-          _h.subVectors(e.pos, this.pos).setY(0);
+          const ep = nearOf(e, this.pos);
+          _h.subVectors(ep, this.pos).setY(0);
           const d = _h.length();
-          if (d <= def.range || d > 4 || Math.abs(e.pos.y - this.pos.y) > 2) continue;
+          if (d <= def.range || d > 4 || Math.abs(ep.y - this.pos.y) > 2) continue;
           e.takeHit({ dmg: (def.landDmg ?? def.dmg) * 0.5 * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: 6, launch: 4, stun: 1 });
           g.onHit(e, { ...def, name: 'Tomboy Quake', tomboyFx: false }, false);
         }

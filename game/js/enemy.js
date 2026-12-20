@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { makeBoltVisual, tintBolt } from './kfx.js';
 import { TrooperFigure, NERO_BONES } from './stick.js';
-import { TUNING, gunStagger } from './moves.js';
+import { TUNING, gunStagger, dmc5Hp } from './moves.js';
 import { voiceFor } from './audio.js';
 
 const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Vector3();
@@ -28,7 +28,7 @@ export class Trooper {
     this.prev = new THREE.Vector3();
     this.groundY = 0;
     this.hitT = 0;             // time since the last hit (drives the KOTOR flinch clip)
-    this.maxHp = (kind.hp || 100) * (game.hpMul || 1); // difficulty (main.js DIFFICULTIES)
+    this.maxHp = dmc5Hp(kind.hp || 100, kind.boss) * (game.hpMul || 1); // DMC5's scale (moves.js), then the difficulty (main.js DIFFICULTIES)
     this.hp = this.maxHp;
     this.voice = voiceFor(kind.body || 'n_sithsoldier'); // KOTOR combat shouts
     this.shotsFired = 0;

@@ -35,6 +35,9 @@ const CREATURE_ANIM = { c_drdwar: 'anim_drdwar', c_drdassassin: 'anim_drdassassi
   c_rakghoul: 'anim_rakghoul', c_gammorean: 'anim_gammorean', c_drdprobe: 'anim_drdprobe',
   c_drdprot: 'anim_drdprot', c_ithorian: 'anim_ithorian', c_drdmktwo: 'anim_drdmktwo', // protocol droids, Ithorians, Mark II droids
   c_tach: 'anim_tach', // Kashyyyk tach (user: they T-posed with no clips); the same for the rest:
+  // Selkath: no creatures in KOTOR's tables, but their own rig: human clips slumped them over (user: the Sith base
+  // apprentices looked asleep), as the Selkath fighters were (boss.js anim_selkath)
+  n_selkath: 'anim_selkath',
   c_jawa: 'anim_jawa', c_ronto: 'anim_ronto', c_dewback: 'anim_dewback', c_kraytdragon: 'anim_kraytdragon', c_bantha: 'anim_bantha',
   // KOTOR 2: its rigs' own clips (T3-M4 and the HK-50s are no creatures there, but have their own rigs too)
   'k2/c_mk1_drd': 'k2/anim_mk1_drd', 'k2/c_mk2_drd': 'k2/anim_mk2_drd', 'k2/c_drdmkone': 'k2/anim_drdmkone', 'k2/c_drdsentry': 'k2/anim_drdsentry',

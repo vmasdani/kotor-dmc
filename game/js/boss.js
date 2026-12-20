@@ -10,13 +10,14 @@
 // to pull (Snatch) or carry (Buster).
 import * as THREE from 'three';
 import { KModel, KAnimator, makeProp, addSaberBlade, addTrailAnchor, stepPropTrails, removePropTrails } from './kotor.js';
-import { TUNING, gunStagger } from './moves.js';
+import { TUNING, gunStagger, dmc5Hp } from './moves.js';
 import { NERO_BONES, DmcPuppet } from './stick.js';
 import { makeLaser, setLaser } from './enemy.js';
 import { voiceFor } from './audio.js';
 import { teamArmor } from './loadout.js';
 
 const _v = new THREE.Vector3(), _dA = new THREE.Vector3(), _dB = new THREE.Vector3();
+const _hp = new THREE.Vector3(), _ha = new THREE.Vector3(), _hb = new THREE.Vector3(), _hc = new THREE.Vector3(), _hd = new THREE.Vector3(), _hbest = new THREE.Vector3();
 const LIGHT = ['c2d2', 'f2d1'];     // recoil and recover
 const HEAVY = 'g1z1';               // knocked down, gets up
 const RESPAWN = 8;                  // seconds after death until he stands again
@@ -215,7 +216,11 @@ export class Fighter {
     const lib = game.lib;
     if (cfg.dmc && lib?.banks && cfg.dmc.every((m) => m.seq.every((c) => lib.get(c.bank, c.clip)))) this.puppet = new DmcPuppet(lib, this.model, this.group);
     this.mats = this.model.materials.filter((m) => m.emissive);
-    this.maxHp = cfg.ally ? cfg.hp : cfg.hp * (game.hpMul || 1); // difficulty (main.js DIFFICULTIES): enemies only
+    // cfg.hull: [boneA, boneB, radiusA, radiusB] capsules along a big body (the krayt's spine, tail and legs), moving with
+    // its bones: what blows and shots reach (near), instead of a circle round its root (user: cover the whole body)
+    this.hull = cfg.hull ? cfg.hull.map(([a, b, ra, rb]) => [this.model.node(a), this.model.node(b), ra, rb]).filter((s) => s[0] && s[1]) : null;
+    if (this.hull && !this.hull.length) this.hull = null;
+    this.maxHp = cfg.ally ? cfg.hp : dmc5Hp(cfg.hp, cfg.boss) * (game.hpMul || 1); // DMC5's scale (moves.js), then the difficulty (main.js DIFFICULTIES): enemies only
     this.hp = this.maxHp;
     // KOTOR combat voice set (party barks, enemy shouts)
     this.voice = cfg.voice || voiceFor(cfg.body);
@@ -250,6 +255,46 @@ export class Fighter {
   get targetable() { return !this.dead && !this.removed && !this.dormant; }
   get hittable() { return !this.removed && !this.dormant && (!this.dead || this.air); }
   get stunned() { return this.state === 'light' || this.state === 'heavy'; }
+
+  // the point of the body nearest `from` (feet level, like pos), for range checks: the root for most; for a hull, the
+  // surface of the nearest capsule seen from 1 m up, given back 1 m lower so feet-to-feet height checks still hold
+  near(from, out = new THREE.Vector3()) {
+    if (!this.hull) return out.copy(this.pos);
+    _hp.set(from.x, from.y + 1, from.z);
+    let best = Infinity, br = 0;
+    for (const [na, nb, ra, rb] of this.hull) {
+      _ha.setFromMatrixPosition(na.matrixWorld); _hb.setFromMatrixPosition(nb.matrixWorld);
+      _hd.subVectors(_hb, _ha);
+      const L = _hd.lengthSq(), t = L > 1e-6 ? Math.min(1, Math.max(0, _hc.subVectors(_hp, _ha).dot(_hd) / L)) : 0;
+      _hc.copy(_ha).addScaledVector(_hd, t);
+      const r = ra + (rb - ra) * t, d = _hc.distanceTo(_hp) - r;
+      if (d < best) { best = d; br = r; _hbest.copy(_hc); }
+    }
+    const c = _hbest.distanceTo(_hp);
+    out.copy(c > br ? _hbest.lerp(_hp, br / c) : _hp);
+    out.y -= 1;
+    return out;
+  }
+
+  // a big body is solid along its hull (user: the krayt could be walked through to its middle): the player is pushed out
+  // sideways from every capsule that reaches down to his height (1.8 m tall), by its width at that height. Under the
+  // raised head, or jumping over the tail, is free
+  _pushOutHull(p) {
+    for (let pass = 0; pass < 2; pass++) for (const [na, nb, ra, rb] of this.hull) {
+      _ha.setFromMatrixPosition(na.matrixWorld); _hb.setFromMatrixPosition(nb.matrixWorld);
+      const ax = _hb.x - _ha.x, az = _hb.z - _ha.z, L = ax * ax + az * az;
+      const t = L > 1e-6 ? Math.min(1, Math.max(0, ((p.x - _ha.x) * ax + (p.z - _ha.z) * az) / L)) : 0;
+      const cx = _ha.x + ax * t, cz = _ha.z + az * t, cy = _ha.y + (_hb.y - _ha.y) * t, r = ra + (rb - ra) * t;
+      const dy = cy < p.y ? p.y - cy : cy > p.y + 1.8 ? cy - (p.y + 1.8) : 0;
+      if (dy >= r) continue;
+      const rh = Math.sqrt(r * r - dy * dy);
+      let dx = p.x - cx, dz = p.z - cz;
+      const d = Math.hypot(dx, dz);
+      if (d >= rh) continue;
+      if (d < 1e-4) { const n = Math.hypot(ax, az) || 1; dx = -az / n; dz = ax / n; } else { dx /= d; dz /= d; } // dead on the axis: out to the side
+      p.x = cx + dx * rh; p.z = cz + dz * rh;
+    }
+  }
 
   chestPos(out) {
     const low = this.state === 'air' ? 0.4 : this.state === 'heavy' && this.stateT < 1.1 ? 0.8 : this.state === 'kneel' || this.state === 'dead' ? 0.9 : 0;
@@ -650,7 +695,8 @@ export class Fighter {
     }
 
     // solid: keep the player out of his body (except Rapid Slash, which dashes through)
-    if (!this.dead && !(player.def && player.def.through)) {
+    if (!this.dead && !(player.def && player.def.through) && this.hull) this._pushOutHull(player.pos);
+    else if (!this.dead && !(player.def && player.def.through)) {
       _v.subVectors(player.pos, this.pos).setY(0);
       const d = _v.length();
       const rad = this.cfg.radius || 0.75;

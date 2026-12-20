@@ -29,14 +29,15 @@ function unPose(e, mem) {
   if (!A || !p) return;
   for (const [n, c] of A.clips) if (c === p.clip) { A.play(n, { loop: p.loop, speed: p.speed, blend: 0.2, restart: true, start: p.loop ? p.k : 0 }); break; }
 }
-function tint(e, hex, k) {
+export function tint(e, hex, k) {
   const lit = (e.mats || e.fig?.mats || []).filter((m) => m.emissive).map((m) => ({ m, hex: m.emissive.getHex(), k: m.emissiveIntensity }));
   for (const { m } of lit) { m.emissive.setHex(hex); m.emissiveIntensity = k; }
   return lit;
 }
-function untint(lit) { for (const { m, hex, k } of lit || []) { m.emissive.setHex(hex); m.emissiveIntensity = k; } }
+export function untint(lit) { for (const { m, hex, k } of lit || []) { m.emissive.setHex(hex); m.emissiveIntensity = k; } }
 
-const STASIS_FORCE = 0x9fd4ff, STASIS_DROID = 0xffd9a0; // body tint: light side blue; the soldier's droid: a stun ray's amber
+export const STASIS_FORCE = 0x9fd4ff;
+const STASIS_DROID = 0xffd9a0; // body tint: light side blue; the soldier's droid: a stun ray's amber
 // hold e frozen until game time `until` (extends a hold already on it); staleWatch must have installed it
 export function stasis(g, e, until) {
   if (!e || e.dead || e.stale || e.cfg?.ally || !e._staleOn) return;

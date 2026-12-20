@@ -67,7 +67,9 @@ const CHAPTERS = [
   ['korShyrack', DARK], ['korTombs', DARK], ['korriban', DARK],
   ['leviathan', { ...ROBE, parts: { 1: { outfit: 'pmbam', bare: true } } }],
   ['lehonBeaches', KNIGHT], ['lehonOne', KNIGHT], ['lehonTemple', KNIGHT],
-  ['starforge', { outfit: 'pmbjm', tex: 'pmbj02' }],
+  // (user) the Star Forge robes come from deck two's defence computer (part 1, its step 7: campaign.js gear):
+  // Lehon's robe until then
+  ['starforge', { outfit: 'pmbjm', tex: 'pmbj02', parts: { 0: { ...KNIGHT }, 1: { ...KNIGHT, until: 7 } } }],
 ];
 // KOTOR 2: the Exile wakes up in underwear and finds the miner's uniform with the emergency supplies
 // (`gear: true` in campaign_k2.js). Station clothes on Citadel Station, where the security force takes
@@ -163,8 +165,9 @@ export function storyLoadout(id, part, step = 0) {
     if (cid !== id) continue;
     const moments = {}, why = {};
     for (const [k, [p, s, text]] of late) { why[k] = text; if (p === part && s >= step) (moments[s] ||= []).push(k); }
-    const own = { outfit: c.outfit, tex: c.tex || null }, p = c.parts?.[part];
-    return { styles: new Set(p?.only || have), fresh: p?.fresh || c.add || [], freshNow: part === 0 || !!p?.fresh, ...own, ...(p?.outfit ? { outfit: p.outfit, tex: null } : {}),
+    // p.until: the part's own outfit lasts until that step (its `gear` step hands over the chapter's); resumed past it, the chapter's
+    const own = { outfit: c.outfit, tex: c.tex || null }, p0 = c.parts?.[part], p = p0?.until != null && step > p0.until ? null : p0;
+    return { styles: new Set(p?.only || have), fresh: p?.fresh || c.add || [], freshNow: part === 0 || !!p?.fresh, ...own, ...(p?.outfit ? { outfit: p.outfit, tex: p.tex || null } : {}),
       bare: !!p?.bare, fists: !!p?.fists, gear: p?.outfit ? own : null,
       moments, why, limits: (c.limit || []).filter((l) => l.part === part) };
   }

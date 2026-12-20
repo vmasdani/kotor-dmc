@@ -52,7 +52,9 @@ foreach ($f in Get-ChildItem $dist -Recurse -File) {
   $rel = $f.FullName.Substring($dist.Length + 1)
   if ($Exe -and $rel.StartsWith('runtime\')) { continue } # third-party Python, fetched from python.org / PyPI by build_runtime.ps1
   if ($badExt -contains $f.Extension.ToLower() -and -not ($Exe -and $rel -eq 'KotorDMC.exe')) { $problems += "game-data file type: $rel" }
-  if ($f.Extension -ne '.exe' -and $f.Length -gt 300KB -and $rel -ne 'game\vendor\three.module.js') { $problems += "unexpectedly large ($([int]($f.Length / 1KB)) KB): $rel" }
+  # our own scripts get more room: campaign.js (KOTOR 1's story, dialogue node refs only) passed 300 KB in 0.8.0
+  $cap = if ($rel -like 'game\js\*.js') { 512KB } else { 300KB }
+  if ($f.Extension -ne '.exe' -and $f.Length -gt $cap -and $rel -ne 'game\vendor\three.module.js') { $problems += "unexpectedly large ($([int]($f.Length / 1KB)) KB): $rel" }
 }
 # b) machine / personal details in text (user profile paths, local game folders, e-mail addresses)
 # plus this machine's game folders, read from setup's local config (never shipped)

@@ -3,12 +3,24 @@ canvas { display: block; }
 .hidden { display: none !important; }
 
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #0b0d14 center / cover no-repeat; z-index: 50; padding: 40px; text-align: center; }
-/* the area's KOTOR loading screen behind (main.js loadPic); the step, a bar and the count at the bottom (user) */
-#loading.pic { align-items: flex-end; padding: 0 0 6vh; }
-/* the picture on a layer of its own, flipped: the games store pictures bottom row first (tools/kotor_tpc.ps1) */
-#loading.pic::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--pic) center / cover no-repeat; transform: scaleY(-1); }
+/* the area's KOTOR loading screen behind (main.js loadPic), laid out as the game's own loadscreen.gui: the picture
+   whole on a 4:3 panel (640 x 480 in KOTOR, 800 x 600 in KOTOR 2: the --pw / --ph units of the rects below), the
+   game's logo over its empty top panel (user), the bar where the game's progress bar sits, the step and the
+   count where its hint goes. --W: the panel's width on screen */
+#loading.pic { --W: min(100vw, 133.333vh); --pw: 640; --ph: 480; --lx: 223; --ly: 1; --ls: 200;
+  --bx: 238; --by: 279; --bw: 164; --bh: 22; --hx: 87; --hy: 330; --hw: 468; --hh: 96; padding: 0; background: #000; }
+#loading.pic.k2 { --pw: 800; --ph: 600; --lx: 537; --ly: 9; --bx: 0; --by: 472; --bw: 800; --bh: 20; --hx: 120; --hy: 496; --hw: 560; }
+/* the picture and the logo on layers of their own, flipped: the games store pictures bottom row first (tools/kotor_tpc.ps1) */
+#loading.pic::before, #loading.pic::after { content: ''; position: absolute; z-index: -1; transform: scaleY(-1); background: center / 100% 100% no-repeat; }
+#loading.pic::before { left: calc(50vw - var(--W) / 2); top: calc(50vh - var(--W) * 0.375); width: var(--W); height: calc(var(--W) * 0.75); background-image: var(--pic); }
+#loading.pic::after { left: calc(50vw + var(--W) * (var(--lx) / var(--pw) - 0.5)); top: calc(50vh + var(--W) * 0.75 * (var(--ly) / var(--ph) - 0.5));
+  width: calc(var(--W) * var(--ls) / var(--pw)); height: calc(var(--W) * 0.75 * var(--ls) / var(--ph)); background-image: var(--logo, none); }
 #loadBox { width: min(560px, 80vw); padding: 12px 18px; border-radius: 6px; }
-#loading.pic #loadBox { background: rgba(5, 8, 14, 0.72); }
+#loading.pic #loadBox { position: absolute; left: calc(50vw + var(--W) * (var(--hx) / var(--pw) - 0.5)); top: calc(50vh + var(--W) * 0.75 * (var(--hy) / var(--ph) - 0.5));
+  width: calc(var(--W) * var(--hw) / var(--pw)); box-sizing: border-box; padding: 0.4em 0 0; }
+#loading.pic #loadBar { position: fixed; margin: 0; border-radius: 0; left: calc(50vw + var(--W) * (var(--bx) / var(--pw) - 0.5) + 3px);
+  top: calc(50vh + var(--W) * 0.75 * (var(--by) / var(--ph) - 0.5) + 3px); width: calc(var(--W) * var(--bw) / var(--pw) - 6px);
+  height: calc(var(--W) * 0.75 * var(--bh) / var(--ph) - 6px); background: rgba(255, 255, 255, 0.08); }
 #loadText { font-size: 16px; text-shadow: 0 1px 3px #000; }
 #loadBar { height: 6px; margin-top: 10px; background: rgba(255, 255, 255, 0.15); border-radius: 3px; overflow: hidden; }
 #loadBar i { display: block; height: 100%; width: 0; background: #4fa3ff; transition: width 0.3s; }

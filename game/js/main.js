@@ -272,9 +272,12 @@ const FIRE_KEY = 'kotordmc.enemyFire.v1';
 // difficulty (user: named like KOTOR's Jedi ranks; for now it only makes enemies tougher: their health, so a
 // longer fill of the health bar). hp: what every enemy's health is multiplied by (boss.js, enemy.js); teammates keep theirs
 export const DIFFICULTIES = [
-  { id: 'apprentice', name: 'Apprentice', hp: 1 }, // (user) the multipliers
-  { id: 'knight', name: 'Jedi Knight', hp: 1.7 },
-  { id: 'master', name: 'Jedi Master', hp: 2.5 },
+  // (user) as DMC5's: Apprentice = Devil Hunter, Jedi Knight = Son of Sparda, Jedi Master = Dante Must Die. DMC5 keeps an
+  // enemy's health and cuts the player's damage instead (x0.75 on Son of Sparda, x0.5 on Dante Must Die: the DMC wikis),
+  // the same hits to kill as health x1 / x1.33 / x2. (Was x1 / x1.7 / x2.5, the user's first numbers.)
+  { id: 'apprentice', name: 'Apprentice', hp: 1, dmc: 'Devil Hunter' },
+  { id: 'knight', name: 'Jedi Knight', hp: 4 / 3, dmc: 'Son of Sparda' },
+  { id: 'master', name: 'Jedi Master', hp: 2, dmc: 'Dante Must Die' },
 ];
 const DIFF_KEY = 'kotordmc.difficulty.v1';
 // camera distance behind the player (user: DMC5's camera sits closer than the old 5.5 m). Near is the default; Far is the old one
@@ -320,6 +323,7 @@ const WEAPONS = { saber: { model: 'w_lghtsbr_001', saber: true, name: 'Lightsabe
 const $ = (id) => document.getElementById(id);
 const _ray = new THREE.Raycaster(), _camDir = new THREE.Vector3(), _sunOff = new THREE.Vector3(8, 16, 6);
 const _tcA = new THREE.Vector3(); // talk camera scratch
+const _nearM = new THREE.Vector3(); // enemyNear: a big body's nearest point
 
 window.addEventListener('error', (e) => { document.body.dataset.error = String(e.message); showError(e.message); });
 window.addEventListener('unhandledrejection', (e) => { document.body.dataset.error = String(e.reason); showError(String(e.reason)); });
@@ -347,7 +351,10 @@ function loadPic() {
   if (!map) return;
   const el = $('loading'), k2 = map.startsWith('k2/');
   const img = new Image();
-  img.onload = () => { el.style.setProperty('--pic', `url("${img.src}")`); el.classList.add('pic'); };
+  // the game's logo over the picture's top panel (style.css; tools/load_screens.ps1 builds it: none on older builds)
+  // (absolute: a url() in a custom property is read against the stylesheet, not the page)
+  const logo = new URL(`assets/kotor/${k2 ? 'k2/load/kotor2logo' : 'load/logo_sw_02'}.png`, location.href).href;
+  img.onload = () => { el.style.setProperty('--pic', `url("${img.src}")`); el.style.setProperty('--logo', `url("${logo}")`); el.classList.add('pic'); el.classList.toggle('k2', k2); };
   img.onerror = () => { if (!img.src.endsWith('/default.png')) img.src = `assets/kotor/${k2 ? 'k2/' : ''}load/default.png`; };
   img.src = levelPic(map);
 }
@@ -458,7 +465,8 @@ class PlantedCharge {
     if (k >= 1) this.explode();
   }
   explode() {
-    const g = this.g, L = CHARGE_LV[this.level - 1], at = this.at, dmg = this.def.blast ? this.def.blast[this.level - 1] : this.def.dmg * L.mul; // blast: the hand-planted one's own, by level
+    const g = this.g, L = CHARGE_LV[this.level - 1], at = this.at, dmg = this.def.blast ? this.def.blast[this.level - 1]
+      : this.def.plantByLv ? this.def.plantByLv[this.level - 1] * (this.def.plantMul || 1) : this.def.dmg * L.mul; // blast: the hand-planted one's own, by level; plantByLv: the charged bolt's (moves.js)
     this.kill();
     for (const e of g.enemies) {
       if (!e.hittable) continue;
@@ -1625,8 +1633,9 @@ class Game {
     let best = null, bd = range;
     for (const e of this.enemies) {
       if (!e.hittable) continue;
-      const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
-      if (d < bd && Math.abs(e.pos.y - pos.y) < maxDy) { bd = d; best = e; }
+      const q = e.hull ? e.near(pos, _nearM) : e.pos; // a big body (the krayt's hull): anywhere on it
+      const d = Math.hypot(q.x - pos.x, q.z - pos.z);
+      if (d < bd && Math.abs(q.y - pos.y) < maxDy) { bd = d; best = e; }
     }
     return best;
   }
@@ -1919,7 +1928,9 @@ class Game {
       this.renderer.render(this.scene, this.camera);
       return;
     }
-    input.enabled = true;
+    // a letterboxed scene between two lines (user): the player can't move or fight, only watch
+    const watching = !!this.campaign?.watching?.();
+    input.enabled = !watching;
     this.setFov(0);
     this.hemi.intensity = 0.9; this.key.intensity = 0;
 
@@ -1927,10 +1938,13 @@ class Game {
     if (this.hitstop > 0) { this.hitstop -= rawDt; dt = rawDt * 0.05; }
     this.time += dt;
 
+    const mv = input.move;
+    if (watching) input.move = { x: 0, y: 0 };
     this.player.update(dt, input);
+    input.move = mv;
     staleWatch(this); // Niman's stun (stalemate.js)
     for (const e of this.enemies) if (!e.removed) e.update(dt, this.player);
-    for (const a of this.allies) a.update(dt, this.player);
+    for (const a of this.allies) a.frozen ? a.idle(dt) : a.update(dt, this.player); // a.frozen: held in a scene's stasis (campaign.js freeze)
     for (const b of this.bolts) b.update(dt, this.player);
     this.bolts = this.bolts.filter((b) => !b.dead);
     if (this.blobs) { for (const b of this.blobs) b.update(dt); this.blobs = this.blobs.filter((b) => !b.dead); }
@@ -1948,7 +1962,10 @@ class Game {
     this.styleHold = Math.max(0, (this.styleHold || 0) - dt);
     if (this.styleHold <= 0) this.style = Math.max(0, this.style - 70 * dt);
 
-    this.updateCamera(rawDt, input, false);
+    const shot = watching ? this.campaign.sceneShot() : null;
+    if (shot?.ents) this.sceneCamera(rawDt, shot.ents);
+    else if (shot) this.talkCamera(rawDt, shot);
+    else { this._sceneCamOn = false; this.updateCamera(rawDt, input, false); }
     this.sun.target.position.copy(this.player.pos);
     this.sun.position.copy(this.player.pos).add(_sunOff);
     this.updateHud();
@@ -2070,6 +2087,36 @@ class Game {
 
   // KOTOR conversation camera (user): a close-up of the speaker's face, seen over the listener's
   // shoulder; it glides between speakers and hands back to the game camera after the talk
+  // a scene's wordless stretch (campaign sceneShot, user: the camera on the people in it): a wide shot of them
+  // from the player's side, held steady and easing after them as they move; cut to on the first frame
+  sceneCamera(dt, ents) {
+    const c = new THREE.Vector3();
+    for (const e of ents) c.add(e.pos);
+    c.divideScalar(ents.length);
+    let spread = 0;
+    for (const e of ents) spread = Math.max(spread, Math.hypot(e.pos.x - c.x, e.pos.z - c.z));
+    const look = c.clone().setY(c.y + 1.2);
+    const p = this.player.pos, dir = new THREE.Vector3(p.x - c.x, 0, p.z - c.z);
+    if (dir.lengthSq() < 0.25) dir.set(Math.sin(this.player.yaw), 0, Math.cos(this.player.yaw)); // the player in the middle of it
+    dir.normalize();
+    const side = new THREE.Vector3(dir.z, 0, -dir.x), dist = Math.min(9, 3.2 + spread * 1.3);
+    const want = look.clone().addScaledVector(dir, dist).addScaledVector(side, dist * 0.25);
+    want.y += 0.9 + dist * 0.12;
+    if (this.world.colliders.length) { // walls: in front of them
+      const d = _camDir.subVectors(want, look), len = d.length();
+      _ray.set(look, d.divideScalar(len));
+      _ray.far = len + 0.2;
+      const hit = _ray.intersectObjects(this.world.colliders, false)[0];
+      if (hit) want.copy(look).addScaledVector(d, Math.max(1.2, hit.distance - 0.2));
+    }
+    const k = this._sceneCamOn ? 1 - Math.exp(-dt * 3) : 1;
+    this._sceneCamOn = true;
+    this._talkCamOn = false;
+    this.camera.position.lerp(want, k);
+    this._sceneLook = this._sceneLook && k < 1 ? this._sceneLook.lerp(look, k) : look.clone();
+    this.camera.lookAt(this._sceneLook);
+  }
+
   talkCamera(dt, tc) {
     const head = (ent) => {
       const m = ent.model || ent.fig?.k?.model;
@@ -2107,9 +2154,11 @@ class Game {
       if (free > room) { room = free; want = w; tc.side = sd || tc.side; }
       if (free === Infinity) break;
     }
-    // glides between people who stand together; a cut to anyone farther off
-    const k = this._talkCamOn && this.camera.position.distanceTo(want) < 5 ? 1 - Math.exp(-dt * 6) : 1;
+    // a cut to each new speaker (user: no sway between them, it had glided between people who stand
+    // together), then held steady on them, easing only after the head as it moves
+    const k = this._talkCamOn && tc.ent === this._tcEnt && this.camera.position.distanceTo(want) < 5 ? 1 - Math.exp(-dt * 6) : 1;
     this._talkCamOn = true;
+    this._tcEnt = tc.ent;
     this._tcLook ??= face.clone();
     this.camera.position.lerp(want, k);
     this._tcLook.lerp(face, k);
@@ -2284,7 +2333,7 @@ class OptionsMenu {
       ]),
       ...page(2, [
       chk('bTutor', 'Always show tutorials'),
-      { label: 'Difficulty', sub: () => 'enemy health · ' + difficulty().name + ' = x' + difficulty().hp,
+      { label: 'Difficulty', sub: () => 'enemy health · ' + difficulty().name + ' = x' + +difficulty().hp.toFixed(2) + ' (DMC5: ' + difficulty().dmc + ')',
         value: () => difficulty().name,
         step: (c, d) => { const i = DIFFICULTIES.indexOf(difficulty()); game.setDifficulty(DIFFICULTIES[(i + (d || 1) + DIFFICULTIES.length) % DIFFICULTIES.length]); } },
       { label: 'Camera distance', sub: 'how far behind you the camera sits', value: () => CAM_DISTS[camChoice()].name,

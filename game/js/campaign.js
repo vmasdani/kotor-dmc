@@ -24,6 +24,8 @@
 //                                 words and voice-over setup builds from your install (tools/kotor_dlg.py).
 //                                 `own` instead of `who`: only names the lines without a speaker tag
 //   opens [door keys]             gates opened when it is done
+//   freeze [fighterIds]           clear / boss: these teammates are held in a Force stasis for the fight, from the end
+//                                 of its `say` until the step is done (Malak on the Leviathan freezes Carth and Bastila)
 //   yieldAt  fraction             clear / boss: its enemies can't be killed; once all are down to this share of their
 //                                 health they get away and the step is done (the Twin Suns, met again on Goto's yacht)
 //   join [[fighterId, x, y]]      teammates who join when the step starts; leave: [fighterId] after it
@@ -50,6 +52,7 @@ import { TUNING } from './moves.js';
 import { MOVIES, partMovies, MoviePlayer } from './movies.js';
 import * as THREE from 'three';
 import { bossShield } from './eshield.js';
+import { tint, untint, STASIS_FORCE } from './stalemate.js';
 import { Fighter, FIGHTERS } from './boss.js';
 import { Minimap } from './minimap.js';
 import { Life, fetchSome } from './life.js';
@@ -136,8 +139,20 @@ FIGHTERS.hk47 = { name: 'HK-47', body: 'p_hk47', anim: 'anim_hk47', weapon: 'w_b
 // Tatooine, the Eastern Dune Sea's cave (tat18_kraytdrag): the bull krayt dragon on the Star Map. Its model has no
 // attack clips (KOTOR's mines and Komad do the killing); the roar (ctaunt) is its lunge here, and blasters barely
 // scratch the hide (tat18_11komad_01 E51)
-FIGHTERS.krayt = { name: 'KRAYT DRAGON', body: 'c_kraytdragon', anim: 'anim_kraytdragon', hp: 1500, walk: 2.2, boss: true, armor: true,
-  reach: 5, chest: 2.6, radius: 2.6, dmgMul: 1, cool: 1.1, attacks: [{ clip: 'ctaunt', hit: 0.4, dmg: 20, speed: 1.5 }] };
+// hull (user: its hitbox only covered the middle; it is ~30 m from snout to tail tip): capsules along its bones, head to
+// tail tip (and the tail's side spikes), and the four legs; radii from how far its skin sits from each bone
+const kraytChain = (l) => l.slice(1).map((b, i) => [l[i][0], b[0], l[i][1], b[1]]);
+const kraytLeg = (u, f, c) => [[u, f, 1.6, 1.1], [f, c, 1.1, 0.9]];
+FIGHTERS.krayt = { name: 'KRAYT DRAGON', body: 'c_kraytdragon', anim: 'anim_kraytdragon', hp: 900 /* (user) was 1500: as the rancor */, walk: 2.2, boss: true, armor: true,
+  reach: 5, chest: 2.6, radius: 2.6, dmgMul: 1, cool: 1.1, attacks: [{ clip: 'ctaunt', hit: 0.4, dmg: 20, speed: 1.5 }],
+  hull: [
+    ...kraytChain([['kdb_tng_tip', 1.3], ['kdb_head', 2.4], ['kdb_necktop', 2.0], ['kdb_midneck', 1.9], ['kdb_baseneck', 2.5], ['kdb_uprtorso', 2.8],
+      ['kdb_torso', 3.0], ['kdb_torsobase', 3.0], ['kdb_hip', 3.0], ['kdb_basetail', 2.6], ['kdb_btail_01', 2.2], ['kdb_btail_02', 1.9],
+      ['kdb_btail_03', 1.6], ['kdb_btail_04', 1.3], ['kdb_btail_05', 1.0], ['kdb_btail_06', 0.8], ['kdb_btail_07', 0.7]]),
+    ...kraytChain([['kdb_btail_04', 1.0], ['kdb_btail_08', 0.9], ['kdb_btail_09', 0.8], ['kdb_btail_10', 0.6]]),
+    ...kraytLeg('kdb_fbicepu', 'kdb_f_forearm', 'kdb_f_clawbase'), ...kraytLeg('kdb_f_lbicepu', 'kdb_f_lforearm', 'kdb_f_lclawbase'),
+    ...kraytLeg('kdb_bbicepu', 'kdb_b_forearm', 'kdb_b_clawbase'), ...kraytLeg('kdb_bbicepu_l', 'kdb_b_forearm_l', 'kdb_b_clawbase_l'),
+  ] };
 FIGHTERS.tuskenChief = { ...FIGHTERS.tusken, name: 'SAND PEOPLE CHIEFTAIN', tex: 'n_tusken05', scale: 1.08, hp: 600, boss: true, armor: true,
   dmgMul: 0.95, cool: 0.5, walk: 2.6 };
 
@@ -323,6 +338,18 @@ const VK_MAIN = {
   v20: [130.74, 92.82, 0], v21: [184.35, 125.19, 0], v22: [196.17, 125.19, 0], v23: [153.24, 42.75, 0],
 };
 
+// Hrakert Station's doors (man_m28aa): the way in, and the way back out to the sub (manRift's last part)
+const HRAKERT_DOORS = {
+  // m0: the door the mercenary keeps shut (east out of the dock room)
+  m0: [141.99, 173.07, 1.57],
+  d17: [188.72, 168.93, -3.14], d0: [183.85, 130.78, 1.57], d1: [155.11, 125.9, -1.57], d2: [138.37, 125.9, -1.57],
+  d18: [129.97, 117.53, -3.14], d3: [121.63, 125.9, -1.57], d4: [110.38, 125.9, -1.57], d5: [102.01, 117.53, 0],
+  d9: [94.11, 109.64, 1.57], d10: [84.36, 99.8, 0], d22: [65.38, 115.14, 1.57], d6: [84.36, 82.11, -3.14],
+  d14: [84.36, 67, -3.14], d19: [107.9, 82.96, -3.14], d7: [135.65, 82.96, 0], d15: [135.65, 67.84, -3.14],
+  d8: [163.4, 82.96, 0], d20: [183.01, 87.83, 1.57], d16: [212.35, 78.11, -3.14], d21: [164.86, 116.15, -3.14],
+  d23: [207.47, 168.93, -3.14], d24: [207.47, 106.31, -3.14],
+};
+const HRAKERT_LOCKED = ['d22', 'd14', 'd19', 'd16', 'd21', 'd23', 'd24'];
 export const CAMPAIGNS = {
   endar: {
     name: 'Endar Spire Escape', blurb: 'Wake up, gear up and fight off the ship before it breaks apart',
@@ -378,7 +405,7 @@ export const CAMPAIGNS = {
             // KOTOR (end_cut01): Bandon behind the door, Trask holds him off
             actions: [['spawn', 'end_bandon'], ['arm', 'end_bandon', 'w_lghtsbr_001', 'red'],
               ['say', [{ d: 'end_cut01', who: T, e: [1] }]],
-              ['door', 'd6', 'open'], ['wait', 0.8], ['walk', 'end_bandon', 42.22, 104.8, 1.1],
+              ['door', 'd6', 'open'], ['wait', 0.8], ['walk', 'end_bandon', 42.22, 104.8, 1.1, true, 'slow'],
               ['say', [{ d: 'end_cut01', who: T, e: [3] }]],
               ['swap', 'trask', 'trask_actor'], ['walk', 'trask_actor', 42.22, 107.2, 4.5], ['seal', 'd6'],
               ['remove', 'trask_actor'], ['remove', 'end_bandon'], ['wait', 0.6]],
@@ -708,11 +735,17 @@ export const CAMPAIGNS = {
         // Bastila breaks her neural disruptor and the Vulkars attack (tar03_brejik031). You are on
         // your own at the track in KOTOR (no party), Bastila fights beside you, then talks (tar03_bastila)
         map: 'm03af', title: 'Taris Swoop Platform', at: [203, 221.2], face: [1, 0], allies: [], people: true, skip: ['tar03_bastila'],
+        // Brejik walks up in KOTOR (a script spawns him) and Bastila is in her cage: both there for the talk, so
+        // their lines show their faces (user), not the announcer's. She joins from the same spot once it is over
+        cast: [one('tar03_brejik031', 'n_commm', [225, 218.6], [-1, 0.3], { head: 'n_brejikh' }),
+          one('bastilla03', 'p_bastilabb', [219.75, 215.42], [-0.3, 1], { head: 'p_bastilah', female: true })],
         doors: { S0: [254.05, 221.2, 1.57], S1: [199.7, 221.2, 1.57] },
         locked: ['S0', 'S1'],
         steps: [
           { type: 'scene', obj: 'Claim the prize', trigger: [214, 220, 4],
-            actions: [['face', 'raceannoun031', 'player'], ['say', [{ d: 'tar03_brejik031', e: [0, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 19, 20, 21] }]]] },
+            actions: [['face', 'raceannoun031', 'player'], ['face', 'tar03_brejik031', 'player'],
+              ['say', [{ d: 'tar03_brejik031', e: [0, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 19, 20, 21] }]],
+              ['remove', 'bastilla03'], ['remove', 'tar03_brejik031']] },
           { type: 'clear', obj: 'Fight off the Black Vulkars',
             join: [['bastila', 219.75, 215.42]],
             from: [['vulkar', 'tar03_bastguard']],
@@ -1206,7 +1239,8 @@ export const CAMPAIGNS = {
             actions: [['face', 'dan13_vandar', 'player'], ['face', 'dan13_vrook', 'player'], ['face', 'dan13_zhar', 'player'], ['face', 'dan13_dorak', 'player'],
               ['say', [{ d: 'dan13_vandar', own: 'Vandar Tokare', e: [54, 59, 60, 61] }]], ['wait', 1.2],
               ['say', [{ d: 'dan13_vandar', own: 'Vandar Tokare', e: [63, 64, 65, 66, 67, 68, 71, 72, 73, 74, 76, 77, 78, 79, 80, 82, 83, 1] }]]] },
-          { type: 'exit', obj: 'Board the Ebon Hawk', at: [82.1, 123.8], r: 2 },
+          // (user) the ship in the Enclave's hangar (k_dan_ebon_hawk_transition), not the door out to the plains (from14a)
+          { type: 'exit', obj: 'Board the Ebon Hawk', at: [187.2, 75.2], r: 2.5 },
         ],
       },
     ],
@@ -1375,7 +1409,7 @@ export const CAMPAIGNS = {
     ],
   },
   hrakert: {
-    name: 'Manaan: Hrakert Station', blurb: 'The silent rift station, its crazed crew, and Malak\'s apprentice waiting on the way out',
+    name: 'Manaan: Hrakert Station', blurb: 'The silent rift station, its crazed crew, its droids gone rogue, the airlock out to the sea',
     outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_hrakert.mp3', par: 600,
     parts: [
       {
@@ -1385,21 +1419,11 @@ export const CAMPAIGNS = {
         // and the west wing, a dead Jedi among them (man28_deadjed), the assault droids in the labs
         // (man28_adroid), the heavy sentry droid (man28_shield), a survivor locked in a locker
         // (man28_sur1) next to the environment suit, the south corridor droids (man28_pdroid3), and
-        // the east airlock out to the sea floor (man28_airlock). Coming back up with the Star Map,
-        // Darth Bandon waits by the dock (man_k_h_bandon, wp_man28_bandon, Dark Jedi at enemy01b / 02b)
+        // the east airlock out to the sea floor (man28_airlock): the chapter ends there (user). The way back
+        // to the sub, past Darth Bandon, is the Rift chapter's last part
         map: 'm28aa', title: 'Manaan: Hrakert Station', at: [131.87, 196.83], face: [0, -1], allies: ['bastila', 'juhaniAlly'],
         people: ['man28_merc'],
-        doors: {
-          // m0: the door the mercenary keeps shut (east out of the dock room)
-          m0: [141.99, 173.07, 1.57],
-          d17: [188.72, 168.93, -3.14], d0: [183.85, 130.78, 1.57], d1: [155.11, 125.9, -1.57], d2: [138.37, 125.9, -1.57],
-          d18: [129.97, 117.53, -3.14], d3: [121.63, 125.9, -1.57], d4: [110.38, 125.9, -1.57], d5: [102.01, 117.53, 0],
-          d9: [94.11, 109.64, 1.57], d10: [84.36, 99.8, 0], d22: [65.38, 115.14, 1.57], d6: [84.36, 82.11, -3.14],
-          d14: [84.36, 67, -3.14], d19: [107.9, 82.96, -3.14], d7: [135.65, 82.96, 0], d15: [135.65, 67.84, -3.14],
-          d8: [163.4, 82.96, 0], d20: [183.01, 87.83, 1.57], d16: [212.35, 78.11, -3.14], d21: [164.86, 116.15, -3.14],
-          d23: [207.47, 168.93, -3.14], d24: [207.47, 106.31, -3.14],
-        },
-        locked: ['d22', 'd14', 'd19', 'd16', 'd21', 'd23', 'd24'],
+        doors: HRAKERT_DOORS, locked: HRAKERT_LOCKED,
         steps: [
           { type: 'scene', obj: 'Find out why the station went silent', trigger: [133.5, 183, 3],
             // the dead Jedi lies in the research wing; the mercenary (man28_merc) begs you to leave
@@ -1429,50 +1453,19 @@ export const CAMPAIGNS = {
             spawn: [['warDroid', 86.4, 87.2], ['warDroid', 142.7, 87.2]], opens: ['d7', 'd15'] },
           { type: 'clear', obj: 'Reach the east airlock', trigger: [135.6, 79, 4],
             spawn: [['selkathCrazed', 133.16, 73.08], ['selkathCrazed', 134.76, 77.16]] },
-          { type: 'interact', obj: 'Cycle the airlock', at: [135.6, 71.1], r: 2, label: 'AIRLOCK',
-            then: [{ d: 'man28_airlock', who: 'Airlock Control', e: [2, 4, 5] }],
-            opens: ['d20'] },
-          // the dive itself is the next module (man_m28ab, the sea floor and the Star Map): not played here
-          { type: 'scene', obj: 'Return to the station', actions: [['wait', 1.2]] },
-          { type: 'clear', obj: 'Head back to the sub', trigger: [165, 87, 4],
-            spawn: [['warDroid', 178.5, 87.6], ['warDroid', 186.72, 97.58]] },
-          { type: 'boss', obj: 'Defeat Darth Bandon', boss: 'bandon', at: [180.66, 173.29], face: [1, -0.5], trigger: [188.6, 165, 4],
-            say: [{ d: 'man_k_h_bandon', e: [1, 2, 4, 5, 3] }],
-            spawn: [['darkJedi', 179.9, 175.0], ['darkJedi', 179.9, 171.7]] },
-          { type: 'exit', obj: 'Return to the sub', at: [131.7, 199], r: 2.5 },
+          { type: 'interact', obj: 'Cycle the airlock', at: [135.6, 71.1], r: 2, label: 'AIRLOCK', exit: true,
+            then: [{ d: 'man28_airlock', who: 'Airlock Control', e: [2, 4, 5] }] },
         ],
       },
     ],
   },
   manRift: {
-    name: 'Manaan: The Hrakert Rift', blurb: 'Out on the sea floor among the firaxa, the survivors of kolto control, the harvester at the Rift, the Star Map',
+    name: 'Manaan: The Hrakert Rift', blurb: 'The survivors of kolto control, the harvester at the Rift, the Star Map, and Malak\'s apprentice waiting on the way out',
     outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_hrakert.mp3', par: 480,
     parts: [
+      // (user) no sea floor walk (man_m28ab, the firaxa trench): Hrakert's airlock leads straight into kolto control
       {
-        // man_m28ab, the Sea Floor, as KOTOR plays it: out of Hrakert's east airlock (from28ae) in
-        // environment suits. The last mercenary waits there (man28_sur2) and swims ahead, and a
-        // firaxa takes him on the way (m28ab_c01, man28ab_sur_die1-3); the sharks circling the
-        // trench at their own spots (man28_firixa01-07), to the kolto control complex (28bn)
-        map: 'm28ab', title: 'Manaan: Sea Floor', at: [177, 92], face: [0, -1], allies: ['bastila', 'juhaniAlly'], people: ['man28_sur2'],
-        doors: {
-          bw: [127.78, 100.993, 0], be: [177.187, 100.993, 0], d5: [208.2, 75.844, 0], bn: [255.874, 60.206, -1.5708],
-          bs: [270.2, 20.277, -1.5708],
-        },
-        locked: ['bw', 'be', 'd5', 'bn', 'bs'],
-        steps: [
-          { type: 'scene', obj: 'Find the mercenary', trigger: [160, 80, 6],
-            actions: [['face', 'man28_sur2', 'player'], ['say', [{ d: 'man28_sur2', who: 'Mercenary', e: [0, 1] }]],
-              ['walk', 'man28_sur2', 152.1, 71.1, 1.8], ['walk', 'man28_sur2', 153.9, 51.0, 1.8],
-              ['say', [{ d: 'm28ab_c01', who: 'Mercenary', e: [1] }]], ['die', 'man28_sur2']] },
-          { type: 'clear', obj: 'Fight off the firaxa in the trench', trigger: [191, 40, 10],
-            spawn: [['firaxa', 202.7, 32.0], ['firaxa', 190.4, 39.7], ['firaxa', 202.1, 52.4]] },
-          { type: 'clear', obj: 'Get past the sharks by the complex', trigger: [228, 40, 10],
-            spawn: [['firaxa', 250.5, 18.6], ['firaxa', 235.8, 40.9], ['firaxa', 245.7, 53.8]] },
-          { type: 'exit', obj: 'Enter the kolto control complex', at: [254.5, 60.0], r: 2.5 },
-        ],
-      },
-      {
-        // man_m28ac, Kolto Control, as KOTOR plays it: in from the sea floor (from28bn), the insane
+        // man_m28ac, Kolto Control, as KOTOR plays it: in at the sea floor door (from28bn), the insane
         // Selkath (man28_inssel), Kono Nolan and Sami sealed behind the force field (man28ac_force01).
         // Kono panics and starts the chamber's depressurization (man28_sur3, man28_warn); the manual
         // override at the panel (man28ac_comp01). Then their story: the giant firaxa in the Rift that
@@ -1508,20 +1501,31 @@ export const CAMPAIGNS = {
         // man_m28ad, the Hrakert Rift, as KOTOR plays it: out of the airlock (from28c), the firaxa at
         // the Rift's edge (man28_firixa01 / 02), the harvester's control (man28d_comp, man28_puzzle):
         // overpressure the Hydrolium and the machine tears itself apart; the Progenitor calms and lets
-        // you by (man28_safe) to the Star Map (man28_starmap). The brood that rushes the harvester is
-        // the mod's. Back to the station door (from28d, man28_doorfb)
+        // you by (man28_safe) to the Star Map (man28_starmap). Back to the station door (from28d, man28_doorfb).
+        // (user) no firaxa fights here (the two at the Rift's edge, the brood at the harvester): the machine route only
         map: 'm28ad', title: 'Manaan: Hrakert Rift', at: [82.5, 98.5], face: [0, 1], allies: ['bastila', 'juhaniAlly'],
         doors: { b: [82.369, 93.147, -3.1416] },
         locked: ['b'],
         steps: [
-          { type: 'clear', obj: 'Fight the firaxa at the edge of the Rift', trigger: [84, 104, 6],
-            spawn: [['firaxa', 79.9, 108.1], ['firaxa', 102.2, 106.5]] },
-          { type: 'clear', obj: 'The brood guards the harvester', trigger: [110, 107, 6],
-            spawn: [['firaxaBull', 118.4, 107.6], ['firaxa', 114.0, 104.5], ['firaxa', 115.0, 110.5], ['firaxa', 121.0, 104.0]] },
           { type: 'interact', obj: 'Overload the kolto harvester', at: [125.5, 106.5], r: 2, label: 'HARVESTER CONTROL',
             then: [{ d: 'man28_puzzle', who: 'Harvester Control', e: [0, 2, 14, 15, 9, 10, 11] }, { d: 'man28_safe', who: 'Hrakert Rift', e: [0] }] },
           { type: 'interact', obj: 'Reach the Star Map', at: [191.6, 108.4], r: 2.5, label: 'STAR MAP' },
           { type: 'exit', obj: 'Return to Hrakert Station', at: [74.0, 119.0], r: 2.5 },
+        ],
+      },
+      {
+        // back in man_m28aa through the east airlock (from28ae) with the Star Map: the droids in the south corridor,
+        // then Darth Bandon waiting by the dock (man_k_h_bandon, wp_man28_bandon, Dark Jedi at enemy01b / 02b), and the
+        // sub. In the Hrakert chapter this came straight after the airlock, before the Rift (user: fix the order)
+        map: 'm28aa', title: 'Manaan: Hrakert Station, the Way Out', at: [135.6, 75.5], face: [0, 1], allies: ['bastila', 'juhaniAlly'],
+        doors: HRAKERT_DOORS, locked: HRAKERT_LOCKED,
+        steps: [
+          { type: 'clear', obj: 'Head back to the sub', trigger: [165, 87, 4],
+            spawn: [['warDroid', 178.5, 87.6], ['warDroid', 186.72, 97.58]] },
+          { type: 'boss', obj: 'Defeat Darth Bandon', boss: 'bandon', at: [180.66, 173.29], face: [1, -0.5], trigger: [188.6, 165, 4],
+            say: [{ d: 'man_k_h_bandon', e: [1, 2, 4, 5, 3] }],
+            spawn: [['darkJedi', 179.9, 175.0], ['darkJedi', 179.9, 171.7]] },
+          { type: 'exit', obj: 'Return to the sub', at: [131.7, 199], r: 2.5 },
         ],
       },
       {
@@ -1621,42 +1625,11 @@ export const CAMPAIGNS = {
     ],
   },
   tatooine: {
-    name: 'Tatooine: Sand People Enclave', blurb: 'Dune Sea ambushes, the krayt dragon and the Star Map, Calo Nord\'s trap, the enclave, the chieftain',
+    name: 'Tatooine: Sand People Enclave', blurb: 'The enclave and its chieftain, then the Dune Sea: an ambush, the krayt dragon and the Star Map, Calo Nord\'s trap',
     outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_desert.mp3', par: 660,
     parts: [
       {
-        // tat_m18ac, the Dune Sea, as KOTOR has it: Komad Fortuna the krayt hunter, a hunter and the
-        // dewbacks (people). The Sand People ambush party (tat18_tuskamb_01..04, repeating blasters)
-        // at tat18_wp_ambush1..4. Calo Nord's ambush near Komad's landspeeder (bp_calo_ambush_2 with
-        // two walrusmen and two Rodians, bp_calo_ambush1..4, at the ambush_jump_* spots), in his own
-        // words (ambush_test; Canderous cuts in at E11). No lines after: Calo's ambush ends in the fight.
-        // Before it, the Star Map as KOTOR places it: Komad has tracked a bull krayt dragon to the cave at the east end
-        // (tat18_11komad_01: the lair looks dug out, the beast must die for the settlers' sake), the dragon at the cave
-        // mouth (tat18_kraytdrag, tat18_wp_krayt), the Star Map at the back (k_tat_star_map, tat18_starspeak). Calo waits
-        // by Komad's landspeeder for the way back (ambush_test E5: "you've led me on quite a chase"). Komad's banthas
-        // and mines, which bring the dragon out in KOTOR, are left out: the dragon comes out to the fight
-        map: 'm18ac', title: 'Tatooine: Eastern Dune Sea', at: [97.14, 231.06], face: [1, 0], allies: ['hk47', 'canderous'],
-        people: ['tat18_11komad_01', 'tat18_hunter_01', 'tat18_dewback'],
-        doors: {}, locked: [],
-        steps: [
-          { type: 'clear', obj: 'Survive the Sand People ambush', trigger: [163, 168, 12],
-            spawn: [['tuskenH', 177.3, 166.2], ['tuskenH', 168.9, 155.6], ['tuskenH', 168.0, 141.8], ['tuskenH', 168.8, 139.6]] },
-          { type: 'scene', obj: 'Talk to the krayt hunter', trigger: [285.78, 257.77, 3.5],
-            actions: [['face', 'tat18_11komad_01', 'player'],
-              ['say', [{ d: 'tat18_11komad_01', own: 'Komad Fortuna', tag: 'tat18_11komad_01', e: [35, 36, 37, 38, 55, 52] }]],
-              ['walk', 'tat18_11komad_01', 322, 301, 2.6, false]] }, // he comes along to the cave mouth (tat18_wp_kraytft)
-          { type: 'boss', obj: 'Slay the krayt dragon', boss: 'krayt', at: [348.06, 321.7], face: [-0.8, -0.6], trigger: [330.3, 308.8, 10],
-            say: [{ d: 'tat18_11komad_01', own: 'Komad Fortuna', tag: 'tat18_11komad_01', e: [11] }],
-            then: [{ d: 'tat18_11komad_01', own: 'Komad Fortuna', tag: 'tat18_11komad_01', e: [27, 32] }] },
-          { type: 'interact', obj: "Find the Star Map in the dragon's lair", at: [376.84, 340.44], r: 2.5, label: 'STAR MAP',
-            then: [{ d: 'tat18_starspeak', e: [7, 8, 14, 15] }] },
-          { type: 'boss', obj: 'Defeat Calo Nord', boss: 'calo', at: [298.1, 268.9], face: [-1, -1], trigger: [288, 256, 9],
-            say: [{ d: 'ambush_test', who: CN, e: [5] }, { d: 'ambush_test', e: [11] }, { d: 'ambush_test', who: CN, e: [6, 7] }],
-            spawn: [['walrus', 294.9, 268.3], ['rodian', 295.6, 267.1], ['walrus', 299.0, 264.6], ['rodian', 297.8, 264.4]] },
-          { type: 'exit', obj: 'Head for the Sand People enclave', at: [288.8, 247.58], r: 2.5 },
-        ],
-      },
-      {
+        // (user) the enclave first, straight from Sand People territory's last objective; then the Dune Sea
         // tat_m20aa, the Sand People enclave: every warrior is of the Tatooine Sand People faction (7),
         // hostile to outsiders. With no disguise and no HK-47 to translate there is no talking: the
         // first warrior at the entrance (tat20_09first_01: E1, E2) and the chieftain himself
@@ -1666,6 +1639,7 @@ export const CAMPAIGNS = {
         // (tat20_griff: Mission confronts him). Banthas and captive Jawas stand about (people)
         map: 'm20aa', title: 'Tatooine: Sand People Enclave', at: [-27.33, 66.73], face: [1, 0], allies: ['hk47', 'canderous'],
         people: ['tat20_bantha', 'tat20_06jawa_01', 'tat20_06jawa_02'],
+        cast: [one('tat20_griff', 'n_twilekm', [43.2, 66.6], [-1, 0], { head: 'twilek_m' }), MISSION([39.2, 65.3], [1, 0.3])],
         doors: {
           d0: [11.86, 84.88, -3.14], d1: [30.01, 66.7, 1.57], d2: [38.72, 66.58, -1.57], d3: [4.29, 48.42, 0],
           d4: [8.04, 58.79, -1.57], d5: [-30.03, 66.64, 1.57], d6: [4.22, 84.88, -3.14], d7: [-37.53, 66.64, 1.57],
@@ -1686,12 +1660,49 @@ export const CAMPAIGNS = {
             spawn: [['tuskenH', 18.69, 64.36], ['tuskenH', 13.5, 65.51], ['tuskenH', 8.97, 61.07], ['tuskenH', 8.7, 56.3]], opens: ['d1', 'd2'] },
           { type: 'clear', obj: "Get past Griff's guards", trigger: [28, 66.7, 4],
             spawn: [['tuskenG', 32.1, 63.3], ['tusken', 31.8, 70.5]] },
-          { type: 'interact', obj: 'Free Griff', at: [41, 66.6], r: 2, label: 'PRISONER',
-            then: [{ d: 'tat20_griff', who: 'Griff', e: [4] }, { d: 'tat20_griff', e: [24] }, { d: 'tat20_griff', who: 'Griff', e: [25] },
+          { type: 'interact', obj: 'Free Griff', at: [41, 66.6], r: 2, label: 'PRISONER' },
+          // a script brings Griff (and Mission, his sister) on in KOTOR: here too, so the talk has their faces (user)
+          { type: 'scene', obj: 'Free Griff',
+            actions: [['spawn', 'tat20_griff'], ['spawn', 'mission'], ['face', 'mission', 'tat20_griff'], ['face', 'tat20_griff', 'player'], ['say', [{ d: 'tat20_griff', who: 'Griff', e: [4] }, { d: 'tat20_griff', e: [24] }, { d: 'tat20_griff', who: 'Griff', e: [25] },
               { d: 'tat20_griff', e: [26] }, { d: 'tat20_griff', who: 'Griff', e: [27] }, { d: 'tat20_griff', e: [28] },
               { d: 'tat20_griff', who: 'Griff', e: [29] }, { d: 'tat20_griff', e: [30] }, { d: 'tat20_griff', who: 'Griff', e: [31] },
-              { d: 'tat20_griff', e: [32] }, { d: 'tat20_griff', who: 'Griff', e: [33] }] },
-          { type: 'exit', obj: 'Leave the enclave', at: [44, 66], r: 2 },
+              { d: 'tat20_griff', e: [32] }, { d: 'tat20_griff', who: 'Griff', e: [33] }]]] },
+          // back out the way in (tat20aa_exit, the door to tat_m18ab), on to the Dune Sea
+          { type: 'exit', obj: 'Leave the enclave', at: [-27.49, 66.75], r: 2 },
+        ],
+      },
+      {
+        // tat_m18ac, the Dune Sea, as KOTOR has it: Komad Fortuna the krayt hunter, a hunter and the
+        // dewbacks (people). The Sand People ambush party (tat18_tuskamb_01..04, repeating blasters)
+        // at tat18_wp_ambush1..4. Calo Nord's ambush near Komad's landspeeder (bp_calo_ambush_2 with
+        // two walrusmen and two Rodians, bp_calo_ambush1..4, at the ambush_jump_* spots), in his own
+        // words (ambush_test; Canderous cuts in at E11). No lines after: Calo's ambush ends in the fight.
+        // Before it, the Star Map as KOTOR places it: Komad has tracked a bull krayt dragon to the cave at the east end
+        // (tat18_11komad_01: the lair looks dug out, the beast must die for the settlers' sake), the dragon at the cave
+        // mouth (tat18_kraytdrag, tat18_wp_krayt), the Star Map at the back (k_tat_star_map, tat18_starspeak). Calo waits
+        // by Komad's landspeeder for the way back (ambush_test E5: "you've led me on quite a chase"). Komad's banthas
+        // and mines, which bring the dragon out in KOTOR, are left out: the dragon comes out to the fight
+        // in from Sand People territory after the enclave (tat18ab_tat18ac)
+        map: 'm18ac', title: 'Tatooine: Eastern Dune Sea', at: [124.04, 141.7], face: [0.8, 0.6], allies: ['hk47', 'canderous'],
+        people: ['tat18_11komad_01', 'tat18_hunter_01', 'tat18_dewback'],
+        doors: {}, locked: [],
+        steps: [
+          { type: 'clear', obj: 'Survive the Sand People ambush', trigger: [163, 168, 12],
+            spawn: [['tuskenH', 177.3, 166.2], ['tuskenH', 168.9, 155.6], ['tuskenH', 168.0, 141.8], ['tuskenH', 168.8, 139.6]] },
+          { type: 'scene', obj: 'Talk to the krayt hunter', trigger: [285.78, 257.77, 3.5],
+            actions: [['face', 'tat18_11komad_01', 'player'],
+              ['say', [{ d: 'tat18_11komad_01', own: 'Komad Fortuna', tag: 'tat18_11komad_01', e: [35, 36, 37, 38, 55, 52] }]],
+              ['walk', 'tat18_11komad_01', 322, 301, 2.6, false]] }, // he comes along to the cave mouth (tat18_wp_kraytft)
+          { type: 'boss', obj: 'Slay the krayt dragon', boss: 'krayt', at: [348.06, 321.7], face: [-0.8, -0.6], trigger: [330.3, 308.8, 10],
+            say: [{ d: 'tat18_11komad_01', own: 'Komad Fortuna', tag: 'tat18_11komad_01', e: [11] }],
+            then: [{ d: 'tat18_11komad_01', own: 'Komad Fortuna', tag: 'tat18_11komad_01', e: [27, 32] }] },
+          { type: 'interact', obj: "Find the Star Map in the dragon's lair", at: [376.84, 340.44], r: 2.5, label: 'STAR MAP',
+            then: [{ d: 'tat18_starspeak', e: [7, 8, 14, 15] }] },
+          { type: 'boss', obj: 'Defeat Calo Nord', boss: 'calo', at: [298.1, 268.9], face: [-1, -1], trigger: [288, 256, 9],
+            say: [{ d: 'ambush_test', who: CN, e: [5] }, { d: 'ambush_test', e: [11] }, { d: 'ambush_test', who: CN, e: [6, 7] }],
+            spawn: [['walrus', 294.9, 268.3], ['rodian', 295.6, 267.1], ['walrus', 299.0, 264.6], ['rodian', 297.8, 264.4]] },
+          // Komad's landspeeder (tat18_komadexit), back to Anchorhead and the Ebon Hawk
+          { type: 'exit', obj: 'Return to Anchorhead', at: [288.8, 247.58], r: 2.5 },
         ],
       },
     ],
@@ -2246,8 +2257,13 @@ export const CAMPAIGNS = {
       {
         // korr_m39aa, the Tomb of Naga Sadow: Uthar sets the final test (kor39_utharwynn), the
         // terentateks in the south burial chamber, the Star Map deep inside (k39_plc_starmap), and
-        // the test's last lesson: kill Yuthura. Refuse, and both turn on you
-        map: 'm39aa', title: 'Korriban: Tomb of Naga Sadow', at: [15.27, 107.23], face: [1, 0], allies: ['carth', 'juhaniAlly'],
+        // the test's last lesson: kill Yuthura. Refuse, and both turn on you. Alone (user, as KOTOR: the companions
+        // are not permitted to join you in the final test)
+        map: 'm39aa', title: 'Korriban: Tomb of Naga Sadow', at: [15.27, 107.23], face: [1, 0], allies: [],
+        // Uthar and Yuthura wait at the entrance to set the test (KOTOR's script puts them there: not in the .git; user:
+        // their faces were not shown, nobody stood there). They stay; the two you fight later are the boss step's own
+        cast: [one('kor39_utharwynn', 'n_sithcomm', [20.5, 107.2], [-1, 0], { head: 'n_utharh' }),
+          one('kor39_yuthura', 'n_sithcomf', [19.4, 105.6], [-1, 0.4], { head: 'n_uthurah', female: true })],
         music: 'mus_bat_valsith.mp3', hideProps: ['kor39_acidwall', 'kor39_acidwall2'],
         doors: {
           d0: [-3.8, 108, -1.57], d2: [52.5, 155.25, 0], d3: [52.5, 173.25, 0], d4: [116.95, 108, 1.57], d5: [6.75, 108, -1.57],
@@ -2256,7 +2272,7 @@ export const CAMPAIGNS = {
         locked: [],
         steps: [
           { type: 'scene', obj: 'Hear out the final test',
-            actions: [['say', [{ d: 'kor39_utharwynn', who: 'Uthar Wynn', e: [3] }, { d: 'kor39_utharwynn', who: 'Yuthura Ban', e: [4] },
+            actions: [['face', 'kor39_yuthura', 'player'], ['face', 'kor39_utharwynn', 'player'], ['say', [{ d: 'kor39_utharwynn', who: 'Uthar Wynn', e: [3] }, { d: 'kor39_utharwynn', who: 'Yuthura Ban', e: [4] },
               { d: 'kor39_utharwynn', who: 'Uthar Wynn', e: [10, 11, 12] }, { d: 'kor39_utharwynn', who: 'Yuthura Ban', e: [13] }]]] },
           { type: 'reach', obj: 'Search the burial chamber to the south', at: [52.5, 58], r: 4 },
           { type: 'boss', obj: 'Slay the terentateks', boss: 'terentatek', at: [78.06, 48.72], face: [-1, 0],
@@ -2321,7 +2337,7 @@ export const CAMPAIGNS = {
                 { d: 'lev40_saul403', who: 'Saul Karath', e: [8] }, { d: 'lev40_saul403', e: [9] },
                 { d: 'lev40_saul403', who: 'Saul Karath', e: [13, 24, 25, 28, 30, 116] }, { d: 'lev40_saul403', e: [118] },
                 { d: 'lev40_saul403', who: 'Saul Karath', e: [119, 34, 35, 69] }]],
-              ['walk', 'saulkarath401', 31.6, 63.5], ['remove', 'saulkarath401']] },
+              ['walk', 'saulkarath401', 31.6, 63.5, 1.4, true, 'slow'], ['remove', 'saulkarath401']] },
           // coming round in the cages (lev40_bast400), the cells unlocked from the brig computer,
           // out of the torture room: the gear, the bridge, the plan
           { type: 'scene', obj: 'Get out of the torture room',
@@ -2424,7 +2440,7 @@ export const CAMPAIGNS = {
         locked: ['a', 'b', 'd', 'e', 'f', 'h', 'i'],
         steps: [
           { type: 'scene', obj: 'Make for the hangar',
-            actions: [['say', [{ d: 'lev40_candtrig', who: 'Canderous Ordo', e: [0] }]]] },
+            actions: [['say', [{ d: 'lev40_candtrig', who: 'Canderous Ordo (comm)', e: [0] }]]] }, // he calls from the Ebon Hawk: no face
           { type: 'clear', obj: 'Clear the barracks by the elevator', trigger: [38, 156, 4],
             spawn: [['trooper', 44.3, 163.6], ['trooper', 44.7, 167.3], ['trooper', 36.8, 170.3], ['trooper', 39.8, 171.9],
               ['trooper', 43.7, 172.0], ['trooper', 40.5, 168.9]] },
@@ -2435,14 +2451,16 @@ export const CAMPAIGNS = {
               ['trooper', 121.9, 143.4], ['trooper', 128, 143.4], ['sithOfficer', 125.1, 128.1]],
             opens: ['cntrlb'] },
           // the reveal (lev40_darthmalak: Bastila's cry E40, his greeting E43-48, the Jedi trap E0-2,
-          // Bastila's confession E13-15, the Council's programming E16, master versus apprentice E19-20),
-          // then Bastila and Carth stand with you (lev40_carth E2-4)
+          // Bastila's confession E13-15, the Council's programming E16, master versus apprentice E19-20).
+          // (user) as KOTOR: he holds Carth and Bastila in stasis and duels you alone; he can't be beaten here
+          // (yieldAt), and stays for what follows (yieldStay). They break free (the hangar's own lev40_carth:
+          // m40ac., as the Ebon Hawk's lev40_carth is another talk, about Saul: user, Saul's lines in this
+          // fight), Bastila holds him off behind the sealed door and only Carth runs with you (E2-12)
           { type: 'boss', obj: 'Face Darth Malak', boss: 'malakLev', at: [199, 155], face: [-1, 0], trigger: [188, 155, 4],
             say: [{ d: 'lev40_darthmalak', e: [40] }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [43, 44, 46, 47, 48] }, { movie: 'k1/31a' }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [0, 1, 2, 13] },
-              { d: 'lev40_darthmalak', e: [14, 15] }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [16, 19, 20] },
-              { d: 'lev40_carth', e: [2, 3, 4] }],
-            // Bastila stays behind the sealed door (lev40_carth E6-12)
-            then: [{ d: 'lev40_carth', e: [6, 7, 8, 9, 10, 11, 12] }],
+              { d: 'lev40_darthmalak', e: [14, 15] }, { d: 'lev40_darthmalak', who: 'Darth Malak', e: [16, 19, 20] }],
+            freeze: ['carth', 'bastila'], yieldAt: 0.4, yieldStay: true,
+            then: [{ d: 'm40ac.lev40_carth', e: [2, 3, 4, 6, 7, 8, 9, 10, 11, 12] }],
             opens: ['c'], leave: ['bastila'] },
           { type: 'clear', obj: 'Fight through to the docking bay', trigger: [235, 140, 4],
             spawn: [['trooper', 240, 155], ['trooper', 244, 153], ['trooper', 244, 157]] },
@@ -2595,7 +2613,7 @@ export const CAMPAIGNS = {
           { type: 'scene', obj: 'Meet the One', trigger: [42, 136.8, 5],
             actions: [['face', 'unk43_theone', 'player'],
               ['say', [{ d: 'unk43_theone', e: [44, 45, 46, 47, 51, 62, 63, 6, 7] }]],
-              ['walk', 'unk43_theone', 15.5, 137, 2.2], ['wait', 0.4],
+              ['walk', 'unk43_theone', 15.5, 137, 2.2, true, 'slow'], ['wait', 0.4],
               ['door', 'c1', 'open'], ['door', 'c2', 'open'], ['door', 'c3', 'open'], ['door', 'c4', 'open'], ['wait', 0.6]] },
           { type: 'boss', obj: 'Defeat the One and his war beasts', boss: 'theOne', fromNpc: 'unk43_theone', at: [18.6, 136.4], face: [1, 0],
             from: [['rancorS', 'unk43_rancor1'], ['rancorS', 'unk43_rancor2'], ['rancorS', 'unk43_rancor3'], ['rancorS', 'unk43_rancor4'],
@@ -2730,7 +2748,8 @@ export const CAMPAIGNS = {
       },
       {
         // unk_m41aa, back at the ship: Carth asks after Bastila (unk41_carth)
-        map: 'm41aa', title: 'Lehon: Back at the Ebon Hawk', at: [128.5, 154], face: [-0.5, -1], allies: ['jolee', 'juhaniAlly'],
+        // at: KOTOR's pcstart (user: [128.5, 154] has no floor, and you stood in the void under the beach)
+        map: 'm41aa', title: 'Lehon: Back at the Ebon Hawk', at: [123.7, 159.3], face: [-0.55, -0.85], allies: ['jolee', 'juhaniAlly'],
         cast: [CARTH([111.3, 141.3], [0.8, 0.5])],
         doors: {}, locked: [],
         steps: [
@@ -2833,14 +2852,30 @@ export const CAMPAIGNS = {
         steps: [
           { type: 'scene', obj: 'Push into deck two', trigger: [-16, -135, 5],
             actions: [['say', [{ d: 'k_sta45_malak2', e: [2, 3, 4, 5, 7, 8, 9, 10, 11] }]]] },
+          // (user: too few, more to fight through, as KOTOR) its horde spawns keep sending troops: each spawn point
+          // (sta_spawner_1-4 round sta_horde_spawn) sends a second wave as the first falls (no trigger: at once)
           { type: 'clear', obj: 'Fight through the cross corridor', trigger: [5, -136.7, 6],
-            spawn: [['trooper', 16.9, -136.7], ['trooper', 22.3, -136.6], ['trooper', 33.1, -136.4], ['darkJediF', 37.2, -137.8]] },
+            spawn: [['trooper', 16.9, -136.7], ['trooper', 22.3, -136.6], ['trooper', 33.1, -136.4], ['darkJediF', 37.2, -137.8],
+              ['trooper', 25.6, -136.7], ['sithAppren', 37.2, -136.2]] },
+          { type: 'clear', obj: 'Hold off the troops from the spawn points',
+            spawn: [['darkJedi', 37.2, -137.8], ['trooper', 33.1, -136.4], ['trooper', 22.3, -136.6], ['darkJediF', 16.9, -136.7], ['trooper', 25.6, -136.7]] },
           { type: 'clear', obj: 'Push down the central shaft', trigger: [68.4, -160, 5],
-            spawn: [['trooper', 68.2, -183.1], ['trooper', 66.5, -181.5], ['trooper', 70, -181.5]] },
+            spawn: [['trooper', 68.2, -183.1], ['trooper', 66.5, -181.5], ['trooper', 70, -181.5], ['trooper', 66.5, -184.6], ['trooper', 70, -184.6],
+              ['darkJedi', 68.2, -186]] },
+          { type: 'clear', obj: 'Break the second wave in the shaft',
+            spawn: [['sithAppren', 68.2, -183.1], ['sithAppren', 66.5, -184.6], ['trooper', 70, -181.5], ['trooper', 66.5, -181.5], ['darkJediF', 70, -184.6]] },
           { type: 'clear', obj: "Defeat Malak's apprentices in the arena", trigger: [68.4, -196, 6],
-            spawn: [['darkJediF', 117.5, -207.2], ['darkJedi', 116, -205], ['darkJediDbl', 116, -209.4]] },
+            spawn: [['darkJediF', 117.5, -207.2], ['darkJedi', 116, -205], ['darkJediDbl', 116, -209.4], ['trooper', 112, -204], ['trooper', 112, -210]] },
+          { type: 'clear', obj: 'Fight off the reinforcements in the arena',
+            spawn: [['trooper', 117.5, -207.2], ['trooper', 114, -205], ['trooper', 114, -209.4], ['darkJedi', 112, -207.2], ['sithAppren', 110, -205]] },
+          // the computer also makes the Star Forge robes (sta45_turretcomp E6, E9: "GENERATING ROBES..."; user: they come
+          // in this room, loadout.js starforge `until`): worn from here on
           { type: 'interact', obj: 'Shut down the turrets at the defence computer', at: [143, -176], r: 2, label: 'DEFENCE COMPUTER',
-            then: [{ d: 'sta45_turretcomp', who: 'Star Forge Computer', e: [0, 2, 5, 18, 20] }], opens: ['turret'] },
+            then: [{ d: 'sta45_turretcomp', who: 'Star Forge Computer', e: [0, 2, 5, 6, 9, 18, 20] }], opens: ['turret'], gear: true },
+          // the way back west to the lift crosses the turret field: the last troops wait there
+          { type: 'clear', obj: 'Cut through the guards at the lift', trigger: [55, -205, 6],
+            spawn: [['trooper', 43.5, -198.3], ['trooper', 44.5, -208.2], ['darkJediF', 28.7, -210.4], ['darkJedi', 26.9, -200.5],
+              ['trooper', 13.1, -213.8], ['trooper', 10.6, -204]] },
           { type: 'exit', obj: 'Take the lift up to deck three', at: [-1.5, -192.77], r: 2.5 },
         ],
       },
@@ -2871,7 +2906,9 @@ export const CAMPAIGNS = {
             spawn: [['trooper', 35.8, -136.7], ['trooper', 30.5, -136.6], ['darkJediF', 25, -137]] },
           { type: 'clear', obj: 'Defeat the Sith breaking out of stasis', trigger: [-16, -128, 4],
             from: [['darkJedi', 'k_sta_sithfreeze'], ['darkJedi', 'k_sta_sithfreeze3'], ['darkJediDbl', 'k_sta_sithfreeze2']],
-            opens: ['freeze'] },
+            // (user, as KOTOR) past the three at the command centre's door Revan is cut off from the others and faces
+            // Bastila alone; they catch up after her (the regroup below)
+            opens: ['freeze'], leave: ['juhaniAlly', 'jolee'] },
           { type: 'boss', obj: 'Face Bastila', boss: 'bastilaFallen', at: [-32.8, -39.3], face: [1, 0], trigger: [-16, -60, 5],
             say: [{ d: 'k_sta_bastila', e: [63] }, { d: 'k_sta_bastila', who: 'Bastila Shan', e: [64, 65] }, { d: 'k_sta_bastila', e: [66, 67] }] },
           // beaten, she talks: the light side path (E0, 4, 6, 13, 15, the Jedi code E18-21, E23, E27)
@@ -2882,6 +2919,7 @@ export const CAMPAIGNS = {
             say: [{ d: 'k_sta_darkjedi', who: 'Dark Jedi', e: [0] }, { d: 'k_sta_darkjedi', e: [1] }, { d: 'k_sta_darkjedi', who: 'Dark Jedi', e: [2] }],
             spawn: [['darkJedi', -15.9, -61.9], ['darkJediF', -13.8, -62.0], ['darkJediDbl', -18.2, -61.9]],
             then: [{ d: 'k_sta_bastlast', e: [31, 32, 33] }], leave: ['bastila'] },
+          { type: 'scene', obj: 'Regroup with the others', join: [['juhaniAlly', -27.5, -42.5], ['jolee', -27.5, -37.5]], actions: [['wait', 0.6]] },
           { type: 'clear', obj: 'Destroy the droids at the first generators', trigger: [29, -41.1, 5],
             spawn: [['assassinDroid', 47.7, -30.2], ['mkTwo', 52.6, -42.4]] },
           { type: 'interact', obj: 'Shut down the assassin droid generator', at: [41, -24], r: 2, label: 'DROID GENERATOR',
@@ -2935,6 +2973,13 @@ export const CAMPAIGNS = {
 
 // KOTOR 2: campaign_k2.js, campaign_k2b.js, campaign_k2c.js
 Object.assign(CAMPAIGNS, K2_CAMPAIGNS, K2B_CAMPAIGNS, K2C_CAMPAIGNS);
+// speakers with no face to show (campaign _speakerEnt): machines, places, things that talk in KOTOR's conversations
+const OBJECT_SPEAKER = /\b(computer|control|system|panel|terminal|console|shield|generator|alarm|statue|toxin|rift|cave|authority)\b/i;
+const SCENE_RUN = 4.5; // m/s: a scene's 'walk' is a run (life.js: over 2.6 plays the run clip)
+// scene actions whose people the scene camera looks at between two lines (campaign _act, main.js sceneCamera)
+const SCENE_ACTS = new Set(['walk', 'duel', 'shoot', 'strike', 'arm', 'die', 'spawn', 'body', 'inTank']);
+// speakers who are nobody in particular: the nearest person will do for them (campaign _speakerEnt)
+const GENERIC_SPEAKER = /\b(guard|guards|soldier|student|hopeful|trooper|officer|commander|warrior|chieftain|mercenary|survivor|villager|wookiee|rakata|thug|patron|citizen|worker|captain|leader|sith|vulkar|bek|sand people|selkath|scientist|engineer|technician|pilot|prisoner|slave|apprentice|dark jedi|jedi|master|elder|scout|sentry|hunter|gang|member)\b/i;
 const K1_SPEAKERS = { ...SPEAKERS }; // the two games share tags (KOTOR 2's 'carth' is the Admiral)
 Object.assign(SPEAKERS, K2_SPEAKERS, K2B_SPEAKERS, K2C_SPEAKERS);
 // who stands in the area from the start: a KOTOR 1 part that only names a cast shows that cast
@@ -2961,6 +3006,10 @@ const MOVED = [
   [4, { tarisUpper: (p) => (p >= 5 ? p - 2 : p >= 3 ? 3 : p), swoop: shift(5, 2) }],
   // ...and out again to a chapter of its own after the Sith Base (user): saves in the two ring parts go on to T3-M4
   [5, { swoop: (p) => (p >= 7 ? p - 2 : p >= 5 ? 5 : p) }],
+  // the Rift chapter: no sea floor (its part 0) and the way back past Bandon after the Rift (user)
+  [6, { manRift: (p) => (p <= 1 ? 0 : p === 2 ? 1 : p) }],
+  // Tatooine: the enclave before the Dune Sea (user: Sand People territory ends at the enclave gate)
+  [7, { tatooine: (p) => (p === 0 ? 1 : p === 1 ? 0 : p) }],
 ];
 const SAVE_V = MOVED[MOVED.length - 1][0];
 export const loadSave = (game = 'k1') => {
@@ -3429,6 +3478,8 @@ export class Campaign {
   _begin() {
     const s = this.step, a = this.active, g = this.game;
     a.started = true;
+    this._sceneActs = new Set(); this._lastTalkCam = null; // (the scene camera starts afresh each step)
+    this._facer = null; // (a step's own: the Star Forge's Jedi Knight was left as the face of Malak's lines in the next one)
     // someone already at your side is not put there a second time (only soldiers come in numbers)
     a.joined = (s.join || []).map(([id, kx, ky]) =>
       (s.join.filter((j) => j[0] === id).length === 1 && g.allies.find((al) => !al.removed && al.cfg === FIGHTERS[id])) || this._join(id, kx, ky)).filter(Boolean);
@@ -3481,7 +3532,41 @@ export class Campaign {
     };
     // the enemies are there while they talk (user), not dropped in after the last line
     go();
-    if (s.say && !a.said) { a.said = true; this.talk(s.say, () => {}); }
+    // s.freeze: the teammates held still for the fight (user: Malak freezes Carth and Bastila), once the talk is over
+    const freeze = () => { if (s.freeze) a.frozen = s.freeze.map((id) => g.allies.find((al) => al.cfg === FIGHTERS[id])).filter(Boolean); };
+    if (s.say && !a.said) { a.said = true; this.talk(s.say, freeze); } else freeze();
+  }
+
+  // a letterboxed scene between its lines (user): the player stands and watches, the camera is on the scene
+  watching() { return !this.modal && this.step?.type === 'scene' && !!this.active?.started && !this.active.finished; }
+  // what that camera frames: the people acting since the last line, else the last one who spoke
+  sceneShot() {
+    const live = [...(this._sceneActs || [])].filter((n) => !n.removed && n.pos);
+    if (live.length) return { ents: live };
+    const t = this._lastTalkCam;
+    return t?.ent && !t.ent.removed && !t.ent.dead ? t : null;
+  }
+
+  // teammates held in a step's Force stasis (s.freeze): KOTOR's stun stance, the light side's blue on the body,
+  // no fighting (main.js runs only their idle). Follows active.frozen, so a retry or the next step lets them go
+  _freezeTick() {
+    const g = this.game, want = this.active?.frozen || [];
+    for (const a of g.allies) {
+      const on = want.includes(a) && !a.removed;
+      if (on && !a.frozen) {
+        a.frozen = true;
+        a._stasisLit = tint(a, STASIS_FORCE, 0.5);
+        g.fx.sparks?.(a.pos.clone().setY(a.pos.y + 1.2), 0x9fd4ff, 12, 3, 0.2);
+        g.audio.sfx('parryBlast', 0.4, 0.6);
+      } else if (!on && a.frozen) {
+        a.frozen = false;
+        untint(a._stasisLit);
+        a._stasisLit = null;
+        if (a.gesture?.[0] === 'paralyzed') a.gesture = null;
+        a.state = null; a._idle?.(); // its state machine only picks a clip when the state changes
+      }
+      if (a.frozen && a.anim?.has?.('paralyzed')) a.gesture = ['paralyzed', true];
+    }
   }
 
   _done() {
@@ -3492,7 +3577,10 @@ export class Campaign {
     for (const t of s.drops || []) down += this.life?.dropField(t) || 0;
     if (down) { this.game.audio.sfx('blastPower', 0.5, 1.5); }
     if (s.type === 'boss') this.game.boss = null;
+    this.active.frozen = null; // a scene's stasis ends with the fight (_freezeTick)
     const after = () => {
+      for (const e of this.game.enemies) if (e.yielded && !e.removed) e.remove(); // yieldStay: gone once they have spoken
+      this.game.enemies = this.game.enemies.filter((e) => !e.removed);
       if (s.type === 'exit' || s.exit) { this._endPart(); return; }
       // story loadout: this step hands over the clothes and weapons, then the chapter's new styles
       const G = this.game;
@@ -3572,6 +3660,7 @@ export class Campaign {
   // ---------------------------------------------------------------- per frame
   update(dt, input) {
     const g = this.game;
+    this._freezeTick();
     this.life?.update(dt);
     this._lipTick(); // after everybody's own animation: it puts the face back at rest
     // letterbox for the whole of a scene, not only while somebody speaks (user: the wordless stretches,
@@ -3612,7 +3701,9 @@ export class Campaign {
         else if (s.yieldAt && a.enemies.length) {
           for (const e of a.enemies) e.yieldHp ||= Math.max(1, (e.maxHp || 100) * s.yieldAt);
           if (a.enemies.every((e) => e.dead || e.removed || e.hp <= e.yieldHp + 0.01)) {
-            for (const e of a.enemies) if (!e.dead && !e.removed) { g.fx.flash(e.pos.clone().setY(e.pos.y + 1), 0xffffff, 0.8); g.fx.sparks?.(e.pos.clone().setY(e.pos.y + 1), 0xd0d8ff, 12, 4, 0.1); e.remove(); }
+            // yieldStay: they stay for the `then` lines, standing (dormant: no AI), and go after them (Malak, held off by Bastila)
+            if (s.yieldStay) for (const e of a.enemies) { if (!e.dead && !e.removed) { e.dormant = true; e.yielded = true; } }
+            else for (const e of a.enemies) if (!e.dead && !e.removed) { g.fx.flash(e.pos.clone().setY(e.pos.y + 1), 0xffffff, 0.8); g.fx.sparks?.(e.pos.clone().setY(e.pos.y + 1), 0xd0d8ff, 12, 4, 0.1); e.remove(); }
             this._done();
           }
         }
@@ -3666,7 +3757,8 @@ export class Campaign {
   // One scene action; returns true when it is finished (st: its own scratch state).
   //   ['say', lines]                 dialogue box (modal)
   //   ['spawn', npc]                 place a skipped NPC from the module (it stays put)
-  //   ['walk', npc, kx, ky, speed?, wait = true]   ['face', npc, 'player' | npc]
+  //   ['walk', npc, kx, ky, speed?, wait = true, 'slow'?]   ['face', npc, 'player' | npc]
+  //                                  (a run, at least SCENE_RUN; 'slow': walked at its speed, a villain's entrance)
   //   ['arm', npc, weapon, saberColour?]          ['wait', s]      ['remove', npc]
   //   ['shoot', npc, victimNpc]      bolt + the victim drops     ['die', npc]
   //   ['duel', npcA, npcB, s]        the two trade blows for s seconds (attack clips)
@@ -3681,15 +3773,26 @@ export class Campaign {
   _act(act, dt, st) {
     const g = this.game, L = this.life, [op] = act;
     const npc = (id) => L?.get(id) || null;
+    // who the wordless stretch is about (main.js sceneCamera, user: the camera on them, not behind the player):
+    // the people the actions since the last line move, fight, shoot or arm
+    if (SCENE_ACTS.has(op) && !st.seen) {
+      st.seen = true;
+      for (const id of op === 'duel' || op === 'shoot' || op === 'strike' ? [act[1], act[2]] : [act[1]]) {
+        const n = id && id !== 'player' ? npc(id) : null;
+        if (n) this._sceneActs.add(n);
+      }
+    }
     switch (op) {
       case 'say':
-        if (!st.on) { st.on = true; this.talk(act[1], () => { st.done = true; }); }
+        if (!st.on) { st.on = true; this._sceneActs = new Set(); this.talk(act[1], () => { st.done = true; }); }
         return !!st.done;
       case 'spawn': npc(act[1]); return true;
       case 'walk': {
         const n = npc(act[1]);
         if (!n) return true;
-        if (!st.on) { st.on = true; n.walkTo(this.spot(act[2], act[3]), act[4] || 1.4); }
+        // people in a scene run (user: faster), at least SCENE_RUN; a villain's entrance (act[6] 'slow': Batu Rem's,
+        // user) keeps its walk
+        if (!st.on) { st.on = true; n.walkTo(this.spot(act[2], act[3]), act[6] === 'slow' ? act[4] || 1.4 : Math.max(act[4] || 0, SCENE_RUN)); }
         st.t = (st.t || 0) + dt;
         return act[5] === false || n.arrived() || st.t > 12;
       }
@@ -3964,6 +4067,22 @@ export class Campaign {
       this._gesture(e, clip, !!loop);
     }
   }
+  // (user: faces not shown, e.g. Uthar in the Tomb of Naga Sadow, spawned facing his arena's way with his back to the
+  // camera) as a line starts, its speaker turns straight to whoever they talk to, and the player to the speaker:
+  // at once, the camera cutting to them too (main.js talkCamera). Not in scenes played away from you, nor in KOTOR's
+  // own camera shots, where a scene has placed everybody
+  _faceUp(ent, to, ln) {
+    const g = this.game;
+    if (!ent || ln.away || this.cutCam) return;
+    const look = (who, at) => {
+      if (!who || !at || who === at || who.dead || at.pos.distanceTo(who.pos) > 25) return;
+      const dx = at.pos.x - who.pos.x, dz = at.pos.z - who.pos.z;
+      if (dx * dx + dz * dz > 0.05) who.yaw = Math.atan2(dx, dz);
+    };
+    if (ent === g.player) { look(g.player, to); look(to, g.player); return; }
+    look(ent, to || g.player);
+    look(g.player, ent);
+  }
   // you and the teammate who speaks turn to each other (they kept whichever way they had been
   // walking, and talked with their backs to the camera). Not in scenes played away from you, nor in KOTOR's
   // own camera shots, where a scene has placed everybody
@@ -4123,27 +4242,41 @@ export class Campaign {
     this._advance(true);
   }
 
-  // who is talking, for the close-up: the speaker tag's NPC, a teammate / boss by name, the NPC
-  // the scene just turned toward the player, else the nearest person
+  // who is talking, for the close-up (user: almost every line should show a face, special cases such as the
+  // narrator aside). In order: the line's speaker tag, or for the owner's own lines (no tag) the conversation's
+  // name, which KOTOR mostly gives its owner's tag (dan13_vandar); a teammate / boss / enemy by name, the whole
+  // name or a teammate's first word ('Carth' for Carth Onasi), or a teammate by its KOTOR tag; an NPC whose tag
+  // holds a word of the name (Shasa: man26_shasa); the NPC the scene just turned toward the player; else the
+  // nearest person: an NPC within 9 m, or the nearest soldier of a fight about to start (a guard's warning)
   _speakerEnt(ln) {
-    const g = this.game, L = this.life;
+    const g = this.game, L = this.life, pp = g.player.pos;
     if (ln.player || (ln.tag && ln.tag === this.part?.play?.tag)) return g.player;
     if (/\((comm|through the Force)\)/i.test(ln.who || '')) return null; // over the communicator: nobody to look at
     if (ln.unseen) return null; // a voice with no one on screen (l.unseen: the duel ring's announcer, user: not shown)
-    if (ln.tag) {
-      const n = L?.get(ln.tag, false);
-      if (n && !n.dead) return n;
-    }
-    const byName = [...g.allies, g.boss, ...g.enemies].find((f) => f && !f.dead && !f.dormant && f.cfg?.name && f.cfg.name.toLowerCase() === (ln.who || '').toLowerCase());
-    if (byName) return byName;
-    if (this._facer && !this._facer.removed && !this._facer.dead) return this._facer;
-    let best = null, bd = 9;
-    for (const n of L?.npcs || []) {
-      if (n.dead || n.removed) continue;
-      const d = Math.hypot(n.pos.x - g.player.pos.x, n.pos.z - g.player.pos.z);
-      if (d < bd) { bd = d; best = n; }
-    }
-    return best;
+    const who = (ln.who || '').toLowerCase();
+    if (OBJECT_SPEAKER.test(who)) return null; // a computer, an airlock, a statue: no face, as the narrator
+    const live = (e) => !!(e && !e.dead && !e.removed && e.pos);
+    const nearest = (list) => list.filter(live).sort((a, b) => a.pos.distanceTo(pp) - b.pos.distanceTo(pp))[0] || null;
+    const own = !ln.tag && ln.d ? ln.d.split('.').pop() : null; // 'ebo40.lev40_carth': the area's prefix off
+    const cand = ln.tag ? L?.get(ln.tag, false) : own ? L?.get(own, false) : null, tagged = live(cand) ? cand : null;
+    const fighters = [...g.allies, g.boss, ...g.enemies].filter(live);
+    const fname = (f) => (f.cfg?.name || '').toLowerCase(), first = who.split(' ')[0];
+    const byName = nearest(fighters.filter((f) => fname(f) === who)) || nearest(fighters.filter((f) => f.cfg?.ally && first.length >= 3 && fname(f).split(' ')[0] === first))
+      || (ln.tag && FIGHTERS[ln.tag] && nearest(g.allies.filter((a) => a.cfg === FIGHTERS[ln.tag]))) || null;
+    // both: the nearer one (a scene's NPC left standing at the entrance while the same person fights you as a boss)
+    if (tagged && byName) return byName.pos.distanceTo(pp) < tagged.pos.distanceTo(pp) ? byName : tagged;
+    if (tagged || byName) return tagged || byName;
+    const words = who.split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+    const byTag = words.length ? nearest((L?.npcs || []).filter((n) => words.some((w) => (n.rec.tag || '').includes(w) || (n.rec.resref || '').includes(w)))) : null;
+    if (byTag && byTag.pos.distanceTo(pp) < 40) return byTag;
+    if (live(this._facer) && !ln.tag) return this._facer; // (owner lines only: a tagged speaker is somebody else)
+    // a named person who isn't there gets nobody in their place (user: Yuthura's lines on the bartender, Brejik's on
+    // the race announcer): only an untagged nobody in particular (a guard, a student) is taken to be whoever stands nearest
+    if (ln.tag || !GENERIC_SPEAKER.test(who)) return null;
+    const npc = nearest(L?.npcs || []);
+    if (npc && npc.pos.distanceTo(pp) < 9) return npc;
+    const foe = nearest(g.enemies.filter((e) => e !== g.boss && !e.cfg?.ally));
+    return foe && foe.pos.distanceTo(pp) < 14 ? foe : null;
   }
 
   _advance(first = false) {
@@ -4158,6 +4291,7 @@ export class Campaign {
       this._unpose();
       box.style.display = 'none';
       document.body.classList.remove('talking');
+      if (this.talkCam?.ent && this.talkCam.ent !== this.game.player) this._lastTalkCam = this.talkCam;
       this.talkCam = null;
       const f = this.afterTalk; this.afterTalk = null;
       f?.();
@@ -4176,16 +4310,17 @@ export class Campaign {
     ol.innerHTML = '';
     // the close-up (main.js talk camera): the speaker's face, seen past the listener
     let ent = this._speakerEnt(ln);
-    // too far for a close-up, unless the scene plays away from the player (shots: true): then past
-    // whoever stands nearest to the speaker
+    // a speaker far from the player (the scene plays away from you, shots: true, or they call to you from
+    // across a hall: user, Uthar from 27 m off as you leave the Star Map, no face shown): seen past whoever
+    // stands nearest to them. (It used to be no close-up at all past 25 m unless the scene played away)
     let to = ln.player ? (this._lastEnt || null) : this.game.player;
-    if (ent && ent !== this.game.player && ent.pos.distanceTo(this.game.player.pos) > 25) {
-      if (ln.away) to = (this.life?.npcs || []).filter((n) => n !== ent && !n.removed && n.pos.distanceTo(ent.pos) < 25).sort((a, b) => a.pos.distanceTo(ent.pos) - b.pos.distanceTo(ent.pos))[0] || this.game.player;
-      else ent = null;
-    }
+    if (ent && ent !== this.game.player && ent.pos.distanceTo(this.game.player.pos) > 25)
+      to = [...(this.life?.npcs || []), ...this.game.enemies, ...this.game.allies].filter((n) => n !== ent && !n.removed && !n.dead && n.pos && n.pos.distanceTo(ent.pos) < 25)
+        .sort((a, b) => a.pos.distanceTo(ent.pos) - b.pos.distanceTo(ent.pos))[0] || this.game.player;
     this.talkCam = ent ? { ent, to } : null;
     if (!ln.player && ent) this._lastEnt = ent;
     this._stage(ln, ent);
+    this._faceUp(ent, to, ln);
     if (ln.blank && !this.cutCam) { this._advance(); return; }
     // the line's KOTOR voice-over (assets/audio/vo, from the install)
     if (this._vo) { this._vo.pause(); this._vo = null; }

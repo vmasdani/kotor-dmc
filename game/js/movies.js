@@ -10,11 +10,11 @@ export const MOVIES = {
   'swoop:2': { after: ['k1/02'] },                        // what Bastila remembers
   'davik:0': { before: ['k1/03'], after: ['k1/05', 'k1/06a', 'k1/05_1c'] }, // Malak has Taris razed, the Ebon Hawk gets out
   'dantEnclave:0': { before: ['k1/05_2a'], after: ['k1/09'] }, // Dantooine, the vision of Revan and Malak
-  'dantRuins:0': { after: ['k1/05_2c'] },
+  'dantRuins:1': { after: ['k1/05_2c'] },                 // the Ebon Hawk leaves Dantooine: once aboard (user), after the Council
   'manAhto:0': { before: ['k1/0b', 'k1/05_5a'] },         // each Star Map is seen in a vision on the way
   'hrakert:0': { before: ['k1/23a'] },
-  'manRift:2:2': ['k1/26a'],                              // the harvester goes up
-  'manRift:2': { after: ['k1/23b', 'k1/05_5c'] },
+  'manRift:1:0': ['k1/26a'],                              // the harvester goes up
+  'manRift:2': { after: ['k1/23b', 'k1/05_5c'] },         // after Bandon, back in the sub (user: the way out after the Rift)
   'tatAnchorhead:0': { before: ['k1/0a', 'k1/05_3a'] },
   'tatooine:1': { after: ['k1/05_3c'] },
   'kasWalkway:0': { before: ['k1/0c', 'k1/05_4a'] },

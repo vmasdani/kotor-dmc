@@ -24,8 +24,13 @@ export function nimanHit(g, p, e, from, { dmg, name, push = 1, launch = 0, stun 
 
 // every hittable enemy within r of pt (and roughly level with it)
 export function enemiesNear(g, pt, r, dy = 2.5) {
-  return g.enemies.filter((e) => e.hittable && !e.dead && Math.hypot(e.pos.x - pt.x, e.pos.z - pt.z) < r && Math.abs(e.pos.y - pt.y) < dy);
+  return g.enemies.filter((e) => {
+    if (!e.hittable || e.dead) return false;
+    const q = e.hull ? e.near(pt, _nearF) : e.pos; // a big body (the krayt's hull): anywhere on it
+    return Math.hypot(q.x - pt.x, q.z - pt.z) < r && Math.abs(q.y - pt.y) < dy;
+  });
 }
+const _nearF = new THREE.Vector3();
 
 // ---------------------------------------------------------------- invisible saber (Y)
 // Paced like DMC5's Shadow (user: Y was too fast): each command takes `dur` s (player.js queues a

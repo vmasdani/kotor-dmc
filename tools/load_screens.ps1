@@ -35,4 +35,11 @@ foreach ($m in $maps) {
 }
 $files = @(Get-ChildItem $named -Filter *.tpc | ForEach-Object FullName)
 if ($files.Count) { Run-Tool 'kotor_tpc.ps1' (@($out) + $files) | Out-Null }
-"load screens: $(@(Get-ChildItem $out -Filter *.png).Count) of $($maps.Count) -> $out"
+# the logo the game's loading screen draws over the picture's empty top panel (loadscreen.gui LBL_LOGO; main.js loadPic)
+$logo = if ($K2) { 'kotor2logo' } else { 'logo_sw_02' }
+$logoDir = Join-Path $ext 'load_logo'
+New-Item -ItemType Directory -Force $logoDir | Out-Null
+Run-Tool 'kotor_extract.ps1' @('extract', (Join-Path $game 'TexturePacks\swpc_tex_gui.erf'), $logoDir, "^$logo\.tpc$") | Out-Null
+$lt = Join-Path $logoDir "$logo.tpc"
+if (Test-Path $lt) { Run-Tool 'kotor_tpc.ps1' @($out, $lt) | Out-Null }
+"load screens: $(@(Get-ChildItem $out -Filter *.png | Where-Object BaseName -ne $logo).Count) of $($maps.Count) -> $out"
