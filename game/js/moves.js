@@ -190,7 +190,9 @@ const TB = { tomboyFx: true, heavyFx: true };
 const TB_SPEED = [0.8, 0.88, 0.97, 1.07, 1.17, 1.28, 1.4, 1.52, 1.65, 1.8, 1.6, 1.25];
 const TB_R = { anim: 'tbCombo1', hits: [[0.09, 0.16]], cancel: 0.26, end: 0.5 };  // 150 f, peak 18
 const TB_L = { anim: 'tbCombo2', hits: [[0.13, 0.21]], cancel: 0.3, end: 0.55 };  // 120 f, peak 21
-const TB_SWING = { ...TB, kind: 'melee', name: 'Tomboy', dmg: 4, range: 2.9, arc: 0.2, push: 1.2, magnet: 4, stopAt: 1.5, pauseNext: null };
+// stagger (user: the ground combo stopped enemies far less than the air spin, "high risk"): every swing is a heavy
+// hit, so armoured enemies are cut out of their attacks and troopers stay stunned until the next swing
+const TB_SWING = { ...TB, kind: 'melee', name: 'Tomboy', dmg: 4, range: 2.9, arc: 0.2, push: 1.2, magnet: 4, stopAt: 1.5, pauseNext: null, stagger: true };
 const TB_SWINGS = {};
 for (let i = 1; i <= 10; i++) {
   TB_SWINGS[i === 1 ? 'combo1' : 'tbSwing' + i] = { ...TB_SWING, ...(i % 2 ? TB_R : TB_L), speed: TB_SPEED[i - 1], next: i < 10 ? 'tbSwing' + (i + 1) : 'combo3' };

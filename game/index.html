@@ -8,7 +8,7 @@
 // Runs before any module, so import/parse failures in js/*.js still get reported on screen.
 function bootError(msg) {
   var el = document.getElementById('loading');
-  if (el) { el.style.display = 'flex'; el.style.whiteSpace = 'pre-wrap'; el.textContent = 'Error: ' + msg; }
+  if (el) { el.style.display = 'flex'; el.style.whiteSpace = 'pre-wrap'; el.classList.remove('pic'); el.textContent = 'Error: ' + msg; }
   document.body && (document.body.dataset.error = msg);
 }
 window.addEventListener('error', function (e) {
@@ -27,7 +27,7 @@ setTimeout(function () {
 </script>
 </head>
 <body>
-<div id="loading">Loading…</div>
+<div id="loading"><div id="loadBox"><div id="loadText">Loading…</div><div id="loadBar"><i></i></div><div id="loadCount"></div></div></div>
 <div id="menu" style="display:none">
   <h1>KNIGHTS OF THE OLD REPUBLIC <span>× DEVIL MAY CRY</span></h1>
   <div id="menuGame" class="col"></div>
@@ -40,9 +40,8 @@ setTimeout(function () {
 
 <div id="hud">
   <div id="topleft">
-    <div class="label" id="hudName">REVAN (Nero moveset)</div>
+    <div class="label" id="hudName">AVNER (Nero moveset)</div>
     <div class="bar"><div id="hp"></div></div>
-    <div id="kills"></div>
     <div id="stageInfo"></div>
     <div id="form" title="D-pad / 1-4"></div>
     <div id="dpadView"></div>

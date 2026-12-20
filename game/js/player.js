@@ -1843,7 +1843,7 @@ export class Player {
         g.shake(0.35);
       } // the first hit: the usual heavy hit (onHit: hit stop, slash, shake), as on any enemy
       const launchV = (last && def.lastLaunch) || def.launch || 0;
-      e.takeHit({ dmg, dir, push: (last && def.lastPush) || def.push || 0, launch: launchV, juggle: def.juggle, stun: def.grand ? 1.6 : 0.7,
+      e.takeHit({ dmg, dir, push: (last && def.lastPush) || def.push || 0, launch: launchV, juggle: def.juggle, stun: def.grand || def.stagger ? 1.6 : 0.7, // stagger: a heavy hit (Djem So's ground swings)
         sap: breakerSap(this.form, def), finish: fin }); // sap: a shield breaker (eshield.js)
       // syncLaunch (Rising Star): rise with the launched enemy to the same height. Enemies fall at
       // 0.8 gravity (enemy.js), so the same peak needs launchV * sqrt(1 / 0.8) under full gravity

@@ -26,7 +26,7 @@ import { fetchModels, fetchRetry, SABER_COLORS, KModel, KAnimator, makeProp, add
 import { GameAudio, trackLabel } from './audio.js';
 import { ArenaWorld, KotorWorld } from './world.js';
 import { Fighter, FIGHTERS } from './boss.js';
-import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, gameOf } from './campaign.js';
+import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, gameOf, HERO_K1 } from './campaign.js';
 import { K2_KINDS, K2_MAPS } from './campaign_k2.js';
 import { K2B_KINDS, K2B_MAPS } from './campaign_k2b.js';
 import { K2C_KINDS, K2C_MAPS } from './campaign_k2c.js';
@@ -309,7 +309,7 @@ const FE_RIGHT_KEY = 'kotordmc.feSaberRight.v1', FE_LEFT_KEY = 'kotordmc.feSaber
 const feColor = (key, def) => (SABER_COLORS[localStorage.getItem(key)] ? localStorage.getItem(key) : def);
 // player body models (medium build): PMBB clothes, PMBI Jedi robe, PMBJ dark hooded robe
 // n_darthrevanm: canon Revan, the masked, hooded Dark Lord of KOTOR's flashbacks (Unique_Darth_Revan_Male_CUTSCN)
-const OUTFITS = { n_darthrevanm: 'Darth Revan (canon: hood and mask)', pmbim: 'Jedi robe', pmbjm: 'Dark Jedi robe', pmbbm: 'Clothes (Endar Spire)', pmbcm: 'Light armor (class 4)',
+const OUTFITS = { n_darthrevanm: 'Masked Sith Lord (hood and mask)' /* (user) the name is a spoiler */, pmbim: 'Jedi robe', pmbjm: 'Dark Jedi robe', pmbbm: 'Clothes (Endar Spire)', pmbcm: 'Light armor (class 4)',
   pmbdm: 'Combat suit (class 5)', pmbem: 'Medium armor (class 6)', pmbfm: 'Heavy armor (class 7)', pmbgm: 'Battle armor (class 8)',
   pmbhm: 'Powered armor (class 9)' };
 // stage outfits, chosen on the start menu: soldier stages (before Dantooine) and Jedi stages
@@ -323,7 +323,34 @@ const _tcA = new THREE.Vector3(); // talk camera scratch
 
 window.addEventListener('error', (e) => { document.body.dataset.error = String(e.message); showError(e.message); });
 window.addEventListener('unhandledrejection', (e) => { document.body.dataset.error = String(e.reason); showError(String(e.reason)); });
-function showError(msg) { const el = $('loading'); el.style.display = 'flex'; el.textContent = 'Error: ' + msg; }
+function showError(msg) { const el = $('loading'); el.style.display = 'flex'; el.classList.remove('pic'); el.textContent = 'Error: ' + msg; }
+// the loading screen (user): the step being loaded, a bar and "n / LOAD_STEPS" (skeleton, DMC5, Dante, Vergil, V,
+// KOTOR models, the area, its people: steps a page skips just move the bar on)
+const LOAD_STEPS = 8;
+const LOAD_ORDER = ['skeleton', 'dmc5', 'dante', 'vergil', 'v', 'kotor', 'area', 'people'];
+function loadStep(key, text) {
+  const n = LOAD_ORDER.indexOf(key) + 1;
+  if ($('loadText')) $('loadText').textContent = text;
+  if ($('loadBar')) $('loadBar').firstChild.style.width = (100 * (n - 1) / LOAD_STEPS) + '%';
+  if ($('loadCount')) $('loadCount').textContent = n + ' / ' + LOAD_STEPS;
+}
+// behind it, the game's own loading screen of the area this page loads (the start menu's level pictures)
+function loadPic() {
+  const qs = new URLSearchParams(location.search);
+  let map = null;
+  try {
+    if (CAMPAIGNS[qs.get('campaign')]) map = CAMPAIGNS[qs.get('campaign')].parts?.[Math.max(0, +qs.get('part') || 0)]?.map;
+    else if (qs.get('palace')) map = palaceStage(qs.get('palace'), +qs.get('floor') || 1, !!qs.get('rest'))?.map;
+    else if (qs.get('stage')) map = STAGES[qs.get('stage')]?.map;
+    else map = qs.get('map');
+  } catch { map = null; }
+  if (!map) return;
+  const el = $('loading'), k2 = map.startsWith('k2/');
+  const img = new Image();
+  img.onload = () => { el.style.setProperty('--pic', `url("${img.src}")`); el.classList.add('pic'); };
+  img.onerror = () => { if (!img.src.endsWith('/default.png')) img.src = `assets/kotor/${k2 ? 'k2/' : ''}load/default.png`; };
+  img.src = levelPic(map);
+}
 
 // Nero's shots (user: straight and fast, no homing blob): a KOTOR blaster bolt in the gun's colour, aimed
 // once as it leaves the barrel. A charged one is bigger per level and bursts where it lands, hitting
@@ -905,7 +932,8 @@ class Game {
     this.arenaRadius = 30;
 
     // base skeleton: DMC5 Nero's bind pose in the game's bone layout (tools/dmc5_base_skel.py)
-    $('loading').textContent = 'Loading skeleton…';
+    loadPic();
+    loadStep('skeleton', 'Loading skeleton…');
     const res = await fetchRetry('assets/nero_base.json');
     if (!res.ok) throw new Error('assets/nero_base.json: HTTP ' + res.status + ' (run setup.ps1 first)');
     // handedness: mirrored (default) = blaster in the left hand, sword in the right
@@ -914,7 +942,7 @@ class Game {
     const animData = await res.json();
     // DMC5 Nero motions retargeted onto that skeleton (tools/dmc5_retarget.py)
     this.useDmc5 = true;
-    $('loading').textContent = 'Loading DMC5 animations (19 MB)…';
+    loadStep('dmc5', 'Loading DMC5 animations (19 MB)…');
     const r5 = await fetchRetry('assets/nero_dmc5.json');
     if (!r5.ok) throw new Error('assets/nero_dmc5.json: HTTP ' + r5.status + ' (run setup.ps1 first)');
     Object.assign(animData.banks, (await r5.json()).banks);
@@ -941,7 +969,7 @@ class Game {
     this.movesets = { nero: { B: swapLR(structuredClone(DEFAULT_BINDINGS)), A: { ...ACTIONS } } };
     if (this.useDmc5) {
       try {
-        $('loading').textContent = 'Loading Dante animations (15 MB)…';
+        loadStep('dante', 'Loading Dante animations (15 MB)…');
         const rd = await fetchRetry('assets/dante_dmc5.json');
         if (rd.ok) {
           Object.assign(animData.banks, (await rd.json()).banks);
@@ -973,7 +1001,7 @@ class Game {
       } catch (err) { console.warn('Dante motions not loaded:', err); }
       // Vergil: two styles over the same banks, Yamato (D-pad up) and Force Edge (D-pad down)
       try {
-        $('loading').textContent = 'Loading Vergil animations (9 MB)…';
+        loadStep('vergil', 'Loading Vergil animations (9 MB)…');
         const rv = await fetchRetry('assets/vergil_dmc5.json');
         if (rv.ok) {
           Object.assign(animData.banks, (await rv.json()).banks);
@@ -990,7 +1018,7 @@ class Game {
       } catch (err) { console.warn('Vergil motions not loaded:', err); }
       // V (Vergil's Niman form, double-tap up): his own banks, familiars do the fighting
       try {
-        $('loading').textContent = 'Loading V animations (9 MB)…';
+        loadStep('v', 'Loading V animations (9 MB)…');
         const rV = await fetchRetry('assets/v_dmc5.json');
         if (rV.ok) {
           Object.assign(animData.banks, (await rV.json()).banks);
@@ -1010,7 +1038,7 @@ class Game {
     this.lib.dmc5 = this.useDmc5; // weapon grip defaults depend on the animation set
 
     // KOTOR models (tools/kotor_extract.ps1 + kotor_mdl.ps1). Missing -> stick figures.
-    $('loading').textContent = 'Loading KOTOR models…';
+    loadStep('kotor', 'Loading KOTOR models…');
     const _qs = new URLSearchParams(location.search);
     this.stageId = _qs.get('stage');
     this.stage = STAGES[this.stageId] || null;
@@ -1094,7 +1122,7 @@ class Game {
       const id = this.requestedMap();
       const look = MAPS[id] || { name: id, bg: 0x0a0b0e, fog: [30, 140] };
       this.mapId = id;
-      $('loading').textContent = 'Loading ' + look.name + '…';
+      loadStep('area', 'Loading ' + (this.stage?.name || look.name) + '…');
       try {
         const map = (await fetchModels(['map/' + id]))['map/' + id];
         const rooms = await fetchModels(map.rooms.map((r) => 'map/' + r.name));
@@ -1198,6 +1226,7 @@ class Game {
     // campaign: the area's props and people (tools/kotor_module.py digest); models that are not
     // staged are left out, the rest of the area still works
     if (this.campaignId && this.world instanceof KotorWorld && this.kotor) {
+      loadStep('people', 'Loading the people of ' + (this.stage?.name || 'the area') + '…');
       this.lifeDigest = await loadLife(this.mapId);
       if (this.lifeDigest) {
         this.lifeDigest.creatures.unshift(...(this.stage.cast || [])); // people KOTOR's scripts spawn (first: they win over the area's own)
@@ -1265,7 +1294,7 @@ class Game {
     };
     const styleSets = Object.keys(this.movesets).filter((k) => Object.keys(STYLES).some((s) => STYLES[s].moveset === (k === 'balrogKick' ? 'balrog' : k) && this.hasStyle(s)));
     pick('movesetSel', styleSets.map((k) => [k, STYLE_LABEL[k]]), this.moveset, MOVESET_KEY);
-    $('hudName').textContent = (this.stage?.hero || 'Revan').toUpperCase() + ' (' + STYLE_LABEL[this.moveset] + ')';
+    $('hudName').textContent = (this.stage?.hero || HERO_K1).toUpperCase() + ' (' + STYLE_LABEL[this.moveset] + ')';
     // in a stage, outfit / weapon save to that stage type's loadout (soldier or Jedi)
     const sj = this.stage ? (this.stage.force ? 'jedi' : 'soldier') : null;
     pick('outfitSel', Object.entries(OUTFITS), this.outfit, sj ? (sj === 'jedi' ? JEDI_OUTFIT_KEY : SOLDIER_OUTFIT_KEY) : OUTFIT_KEY);
@@ -1486,7 +1515,7 @@ class Game {
     p.loco = '';
     p.setForm(STYLE_FORM[m], true);
     this.hudExceed(m === 'nero' ? p.exceed || 0 : 0); // gauge: Nero only
-    $('hudName').textContent = (this.stage?.hero || 'Revan').toUpperCase() + ' (' + STYLE_LABEL[m] + ')';
+    $('hudName').textContent = (this.stage?.hero || HERO_K1).toUpperCase() + ' (' + STYLE_LABEL[m] + ')';
     const ms = $('movesetSel'); if (ms) ms.value = m;
   }
 
@@ -2105,7 +2134,7 @@ class Game {
       $('lock').style.top = (-v.y * 0.5 + 0.5) * innerHeight + 'px';
     }
     $('pad').textContent = this.input.padName ? '🎮 ' + this.input.padName.slice(0, 40) : 'No gamepad (press any button on it)';
-    $('kills').textContent = 'Troopers down: ' + this.kills;
+    // (user) no "Troopers down" count on the HUD: kills still count for the mission rank
     $('fire').textContent = 'Enemy fire: ' + (this.enemyFire ? 'ON' : 'OFF') + '  (F / Options)'; // the pad button is Nero's vambrace switch now
     $('fire').classList.toggle('off', !this.enemyFire);
   }

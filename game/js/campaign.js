@@ -2942,6 +2942,14 @@ const partPeople = (def, p) => p.people || (def.game !== 'k2' && p.cast ? p.cast
 
 // KOTOR 1 and KOTOR 2 are separate stories with a save each
 export const gameOf = (id) => CAMPAIGNS[id]?.game || 'k1';
+// (user) who KOTOR 1's hero was is the story's secret: "Avner" until Malak says it on the Leviathan's bridge, Revan
+// from the hangar after it (part 4 of the Leviathan) on. Everywhere outside the story (Bloody Palace, arena, free play): Avner
+export const HERO_K1 = 'Avner';
+const REVEAL = ['leviathan', 4];
+export function k1Hero(id, partIdx) {
+  const ids = Object.keys(CAMPAIGNS).filter((k) => gameOf(k) === 'k1'), i = ids.indexOf(id), r = ids.indexOf(REVEAL[0]);
+  return i >= 0 && (i > r || (i === r && partIdx >= REVEAL[1])) ? 'Revan' : HERO_K1;
+}
 const saveKey = (game) => (game === 'k2' ? 'kotordmc.save.k2.v1' : 'kotordmc.save.v1');
 // parts added in the middle of a chapter: saves from before count the old way. Per save version, the moves made
 // after it: { chapter: old part number -> new }. A save without v is version 1
@@ -3005,7 +3013,7 @@ export function campaignStage(id, partIdx) {
     game: c.game || null,
     saber: p.saber ?? c.saber, force: c.force, forceAt: p.steps.findIndex((s) => s.force) + 1 /* no Force before this step */, allies: p.allies || [], music: p.music || c.music, at: p.at,
     waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: partPeople(def, p), actors: [...actors], models: p.models || [], hideRooms: p.hideRooms || null, space: !!p.space,
-    cast: (p.cast || []).map((m) => { const d = teamArmor(id, m.model); return d ? { ...m, model: d.body, tex: d.tex } : m; }) /* teammates in the scenes wear their armour too */, head: c.head || null, hero: c.hero || 'Revan', sword: c.sword || null };
+    cast: (p.cast || []).map((m) => { const d = teamArmor(id, m.model); return d ? { ...m, model: d.body, tex: d.tex } : m; }) /* teammates in the scenes wear their armour too */, head: c.head || null, hero: c.hero || k1Hero(id, partIdx), sword: c.sword || null };
 }
 
 // red force field texture: scanlines + bright rim (KOTOR force field look)
@@ -4063,7 +4071,7 @@ export class Campaign {
   // replies from the .dlg, the one that leads on to the next quoted line preselected
   _lines(lines) {
     const out = [];
-    const hero = this.part?.play?.hero || this.def.hero || 'Revan', names = this.def.game === 'k2' ? SPEAKERS : K1_SPEAKERS;
+    const hero = this.part?.play?.hero || this.def.hero || k1Hero(this.id, this.partIdx), names = this.def.game === 'k2' ? SPEAKERS : K1_SPEAKERS;
     const name = (t) => t.trim().replace(/<FullName>|<FirstName>/g, hero).replace(/\s*##\s*/g, ' '); // KOTOR's player-name tokens, and its subtitle breaks
     for (const l of lines) {
       if (Array.isArray(l)) { out.push({ who: l[0], text: l[1], vo: l[2] }); continue; }

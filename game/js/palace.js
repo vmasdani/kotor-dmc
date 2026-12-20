@@ -210,7 +210,7 @@ export function palaceStage(g, floor, rest) {
   if (!BLOCKS[g]) return null;
   floor = Math.max(1, Math.min(LAST_FLOOR, Math.round(floor) || 1));
   const lo = palaceLoadout(g), [, wear] = PALACE_OUTFITS[g][lo.outfit];
-  const who = g === 'k2' ? { game: 'k2', head: K2.head, hero: K2.hero, sword: K2.sword } : { game: null, head: null, hero: 'Revan', sword: null };
+  const who = g === 'k2' ? { game: 'k2', head: K2.head, hero: K2.hero, sword: K2.sword } : { game: null, head: null, hero: 'Avner', sword: null } /* (user) not Revan: the name is the story's secret (campaign.js k1Hero) */;
   const base = { ...who, outfit: wear.outfit, tex: wear.tex || null, saber: lo.weapon === 'saber', force: !!lo.force, gun: GUNS[lo.gun], allies: [], fighters: [] };
   if (rest) {
     const cleared = Math.max(10, Math.min(100, Math.round(floor / 10) * 10)), bl = blockOf(g, cleared), H = HAWK[g];

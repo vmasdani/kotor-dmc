@@ -54,7 +54,7 @@ const CHAPTERS = [
   ['davik', { ...ARMOR[8] }],
   ['dantEnclave', { reset: true, add: ['shiicho', 'teraskasi'], ...ROBE, parts: { 0: { outfit: 'pmbbm', bare: true } },
     at: { soresu: [2, 1, 'Raiders with blasters. Hold lock-on and the saber sends their bolts back.'] },
-    limit: [{ part: 0, from: 1, to: 1, only: ['shiicho'] }] }], // the sparring match: the first form and nothing else
+    limit: [{ part: 0, from: 1, to: 1, only: ['shiicho', 'teraskasi'] }] }], // the sparring match: the first form, and Echani (user)
   ['dantooine', { at: { ataru: [1, 0, 'Sherruk and his whole band. Strike first and never stop.'] }, ...ROBE }],
   ['dantFeud', ROBE], ['dantCave', ROBE], ['dantRuins', ROBE], ['yavin', ROBE],
   ['manAhto', { at: { makashi: [1, 1, 'A Dark Jedi holds the hangar. Saber against saber.'] }, ...BLUE }],
@@ -132,7 +132,7 @@ const ARMOR_NAMES = ['Light armour', 'Combat suit', 'Medium armour', 'Heavy armo
   'Light armour, other skin', 'Combat suit, other skin', 'Medium armour, other skin'];
 export const PALACE_OUTFITS = {
   k1: [['Jedi robe', ROBE], ['Jedi Knight robe', KNIGHT], ['Blue robe', BLUE], ['Dark Jedi robe', DARK], ['Star Forge robe', { outfit: 'pmbjm', tex: 'pmbj02' }],
-    ['Darth Revan', { outfit: 'n_darthrevanm' }], ['Clothes (Endar Spire)', { outfit: 'pmbbm' }], ...ARMOR.map((a, i) => [ARMOR_NAMES[i], a])],
+    ['Masked Sith Lord', { outfit: 'n_darthrevanm' }] /* (user) the name is a spoiler */, ['Clothes (Endar Spire)', { outfit: 'pmbbm' }], ...ARMOR.map((a, i) => [ARMOR_NAMES[i], a])],
   k2: [['Padawan robe', PADAWAN], ['Jedi robe', NORRIS], ['Baran Do robe', BARAN_DO], ['Baran Do Sage robe', BARAN_DO_SAGE], ['Ossus robe', OSSUS],
     ['Dark robe', DARK2], ['Matukai robe', MATUKAI], ['Matukai Adept robe', MATUKAI_ADEPT], ['Gray robe', GRAY], ['Jedi Knight robe', KNIGHT2],
     ['Arca\'s robe', ARCA], ['Jedi Master robe', MASTER], ['Miner\'s uniform', MINER], ['Station clothes', CIVIL]],
