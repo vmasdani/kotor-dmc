@@ -1,10 +1,10 @@
 # KOTOR × DMC: an unofficial fan mod
 
-![Revan facing Darth Malak on the Star Forge with Vergil's Force Edge style: purple and blue sabers](docs/banner.png)
-<sub>Revan against Darth Malak on the Star Forge, in Vergil's Force Edge style (Form VII, Juyo): a lightsaber in each hand, purple right, blue left.</sub>
+![The protagonist facing Darth Malak on the Star Forge with Vergil's Force Edge style: purple and blue sabers](docs/banner.png)
+<sub>KOTOR 1's protagonist against Darth Malak on the Star Forge, in Vergil's Force Edge style (Form VII, Juyo): a lightsaber in each hand, purple right, blue left.</sub>
 
 Play through both *Knights of the Old Republic* games with Devil May Cry movesets (Nero, Dante,
-Vergil, V): as **Revan** in KOTOR 1 and as **the Exile** in KOTOR II: The Sith Lords, against the
+Vergil, V): as **the protagonist** of KOTOR 1 and as **the Exile** in KOTOR II: The Sith Lords, against the
 games' own enemies, in their own areas, in your browser.
 
 > **Unofficial, non-commercial fan project.** Not affiliated with, endorsed or sponsored by
@@ -42,7 +42,7 @@ games' own enemies, in their own areas, in your browser.
   rank that climbs as you vary your moves.
 - **Eight styles** on the D-pad (below), switched in the middle of a combo, and Nero's Devil
   Breakers as vambraces.
-- **Soldier, then Jedi.** Revan starts without the Force: vibroblade, blaster, a small droid that stops
+- **Soldier, then Jedi.** KOTOR 1's protagonist starts without the Force: vibroblade, blaster, a small droid that stops
   bolts; later the lightsaber and Force powers. The Exile has the Force from the first chapter and
   earns her lightsaber on the way.
 - **Teammates fight beside you:** Bastila, Carth, HK-47, Kreia, Atton, Mandalore and the others, where
@@ -56,7 +56,7 @@ games' own enemies, in their own areas, in your browser.
 
 | | KOTOR 1 | KOTOR II: The Sith Lords |
 | --- | --- | --- |
-| You play | Revan: a soldier on Taris, a Jedi from Dantooine on | The Exile: a Jedi from the start, a lightsaber only later |
+| You play | The protagonist: a soldier on Taris, a Jedi from Dantooine on | The Exile: a Jedi from the start, a lightsaber only later |
 | Story | 32 chapters, the Endar Spire to the Star Forge | 30 chapters, Peragus to Malachor V |
 | Worlds | Taris, Dantooine, Manaan, Tatooine, Kashyyyk, Korriban, the Leviathan, Lehon, the Star Forge | Peragus, the Harbinger, Telos, Nar Shaddaa, Dxun, Onderon, Dantooine, Korriban, the Ravager, Malachor V |
 | At your side | Carth, Bastila, Mission, Zaalbar, Canderous, HK-47, Jolee, Juhani | Kreia, Atton, Bao-Dur, Mandalore, Visas, the Disciple and others; some parts are played as a teammate |

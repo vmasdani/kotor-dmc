@@ -181,7 +181,7 @@ Sets: blaster, holdout, heavy, ion, sonic, disruptor, bowcaster, assault.
 
 ## Guard on lock-on
 
-With a lightsaber (Revan from Dantooine, Meetra from the one she builds aboard the Ebon Hawk): the blade
+With a lightsaber (KOTOR 1's protagonist from Dantooine, Meetra from the one she builds aboard the Ebon Hawk): the blade
 guard, which parries bolts. Without one, in both games: the energy shield and the drawn blaster. A
 bare-handed duel has neither.
 
