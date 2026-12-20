@@ -389,7 +389,7 @@ s |= set('pmbcl,pmbdl,pmbel,pmbfl,pmbgl,pmbhl,pfbcs,pfbds,pfbes,pfbfs,pfbgs,pfbh
 s.discard('plc_invis')
 print(','.join(sorted(m for m in s if not os.path.exists(os.path.join(a, m + '.json')))))
 print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_smuggler01', 'c_gammorean02', 'c_gammorean03', 'c_gammorean04', 'c_shyrack01', 'c_shyrack02',
-    'pmbc04', 'pmbd01', 'pmbd02', 'pmbe05', 'pmbe07', 'pmbf03', 'pfbc01', 'pfbi02', 'p_trndoshan02', 'pfbd01', 'pfbe01', 'pfbf01', 'pfbg01', 'pfbh01'})))
+    'pmbc04', 'pmbd01', 'pmbd02', 'pmbe05', 'pmbe07', 'pmbf03', 'pfbc01', 'pfbi02', 'p_trndoshan02', 'pfbd01', 'pfbe01', 'pfbf01', 'pfbg01', 'pfbh01', 'n_mandalorian03'})))  # n_mandalorian03: Bendak's armour
 "@ $md2 $KA
   $lifeLines = @($lifeList)
   Slice 89 92 'KOTOR: area people and props'
@@ -462,7 +462,8 @@ if ($need.kotor2 -and $Kotor2Dir) {
   foreach ($m in '004ebo', '006ebo') {
     PS1 'kotor_extract.ps1' @('extract', (Join-Path $Kotor2Dir "modules\${m}_dlg.erf"), (Join-Path $K2 "${m}_mod"), '\.dlg$') | Out-Null
   }
-  PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, (Join-Path $K2 'gbl_mod'), '^visasmarr\.dlg$') | Select-Object -Last 1
+  # global conversations the story plays: Visas's, and the handmaiden's (Telos academy: "Lay down your weapons")
+  PS1 'kotor_extract.ps1' @('extract', $Kotor2Dir, (Join-Path $K2 'gbl_mod'), '^(visasmarr|handmaiden)\.dlg$') | Select-Object -Last 1
   $lists = @(& $Py -c @"
 import json, os, sys
 m = set(); t = set(); d = set(); b = set()
