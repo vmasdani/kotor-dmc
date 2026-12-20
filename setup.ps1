@@ -32,6 +32,8 @@ New-Item -ItemType Directory -Force $E, $A, $T | Out-Null
 
 function Say($m, $c = 'Cyan') { Write-Host $m -ForegroundColor $c }
 function Fail($m) { Write-Host "`nSETUP STOPPED: $m" -ForegroundColor Red; exit 1 }
+# Windows PowerShell reads [ and ] in a path as wildcards: the textures (and more) could not be built from such a folder
+if ($R -match '[\[\]]') { Fail "the mod's folder has [ or ] in its path ($R). Move or rename it (for example C:\Games\kotor-dmc) and build again." }
 # -Auto answers without prompting: $auto is the answer it gives
 function Ask($q, [bool]$auto = $true) {
   if ($Auto) { Say "  $q -> $(if ($auto) { 'yes' } else { 'no' })" 'Gray'; return $auto }
@@ -538,7 +540,8 @@ foreach ($mv in @(@('k1', 'kotor', $KotorDir, 99.2, 'KOTOR: movies'), @('k2', 'k
 Prog 99.5 'Checking'
 Say "`n== Checking"
 $must = 'nero_base.json', 'nero_dmc5.json', 'nero_dmc5_gt.json', 'dante_dmc5.json', 'dante_staff_dmc5.json', 'vergil_dmc5.json', 'v_dmc5.json',
-  'kotor\pmbim.json', 'kotor\anim_male.json', 'kotor\anim_rancor.json', 'kotor\map\m14aa.json', 'audio\bgm.json', 'audio\kvo\kvo.json'
+  'kotor\pmbim.json', 'kotor\anim_male.json', 'kotor\anim_rancor.json', 'kotor\map\m14aa.json', 'audio\bgm.json', 'audio\kvo\kvo.json',
+  'kotor\tex\pmbi01.png', 'kotor\tex\m01aa_01a_lm0.png' # a skin and a room's lightmap: without textures the game is black
 $missing = @($must | Where-Object { -not (Test-Path (Join-Path $A $_)) })
 if ($missing.Count) { Say ('  missing: ' + ($missing -join ', ')) 'Yellow' } else { Say '  all core files present' 'Green' }
 $size = (Get-ChildItem $A -Recurse -File | Measure-Object Length -Sum).Sum

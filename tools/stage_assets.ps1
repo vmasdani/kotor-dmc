@@ -25,9 +25,14 @@ function Run-Tool($script, [string[]]$a) { & powershell -NoProfile -ExecutionPol
 
 # textures in lots of 40: a few hundred full paths on one command line are more than Windows allows
 # (32767 characters; the longer the folder the mod is in, the sooner)
+# A texture that fails is reported, not only the last line of each lot: textures failing unseen left a
+# playtester's game black (rooms are drawn with their lightmaps) with grey characters
 function Convert-Textures([string[]]$files) {
   for ($k = 0; $k -lt $files.Count; $k += 40) {
-    Run-Tool 'kotor_tpc.ps1' (@($texDir) + $files[$k..([Math]::Min($k + 39, $files.Count - 1))]) | Select-Object -Last 1
+    $out = @(Run-Tool 'kotor_tpc.ps1' (@($texDir) + $files[$k..([Math]::Min($k + 39, $files.Count - 1))]))
+    $bad = @($out | Where-Object { "$_" -like 'FAIL *' })
+    if ($bad.Count) { Write-Host "  $($bad.Count) textures failed, e.g. $($bad[0])" -ForegroundColor Yellow }
+    $out | Select-Object -Last 1
   }
 }
 

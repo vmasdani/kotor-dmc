@@ -109,4 +109,5 @@ public static class KTex {
 "@
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
-foreach ($f in $Files) { try { [KTex]::Convert((Resolve-Path $f).Path, $OutDir) } catch { "FAIL $f : $($_.Exception.Message)" } }
+# -LiteralPath: a [ or ] in the folder is part of the name, not a wildcard (a playtester's textures all failed)
+foreach ($f in $Files) { try { [KTex]::Convert((Resolve-Path -LiteralPath $f).Path, $OutDir) } catch { "FAIL $f : $($_.Exception.Message)" } }

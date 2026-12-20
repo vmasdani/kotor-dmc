@@ -13,11 +13,26 @@ const G2K = K2G.clone().invert();
 const TEX_BASE = 'assets/kotor/tex/';
 const texCache = new Map();
 const texLoader = new THREE.TextureLoader();
+// most textures missing = the build's texture step failed (a playtester got a black game with grey people): say so
+const texStat = { ok: 0, miss: 0, told: false };
+function texCount(ok) {
+  texStat[ok ? 'ok' : 'miss']++;
+  if (texStat.told || texStat.miss < 40 || texStat.miss < texStat.ok * 2) return;
+  texStat.told = true;
+  const d = document.createElement('div');
+  d.textContent = 'Most game textures are missing, so areas look black. Run KotorDMC.exe and press "Build game files" again; '
+    + 'if it reports "textures failed", the mod\'s folder path may contain [ or ]: move it (e.g. C:\\Games\\kotor-dmc) and build again.';
+  d.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);max-width:760px;z-index:99999;padding:10px 14px;'
+    + 'background:#3a0d0d;color:#ffd6d6;border:1px solid #c44;border-radius:6px;font:14px sans-serif;cursor:pointer';
+  d.onclick = () => d.remove();
+  document.body.appendChild(d);
+}
 function texture(name) {
   if (!texCache.has(name)) {
     let done;
     const ready = new Promise((res) => { done = res; });
-    const t = texLoader.load(TEX_BASE + name + '.png', () => done(true), undefined, () => {
+    const t = texLoader.load(TEX_BASE + name + '.png', () => { texCount(true); done(true); }, undefined, () => {
+      texCount(false);
       // some rooms name pictures the games never shipped: plain grey, not the black three.js leaves
       const c = document.createElement('canvas'); c.width = c.height = 1;
       const x = c.getContext('2d'); x.fillStyle = '#6a6a6a'; x.fillRect(0, 0, 1, 1);
