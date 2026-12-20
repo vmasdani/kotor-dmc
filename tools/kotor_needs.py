@@ -34,8 +34,12 @@ def erf_names(path):
 def main():
     game, scripts = sys.argv[1:3]
     js = '\n'.join(open(p, encoding='utf-8').read() for p in scripts.split(';'))
-    # an area named in a part (map: 'k2/101per'), or anywhere as a quoted area name (the Bloody Palace's tables)
-    areas = sorted(set(re.findall(r"map: 'k2/(\w+)'", js)) | set(re.findall(r"'k2/(\d{3}[a-z]{3})'", js)))
+    # an area named in a part (map: 'k2/101per'), or anywhere as a quoted area name (the Bloody Palace's tables).
+    # Only names the game has a module for: conversations look the same ('k2/201bay'), and setup stopped on one
+    mods = os.path.join(game, next(f for f in os.listdir(game) if f.lower() == 'modules'))
+    have_mod = {os.path.splitext(f)[0].lower() for f in os.listdir(mods) if f.lower().endswith('.rim')}
+    quoted = {m for m in re.findall(r"'k2/(\d{3}[a-z]{3})'", js) if m in have_mod}
+    areas = sorted(set(re.findall(r"map: 'k2/(\w+)'", js)) | quoted)
     words = {w.lower() for w in re.findall(r"'(?:k2/)?([A-Za-z]\w{2,15})'", js) if not w.lower().startswith('w_')}
     models = words & key_names(os.path.join(game, 'chitin.key'), 2002)
     packs = os.path.join(game, 'TexturePacks')
