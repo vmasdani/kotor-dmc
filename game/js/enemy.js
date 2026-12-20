@@ -28,7 +28,7 @@ export class Trooper {
     this.prev = new THREE.Vector3();
     this.groundY = 0;
     this.hitT = 0;             // time since the last hit (drives the KOTOR flinch clip)
-    this.maxHp = kind.hp || 100;
+    this.maxHp = (kind.hp || 100) * (game.hpMul || 1); // difficulty (main.js DIFFICULTIES)
     this.hp = this.maxHp;
     this.voice = voiceFor(kind.body || 'n_sithsoldier'); // KOTOR combat shouts
     this.shotsFired = 0;
@@ -79,6 +79,7 @@ export class Trooper {
     this.hitT = 0;
     this.flinch = 1;
     this.stun = Math.max(this.stun, h.stun ?? 0.5);
+    if (h.bounce) this.bounce = h.bounce; // bounces off the floor when it lands (update)
     this.dropAim();
     this.yaw = Math.atan2(-h.dir.x, -h.dir.z);
     this.vel.x = h.dir.x * (h.push || 0);
@@ -176,10 +177,17 @@ export class Trooper {
       this.tumble = Math.min(this.tumble + dt * (this.vel.y > 0 ? 4 : 2), this.dead ? 1.5 : 1.2);
       if (this.pos.y <= this.groundY && this.vel.y <= 0) {
         this.pos.y = this.groundY;
-        this.air = false;
-        this.vel.set(0, 0, 0);
-        if (this.tumble > 0.5 || this.dead) { this.downT = 1.3; this.stun = Math.max(this.stun, 1.3); }
-        this.tumble = 0;
+        if (this.bounce && !this.dead) { // ground bounce (h.bounce: Djem So's slams, user): up off the floor again, still open to hits
+          this.vel.set(0, this.bounce, 0);
+          this.bounce = 0;
+          this.stun = Math.max(this.stun, 1);
+          g.fx.sparks?.(this.pos.clone().setY(this.pos.y + 0.2), 0x8a7a6a, 12, 4, 0.2, 0.5);
+        } else {
+          this.air = false;
+          this.vel.set(0, 0, 0);
+          if (this.tumble > 0.5 || this.dead) { this.downT = 1.3; this.stun = Math.max(this.stun, 1.3); }
+          this.tumble = 0;
+        }
       }
     } else {
       const fr = Math.exp(-7 * dt);

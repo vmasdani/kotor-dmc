@@ -5,6 +5,8 @@ natives/x64/animation/player/pl0000/motlist/pl0000_damage.motlist.85
 natives/x64/animation/player/pl0000/motlist/pl0000_devilarms.motlist.85
 natives/x64/animation/player/pl0000/motlist/pl0000_gt_4.motlist.85
 natives/x64/animation/player/pl0000/motlist/pl0000_gt_reinf.motlist.85
+natives/x64/animation/player/pl0000/motlist/pl0000_gt_rocket_p.motlist.85
+natives/x64/animation/player/pl0000/motlist/pl0000_gt_shockw.motlist.85
 natives/x64/animation/player/pl0000/motlist/pl0000_move.motlist.85
 natives/x64/animation/player/pl0000/motlist/pl0000_rq.motlist.85
 natives/x64/animation/player/pl0000/motlist/pl0000_rq_skill.motlist.85

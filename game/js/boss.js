@@ -14,6 +14,7 @@ import { TUNING, gunStagger } from './moves.js';
 import { NERO_BONES, DmcPuppet } from './stick.js';
 import { makeLaser, setLaser } from './enemy.js';
 import { voiceFor } from './audio.js';
+import { teamArmor } from './loadout.js';
 
 const _v = new THREE.Vector3(), _dA = new THREE.Vector3(), _dB = new THREE.Vector3();
 const LIGHT = ['c2d2', 'f2d1'];     // recoil and recover
@@ -178,9 +179,11 @@ export class Fighter {
     this.fig = { group: this.group }; // same shape as Trooper (clip browser hides enemies via fig.group)
     this.home = this.pos.clone();
     this.yaw = this.homeYaw = yaw;
-    this.model = new KModel(K[cfg.body], cfg.head ? K[cfg.head] : undefined);
+    // a teammate in a soldier chapter wears that chapter's armour (loadout.js teamArmor), if its body was built
+    const dress = game.campaignId ? teamArmor(game.campaignId, cfg.body) : null, body = dress && K[dress.body] ? dress.body : cfg.body;
+    this.model = new KModel(K[body], cfg.head ? K[cfg.head] : undefined);
     this.group.add(this.model.root);
-    this.model.retexture(cfg.tex); // appearance.2da skin variant (chieftain, Sith officer armour...)
+    this.model.retexture(body !== cfg.body ? dress.tex : cfg.tex); // appearance.2da skin variant (chieftain, Sith officer armour...)
     if (cfg.scale) this.model.root.scale.setScalar(cfg.scale);
     this.anim = new KAnimator(this.model, K[cfg.anim]);
     // only the attacks / recoils this animation set has
@@ -212,7 +215,7 @@ export class Fighter {
     const lib = game.lib;
     if (cfg.dmc && lib?.banks && cfg.dmc.every((m) => m.seq.every((c) => lib.get(c.bank, c.clip)))) this.puppet = new DmcPuppet(lib, this.model, this.group);
     this.mats = this.model.materials.filter((m) => m.emissive);
-    this.maxHp = cfg.hp;
+    this.maxHp = cfg.ally ? cfg.hp : cfg.hp * (game.hpMul || 1); // difficulty (main.js DIFFICULTIES): enemies only
     this.hp = this.maxHp;
     // KOTOR combat voice set (party barks, enemy shouts)
     this.voice = cfg.voice || voiceFor(cfg.body);
@@ -264,6 +267,7 @@ export class Fighter {
     this.poise += h.dmg;
     // gun turrets are bolted to the floor (user: they moved when hit): no turning, staggering or flying
     if (this.cfg.fixed && this.hp > 0) return;
+    if (h.bounce) this.bounce = h.bounce; // bounces off the floor when he lands (update)
     if (h.gun && !h.heavy && !this.air && this.hp > 0 && !gunStagger(this, this.game.time)) return;
     if (h.dir && !this.cfg.fixed) this.yaw = Math.atan2(-h.dir.x, -h.dir.z); // turn into the blow
     // launchers (High Roller, Buster slam...) throw him up; air hits keep him juggled
@@ -516,7 +520,13 @@ export class Fighter {
       if (gy !== null) this._floorY = gy;
       const floor = gy ?? this._floorY ?? this.pos.y; // off the walkmesh: the last floor, not the spot in the air
       if (gy !== null) this.game.world.underCeiling(this.pos, this.vel, gy, this.prev.y, dt);
-      if (this.pos.y <= floor && this.vel.y <= 0) {
+      if (this.pos.y <= floor && this.vel.y <= 0 && this.bounce && !this.dead) { // ground bounce (h.bounce: Djem So's slams, user)
+        this.pos.y = floor;
+        this.vel.set(0, this.bounce, 0);
+        this.bounce = 0;
+        this.game.fx.sparks?.(this.pos.clone().setY(this.pos.y + 0.2), 0x8a7a6a, 12, 4, 0.2, 0.5);
+        this._set('air', 'g1y1', { loop: false, speed: 1.2, blend: 0.05, restart: true });
+      } else if (this.pos.y <= floor && this.vel.y <= 0) {
         this.pos.y = floor;
         this.air = false;
         this.vel.set(0, 0, 0);

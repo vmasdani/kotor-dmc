@@ -32,13 +32,16 @@ games' own enemies, in their own areas, in your browser.
 
 - **Story campaigns for both games** (see the table below). Each chapter follows the game's own
   mission: objectives in order, checkpoints, a mission rank at the end.
+- **A Bloody Palace for each game:** 101 floors through the game's planets, a boss every ten floors,
+  the Ebon Hawk as the rest area (see [Bloody Palace](#bloody-palace)).
 - **KOTOR's own places and people.** The games' areas, characters, loading screens, music and rendered
   movies, converted from your install.
 - **The games' conversations.** Their lines and voice-over, with KOTOR's cameras and gestures, and the
   reply list shown the way the games show it.
 - **Devil May Cry combat.** Launchers, air combos, lock-on, guards and parries, charged shots, a style
   rank that climbs as you vary your moves.
-- **Eight styles** on the D-pad (below), switched in the middle of a combo.
+- **Eight styles** on the D-pad (below), switched in the middle of a combo, and Nero's Devil
+  Breakers as vambraces.
 - **Soldier, then Jedi.** Revan starts without the Force: vibroblade, blaster, a small droid that stops
   bolts; later the lightsaber and Force powers. The Exile has the Force from the first chapter and
   earns her lightsaber on the way.
@@ -58,6 +61,7 @@ games' own enemies, in their own areas, in your browser.
 | Worlds | Taris, Dantooine, Manaan, Tatooine, Kashyyyk, Korriban, the Leviathan, Lehon, the Star Forge | Peragus, the Harbinger, Telos, Nar Shaddaa, Dxun, Onderon, Dantooine, Korriban, the Ravager, Malachor V |
 | At your side | Carth, Bastila, Mission, Zaalbar, Canderous, HK-47, Jolee, Juhani | Kreia, Atton, Bao-Dur, Mandalore, Visas, the Disciple and others; some parts are played as a teammate |
 | Final enemy | Darth Malak | Darth Traya |
+| Bloody Palace | Taris to the Star Forge, then Malak | Peragus to the Jedi Council chamber on Coruscant, then Traya |
 | Needs | KOTOR 1 and Devil May Cry 5 | KOTOR II as well (optional) |
 
 Pick the game on the first screen. Each has its own menu, its own save and its own Continue. Without
@@ -74,8 +78,25 @@ KOTOR II installed, the KOTOR 1 side is complete on its own.
 7. **Form VII: Juyo**, Vergil (Force Edge): two sabers, maximum power
 8. **Echani**, Dante (Balrog): unarmed
 
+**Nero's vambraces** (DMC5's Devil Breakers): **Overture** (a lightning punch), the **Seeker Remote**
+(Punch Line: a droid you send at enemies and call back) and **Gerbera** (a shockwave that stuns and
+cancels any move). Choose which to carry in **Loadout** (or in a Bloody Palace rest area).
+
 In the campaign, styles and outfits unlock chapter by chapter, each new style with a short tutorial.
 To have everything from the start: **Loadout > Campaign: Unlock all**.
+
+## Bloody Palace
+
+A survival mode for each game, from the main menu: 101 floors of fights in the game's own areas.
+
+- Ten floors a planet, each with its music, and a boss on every tenth floor. Floor 101 is the
+  game's last fight.
+- After each boss, a rest area aboard the Ebon Hawk: change outfit, styles, lightsaber colour and
+  vambraces, then walk into the portal for the next floor.
+- Everything is unlocked from the first floor. You fight alone.
+- Dying costs nothing but time: you get up on the same floor and carry on.
+- Every floor saves as it starts: **Continue** picks the run up again. **Stage select** starts
+  from any ten floors.
 
 ## How to play
 

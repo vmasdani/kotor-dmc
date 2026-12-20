@@ -470,8 +470,8 @@ export class StickFigure {
         const s = this._extStep(b.scale.z, lit, inCombat, p === k.sword);
         b.scale.z = Math.max(s, 1e-4);
         b.visible = s >= 0.02;
-        // Force Charge move: thicker, hotter blade + bright recoloured trail
-        const th = this.forceMove ? 1.45 : 1;
+        // Force Charge move: a bright recoloured trail; the blade keeps its size (user: no glowing blade, only the hand)
+        const th = 1;
         b.scale.x += (th - b.scale.x) * 0.3; b.scale.y += (th - b.scale.y) * 0.3;
         // noOffTrail (Force Edge's Combo A, user): only Force Edge swings, so no trail off the Yamato hand
         const offQuiet = this.noOffTrail && this.dualSabers && p === k.sword3;
@@ -606,7 +606,8 @@ export class StickFigure {
     // Overcharge (soldier: no Force powers, vibroblades): the same scanline / bloom shell, in red,
     // by charge level, blazing during a charged move and on each rev (user). Lightsabers keep their
     // own Force Charge look (no shell)
-    const ocWant = this.redCharge ? (this.forceMove ? 1.3 : (this._exLv || 0) ? 0.3 + 0.2 * this._exLv : 0) + 1.2 * (this._revP || 0) : 0;
+    // (user, later) no more: the charge shows on the hand only (setExceed), so the shell stays off
+    const ocWant = 0;
     this._ocK = (this._ocK || 0) + (ocWant - (this._ocK || 0)) * Math.min(1, dt * 14);
     const on = this._tbK > 0.01, ocOn = this._ocK > 0.01;
     for (const p of [k.swordMain, k.swordY, k.sword2, k.sword3, k.swordLong]) {
@@ -679,23 +680,14 @@ export class StickFigure {
     return out.set(ox, oy, oz).applyMatrix4(this.world[i]).applyMatrix4(this.skel.matrixWorld);
   }
 
-  // Force Charge: weapon (saber hilt / vibroblade) glows and the weapon hand gets a pulsing
-  // Force aura, stronger per level (0-3)
-  // one Exceed rev: weapon and hand flare up in the charge colour, then settle (_updateBlades)
+  // Force Charge / Overcharge: the weapon hand gets a pulsing aura, stronger per level (0-3). (user: the
+  // weapon itself no longer glows, only the hand)
+  // one Exceed rev: the hand flares up in the charge colour, then settles (_updateBlades)
   revPulse() { this._revP = 1; }
   _stepRevPulse(dt) {
     if (!(this._revP > 0) || !this.k) return;
     this._revP = Math.max(0, this._revP - dt * 2.5);
     const lv = this._exLv || 0, p = this._revP;
-    const col = this.redCharge ? 0xff3a1a : 0x4a8cff;
-    for (const w of [this.k.swordMain, this.k.swordY, this.k.sword2, this.k.sword3]) {
-      if (this.redCharge && !(w && w.userData.blades && w.userData.blades.length)) continue; // vibroblade: shell flare instead
-      for (const m of (w && w.userData.kmodel && w.userData.kmodel.materials) || []) {
-        if (!m.emissive) continue;
-        if (!lv) m.emissive.setHex(col);
-        m.emissiveIntensity = (lv ? 0.6 + 0.4 * lv : 0) + 2.2 * p;
-      }
-    }
     this._handGlow('swordHook', this.redCharge ? 0xff4a2a : 0x6fb0ff, Math.max(this.forceMove ? 1 : lv / 3, p));
     if (p === 0) this.setExceed(lv); // back to the steady per-bar glow
   }
@@ -707,21 +699,13 @@ export class StickFigure {
   }
   tomboyFlare(k = 1) { this._tbFlare = Math.max(this._tbFlare || 0, k); }
   setExceed(level) {
-    const c = (this.redCharge ? [0x000000, 0xff2a10, 0xff4a20, 0xffb090] : [0x000000, 0x3a7dff, 0x5a9cff, 0xbfe0ff])[level] ?? 0;
     if (this.k) {
-      for (const p of [this.k.swordMain, this.k.swordY, this.k.sword2, this.k.sword3]) {
-        // Overcharge on a vibroblade: the red shell shows the level instead (_stepTomboy)
-        const shell = this.redCharge && !(p && p.userData.blades && p.userData.blades.length);
-        for (const m of (p && p.userData.kmodel && p.userData.kmodel.materials) || []) {
-          if (m.emissive) { m.emissive.setHex(c); m.emissiveIntensity = level && !shell ? 0.6 + 0.4 * level : 0; }
-        }
-      }
+      // (user) the hand alone shows the charge: the weapon's own glow (emissive, Overcharge's red shell) is gone
       this._exLv = level;
       this._handGlow('swordHook', this.redCharge ? 0xff4a2a : 0x6fb0ff, this.forceMove ? 1 : level / 3);
       return;
     }
-    this.sword.userData.blade.material.emissive.setHex(c);
-    this.sword.userData.blade.material.emissiveIntensity = level ? 1.5 : 0;
+    this._exLv = level; // the stand-in stick sword: no glow either
   }
 }
 

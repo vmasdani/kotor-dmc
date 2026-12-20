@@ -4,12 +4,12 @@
 import { SAP, breakerSap } from './eshield.js';
 import { STYLES, styleAt } from './loadout.js';
 import * as THREE from 'three';
-import { Animator } from './anim.js';
+import { Animator, FPS } from './anim.js';
 import { StickFigure, NERO_BONES } from './stick.js';
-import { ACTIONS, TUNING, gunStagger, TOMBOY_ACTIONS } from './moves.js';
+import { ACTIONS, TUNING, gunStagger, TOMBOY_ACTIONS, TB_ZIG_MAX } from './moves.js';
 import { SABER_COLORS } from './kotor.js';
 import { phantomCuts, lightningVolley, griffonThunder, griffonStrike, royalFork, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
-import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone } from './specials.js';
+import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone, SeekerRemote, gerberaLaser, gerberaBeam, gerberaRing, gadgetTarget } from './specials.js';
 
 // Blue Rose arm = the weapon arm (32-35 clavicle..hand, fingers 36-51, mount/helper joints
 // 52-55), for shooting on the move
@@ -18,6 +18,35 @@ import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIE
 const PLANT_COOL = [5, 7, 30]; // seconds before the next one can be charged, by the level planted (user: it was too strong)
 const PLANT_HOLD = 1.2; // Nero, hold B: the claw that plants a charge; levels at 1.2 / 2.4 / 3.6 s
 const SHIELD_HOLD = 0.28;
+// Djem So's spinning split bounce, one after another (user: "cannot exploit ground bounce forever"): each bounce goes
+// this much of the first one's height, Nero's and the slammed enemies' alike; past the last he lands as usual. The
+// count starts again once he stands on the floor
+const TB_BOUNCES = [1, 0.75, 0.55, 0.4];
+// Nero's vambraces (user: DMC5's Devil Breakers, renamed; in code "gadgets"): B uses the one on his arm, the gadget button
+// (input.js) changes it, in this order. Options > Player has the one he starts with (GADGET_KEY). Punch Line is the
+// Seeker Remote (user). GADGET_ICONS: KOTOR 1's own pictures (setup.ps1, game/assets/kotor/ui): the Force Lightning
+// power and the beam; the Seeker Remote's is a picture of the remote droid itself (user), drawn at load (main.js droidIcon)
+export const GADGETS = ['overture', 'punchline', 'gerbera'];
+export const GADGET_NAMES = { overture: 'Overture', punchline: 'Seeker Remote', gerbera: 'Gerbera' };
+export const GADGET_ICONS = { overture: 'ip_lightning', punchline: 'i_droidac', gerbera: 'i_beam' };
+// v2: the Seeker Remote became the default (user), over a choice saved before
+export const GADGET_KEY = 'kotordmc.gadget.v2';
+// the vambraces carried (user: choose what to equip, as DMC5's Devil Breakers; campaign and Bloody Palace alike):
+// the switch button goes through these only. Never none: the last one can't be put away
+export const GADGET_SET_KEY = 'kotordmc.gadgetSet.v1';
+export const equippedGadgets = () => {
+  const s = (localStorage.getItem(GADGET_SET_KEY) || '').split(',');
+  const on = GADGETS.filter((g) => s.includes(g));
+  return on.length ? on : [...GADGETS];
+};
+export function toggleGadget(id) {
+  const on = equippedGadgets();
+  if (on.includes(id) && on.length === 1) return false;
+  localStorage.setItem(GADGET_SET_KEY, GADGETS.filter((g) => (g === id ? !on.includes(g) : on.includes(g))).join(','));
+  return true;
+}
+// nothing picked: the Seeker Remote (user: the default vambrace everywhere), if carried
+export const defaultGadget = () => { const v = localStorage.getItem(GADGET_KEY), on = equippedGadgets(); return on.includes(v) ? v : on.includes('punchline') ? 'punchline' : on[0]; };
 const GUN_ARM = Array.from({ length: 24 }, (_, i) => 32 + i);
 // Dante aims Ebony & Ivory with both arms (5-28 and 32-55)
 const BOTH_ARMS = [...Array.from({ length: 24 }, (_, i) => 5 + i), ...GUN_ARM];
@@ -55,7 +84,8 @@ const GUARDS = {
 export const FORMS = {
   soresu: { name: 'Nero · Form III: Soresu (balanced)', color: '#7dff8a', dealt: 1, air: 1, taken: 0.75, speed: 1, jump: 1, guardAll: true },
   djemso: { name: 'Nero · Form V: Djem So (brute)', color: '#ffb347', dealt: 2.4, air: 1.8, taken: 0.95, speed: 1, jump: 1,
-    tomboy: true }, // Tomboy clips at their own speed (user: the slow-to-fast ramp was too slow; rampSwing kept for forms with ramp)
+    tomboy: true }, // Tomboy clips at their own speed (user: the slow-to-fast ramp was too slow; rampSwing kept for forms with ramp).
+  // The combo now speeds up swing by swing instead (user: slow first, then fast; moves.js TB_SPEED)
   // autoBlock (user, Shii-Cho's bonus): blaster bolts are stopped from every side with or without
   // (a saber deflects them back; without one a floating droid just stops them: updateGuardDroid)
   shiicho: { name: 'Dante · Form I: Shii-Cho (crowds)', color: '#ffd166', dealt: 0.9, air: 1.1, taken: 1, speed: 1.1, jump: 1.1,
@@ -170,6 +200,7 @@ export class Player {
     this.buffer = null;
     this.setForm(STYLE_FORM[game.moveset] || 'soresu');
     this.loco = '';
+    this.gadget = defaultGadget();
     this.gunHeld = 0;
     this.aimStance = false;    // locked on: blaster drawn (updateAimStance)
     this.lastHitTime = -10;
@@ -271,7 +302,9 @@ export class Player {
     // lock-on held with nothing to lock onto still counts (strafe, keep facing, lock-on commands
     // like Streak / High Roller): combos can be practised without enemies
     this.lockHeld = input.down('lock');
-    if (input.down('lock')) {
+    // Djem So (user): RB is only the modifier for its Y moves: no target locked, so no lock marker and
+    // no camera change (updateCamera follows p.locked), and no strafing (updateFree)
+    if (input.down('lock') && !this.tbNoLock()) {
       if (!this.locked || !this.locked.targetable) this.locked = g.pickTarget(this.pos, this.facing(), TUNING.lockRange, -1);
     } else this.locked = null;
 
@@ -406,7 +439,11 @@ export class Player {
     }
     // Nero, B (user): it acts as the button is let go. A tap: Overture, Soresu's lock-on Snatch. Charged for
     // PLANT_HOLD s or longer, lock-on or not, the claw: he lunges, plants a charge on an enemy within reach and kicks off
-    const neroB = g.moveset === 'nero';
+    // Djem So (user): the sword only. B, X (shot, charge shot), RT (Buster) and the blaster aim do
+    // nothing; Y, jump and the dodges stay
+    const swordOnly = this.tbNoLock();
+    const neroB = g.moveset === 'nero' && !swordOnly;
+    if (neroB && input.pressed('gadget')) this.cycleGadget();
     if (input.pressed('devil')) this._plantWant = this._plantT = 0; // _plantT: when this press planted
     if (neroB && input.down('devil')) {
       const before = this.devilHeld || 0;
@@ -435,6 +472,7 @@ export class Player {
     if (input.pressed('melee')) this._meleePressT = g.time; // def.follow: a fresh press is not a hold
     for (const n of ['melee', 'gun', 'devil', 'jump', 'buster']) {
       if (niman && (n === 'melee' || n === 'gun')) continue; // cast on release (updateNimanInput)
+      if (swordOnly && n !== 'melee' && n !== 'jump') continue;
       // act / pr: which move was playing and how far, for pause combos
       const mk = () => ({ n, t: g.time, cmd: cmdNow, lock: this.lockHeld, act: this.action, pr: this.action ? this.anim.progress : -1, circle: n === 'devil' && g.time - (this._circleAt ?? -9) < 1.2 });
       if (n === 'devil' && danteB) {
@@ -465,7 +503,7 @@ export class Player {
     // Blue Rose charge shot: hold gun; levels at 1.6 / 3.2 / 4.8 s, fire on release
     // Dante's Ebony & Ivory (user): the same, sooner
     const step = this.rapidGuns ? VOLLEY_STEP : CHARGE_STEP;
-    if (input.down('gun') && (g.moveset === 'nero' || this.rapidGuns)) {
+    if (input.down('gun') && (g.moveset === 'nero' || this.rapidGuns) && !swordOnly) {
       const before = chargeLevel(this.gunHeld, step);
       this.gunHeld += dt;
       if (chargeLevel(this.gunHeld, step) > before) g.audio.sfx('parryBlast', 0.35, 1.3 + 0.2 * before, 0); // level-up ping
@@ -486,8 +524,9 @@ export class Player {
     const nim = g.moveset === 'niman';
     const cool = Math.max(0, (this._plantReady || 0) - g.time), coolOf = this._plantCool;
     const nimX = nim && this.vHold?.gun != null ? g.time - this.vHold.gun : 0;
-    g.chargeHud(g.moveset === 'nero' || this.rapidGuns ? this.gunHeld : nim ? nimX : null, nim ? X_STEP : step, g.moveset === 'nero' ? this.devilHeld || 0 : null,
-      PLANT_HOLD, cool, coolOf);
+    // Djem So (user): neither the shot nor the bomb indicator, its X and B do nothing
+    g.chargeHud(swordOnly ? null : g.moveset === 'nero' || this.rapidGuns ? this.gunHeld : nim ? nimX : null, nim ? X_STEP : step, g.moveset === 'nero' && !swordOnly ? this.devilHeld || 0 : null,
+      PLANT_HOLD, cool, coolOf, GADGET_NAMES[this.gadget], this.gadget);
     // charging: the gun hand glows, brighter per charge level
     // charge shot hand glow: blue while charging to level 1, then purple at 2, red at 3 (user)
     // (Niman's casting hand glows in updateNimanInput)
@@ -506,9 +545,12 @@ export class Player {
     if (pk || this._pk) this.fig.setGunGlow?.(plv ? 0.6 + 0.2 * plv + 0.2 * Math.sin(g.time * 30) : pk * 0.5, [0x7fc8ff, 0x7fc8ff, 0xb05aff, 0xff3a3a][plv]);
     this._pk = pk;
     this.fig.forceMove = !!(this.action && this.def && this.def.exceed);
-    if (this.action && this.def && this.def.kind === 'melee' && !this.def.through) this.keepInFront(dt);
+    // passThrough (Djem So's Tomboy Streak, user): Nero goes through the enemy, who must not be shoved ahead of him
+    if (this.action && this.def && this.def.kind === 'melee' && !this.def.through && !this.def.passThrough) this.keepInFront(dt);
     this.updateDash(dt);
     this.updateLunge(dt);
+    this.updateTbBounce(dt);
+    this.updateSlamFx(dt);
     this.updateTrailDash();
     this.updateOverlayShot();
     this.updateAimStance();
@@ -573,7 +615,30 @@ export class Player {
     if (S.moveset !== 'nero') return; // one form each
     if (this.form === S.form) return;
     this.setForm(S.form, true);
-    if (id === 'djemso' && !this.action) this.startAction('tomboyStart');
+    if (id === 'djemso') this.tomboySwitch();
+  }
+  // Tomboy switch (user: like DMC5's, the limiter release stuns the enemies around it, on the ground
+  // or mid-air). The activation clip plays when free (or past a move's cancel point); the blast comes
+  // either way, at most once in 3 s (switching back and forth is no stun-lock)
+  tomboySwitch() {
+    const g = this.game, air = !this.onGround, d = this.def;
+    if (!this.action || (d && d.cancel < 1 && this.anim.progress >= d.cancel)) this.startAction(air ? 'tomboyStartAir' : 'tomboyStart');
+    if (g.time < (this._tbBlastT ?? -9)) return;
+    this._tbBlastT = g.time + 3;
+    // (user) a small, quiet blast: 4 m, faint ring, low sound
+    const R = 4, chest = this.pos.clone().setY(this.pos.y + 1.1);
+    if (air) { g.fx.exceedBurst?.(chest, 0.9, 1, true); g.fx.flash(chest, 0xff8a30, 0.9); }
+    else g.fx.groundQuake(this.pos, 0xff8a30, R, 0.3);
+    this.fig.tomboyFlare?.(0.7);
+    g.audio.sfx('blastPower', 0.2, 0.8);
+    g.shake(0.12);
+    for (const e of g.enemies) {
+      if (!e.hittable || (e.cfg && e.cfg.ally)) continue;
+      _h.subVectors(e.pos, this.pos).setY(0);
+      const dist = _h.length();
+      if (dist > R || Math.abs(e.pos.y - this.pos.y) > (air ? 4 : 2.5)) continue;
+      e.takeHit({ dmg: 0, dir: dist > 0.01 ? _h.divideScalar(dist).clone() : this.facing().clone(), push: 3, stun: 1.8 });
+    }
   }
   setForm(f, announce = false) {
     this.form = FORMS[f] ? f : 'soresu';
@@ -791,7 +856,7 @@ export class Player {
       return;
     }
 
-    if (this.lockHeld) {
+    if (this.lockHeld && !this.tbNoLock()) {
       if (this.locked) this.faceToward(this.locked.pos, TUNING.turnRate * dt);
       if (mag > 0.15) {
         this.pos.addScaledVector(dir, TUNING.strafeSpeed * dt); // |dir| = stick magnitude
@@ -849,6 +914,14 @@ export class Player {
           this._pauseNext = null;
           if (this.startAction(g.time < pn.from ? pn.next : pn.name)) return true;
         }
+        // Djem So = DMC5's Tomboy (user): its own moves only, nothing from Soresu (no High Roller,
+        // Shuffle, Payline, pause combos), and no stick direction needed. Ground: Y = the Tomboy
+        // combo, lock-on + Y = Tomboy Streak (zigzags on through the enemies in reach, launching
+        // each). Air: Y = the spin, Y again = Tomboy Split; lock-on + Y = the spinning split
+        if (g.moveset === 'nero' && this.formDef.tomboy) {
+          if (air) return this.startAction(b.lock ? 'tbWaza' : 'air1');
+          return this.startAction(b.lock ? 'streak' : 'combo1');
+        }
         // Echani (DMC5 Balrog's commands): lock-on + back + Y = switch mode (both modes). Kick:
         // air Y = Friction (homing dive), lock-on + forward + Y = Updraft, back-forward + Y =
         // Whirlwind Kick
@@ -884,11 +957,7 @@ export class Player {
         this.chargeLv = lv;
         // the DMC5 charge-shot clip hops the feet off the ground with the recoil: plant the legs
         // in the battle idle stance on the ground
-        if (!air) {
-          const ib = g.bindings.battleIdle || g.bindings.idle;
-          const ic = ib && g.lib.get(ib.bank, ib.clip);
-          if (ic && this.anim.playOverlay(ic, LOWER_BODY, 0.06, true, true)) this.anim.ov.legs = true;
-        }
+        if (!air) this.plantLegs();
         const n = this.def.volley?.[lv - 1]; // Dante: so many bolts, spread over the clip
         this.def = n ? { ...this.def, dmg: this.def.volleyDmg[lv - 1], shots: Array.from({ length: n }, (_, i) => 0.1 + 0.65 * i / n), name: 'Charged Volley ' + 'I'.repeat(lv) }
           : { ...this.def, dmg: this.def.dmg * CHARGE_MUL[lv], push: this.def.push * (0.8 + 0.2 * lv), name: 'Charge Shot ' + 'I'.repeat(lv) };
@@ -962,6 +1031,9 @@ export class Player {
           // behind Dante; neutral lock-on + B too
           return this.summonLunge();
         }
+        // Gerbera with the stick: the dodge (locked on: back or to the side; forward stays the Snatch)
+        if (g.moveset === 'nero' && this.gadget === 'gerbera' && !b.plant && this.moveDir.length() > 0.3
+          && (!b.lock || b.cmd === 'back' || b.cmd === 'left' || b.cmd === 'right')) return this.gerberaDodge(air);
         // Snatch: Nero's Soresu only
         if (b.lock && g.moveset === 'nero' && !this.formDef.tomboy && !b.plant) {
           if (this.startAction('snatch')) return true;
@@ -989,6 +1061,23 @@ export class Player {
         // Nero as a soldier (no Force yet, user): B deploys a drone that throws the electric strike,
         // the same Overture move (devilUpdate: the lightning comes from the drone)
         if (g.moveset === 'nero') {
+          // the other gadgets: the Break Age when held (the press is spent: _plantT), else the plain move
+          const gd = this.gadget;
+          // B while the Seeker Remote is out (user): it comes back. Held B still sends it in for the Break Age
+          if (gd === 'punchline' && !b.plant && this.remote && !this.remote.dead && !this.remote.home && !this.remote.ram) {
+            this.remote.recall();
+            g.audio.sfx('mineBeep', 0.4, 1.2, 0);
+            return true;
+          }
+          if (gd === 'punchline' || gd === 'gerbera') {
+            const n = gd === 'punchline' ? (b.plant ? 'punchMax' : 'punchLine') : b.plant ? 'gerberaBeam' : 'gerbera';
+            const ok = !!((air && this.startAction(n + 'Air')) || this.startAction(n));
+            if (ok && b.plant) this._plantT = g.time;
+            // the Seeker Remote's launch (user: the clip's legs looked wrong): the legs keep the battle stance and he
+            // stays where he is, as for the charge shot
+            if (ok && !air && gd === 'punchline') this.plantLegs();
+            return ok;
+          }
           if (b.plant) { // held: the claw (devilUpdate)
             if (this.locked && this.locked.hittable) this.faceToward(this.locked.pos);
             return !!((air && this.startAction('clawAir')) || this.startAction('claw'));
@@ -1054,7 +1143,7 @@ export class Player {
     // the whole time lock-on is held, target or not, jumping too (user: after a shot the sword came back
     // into the hand). Yamato keeps the sheathed blade in hand and walks like Vergil (user)
     const gunGuard = this.lockHeld && !this.dead && !this.fig.noGun && !this.fig.bare && !this.saberGuard
-      && this.game.moveset !== 'yamato' && this.game.moveset !== 'niman' && !this.game.story?.fists;
+      && this.game.moveset !== 'yamato' && this.game.moveset !== 'niman' && !this.game.story?.fists && !this.tbNoLock(); // Djem So: no blaster
     const want = gunGuard && !this.action && !this.ovShot;
     // a roll or dodge: the blaster stays in the hand, unaimed
     this.gunLoose = gunGuard && this.def?.kind === 'evade';
@@ -1099,6 +1188,9 @@ export class Player {
     // Djem So form = the Tomboy moveset: its clips and timings over Nero's defs
     const tb = this.formDef.tomboy && this.game.moveset === 'nero' ? TOMBOY_ACTIONS[name] : null;
     const base = tb ? { ...(ACTIONS[name] || {}), ...tb } : ACTIONS[name];
+    // (user) Tomboy a bit stronger: each hit slightly above Soresu's Red Queen hit (a swing ~11.5 against 9-11),
+    // the payoff coming from the heavy strike itself (hit pause, flare). x1.2 on top of the form's x2.4
+    if (tb && base.dmg) base.dmg *= 1.2;
     if (!base) return false;
     // Middle Break (def.barrage): not while its barrage runs, nor for 1 s after it ends (user)
     if (base.barrage && ((this.barrages && this.barrages.length) || this.game.time < (this._barrageReady || 0))) return false;
@@ -1173,6 +1265,7 @@ export class Player {
     this.action = name;
     this.def = def;
     this._landed = false;   // def.thenOnHit: did this move connect
+    this._selfLaunched = false; // def.selfLaunchAt done
     this._flareDone = false; // def.flareAt fired
     this._pauseNext = null; // def.pauseAfter window (a new move closes it)
     this.hitSet.clear();
@@ -1191,6 +1284,10 @@ export class Player {
     this.loco = '';
     if (def.kind === 'evade' || def.iframes) this.iframes = def.iframes; // (+ Dance Macabre's dash)
     if (def.iframesAll) this.iframes = 1.2;
+    // Djem So (user: "able to change direction the next attack"): each new Tomboy move turns to where the stick points
+    // as it starts (the Streak then looks for its enemy that way); with the stick at rest, magnetism as usual
+    const tbTurn = this.formDef.tomboy && g.moveset === 'nero' && def.kind === 'melee' && !def.tbCutPhase && this.moveDir.length() > 0.3; // not the Streak's cut, mid-move
+    if (tbTurn) this.yaw = Math.atan2(this.moveDir.x, this.moveDir.z);
     // Rapid Slash: dash through the target to a point past it (or straight ahead)
     if (def.through && !this.dashTo) {
       const t = this.locked || g.pickTarget(this.pos, this.facing(), 12, 0.3);
@@ -1204,9 +1301,47 @@ export class Player {
       if (name !== 'streakSlash') { this._dashT0 = this.game.time; this._dashRel = false; }
       this.dashTo = new THREE.Vector3(this.pos.x + ff.x * len, this.pos.y, this.pos.z + ff.z * len);
     }
+    // def.tbDash (Djem So's Tomboy Streak, user: like DMC5's, one enemy only): slide THROUGH the target
+    // to 1.6 m past it over the start clip; the cut launches it (tbSingle, syncLaunch: Nero rises too).
+    // The air passes (def.air, _tbZig: updateAction) go back through the same enemy at its height,
+    // each one angled 50 degrees the other way past it, so the path zigzags. Fresh: the enemy ahead
+    // (Djem So never locks on); nobody: a short step forward. An orange streak marks each leg
+    if (def.tbDash) {
+      const zig = this._tbZig && this._tbT && !this._tbT.dead;
+      this._tbZig = false;
+      if (!zig) { this._tbz = { n: 0, side: 1 }; this._tbQ = null; this._tbStartT = g.time; } // _tbStartT: the starting press isn't a second one
+      const t = zig ? this._tbT : g.pickTarget(this.pos, this.facing(), 10, 0);
+      this._tbz.n++;
+      this._tbT = t;
+      if (t) this.faceToward(t.pos);
+      const ff = this.facing();
+      let to;
+      if (t) {
+        const dt0 = Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
+        if (zig) { // past the enemy, turned off the line of approach
+          const a = 0.87 * (this._tbz.side = -this._tbz.side), c = Math.cos(a), sn = Math.sin(a);
+          const ox = ff.x * c + ff.z * sn, oz = -ff.x * sn + ff.z * c;
+          // and up / down in turn (user: the chain zigzags on the diagonal): each leg crosses the enemy from above to
+          // below it or back, never into the floor
+          const dy = this._tbz.side > 0 ? 1.3 : -1.3;
+          to = new THREE.Vector3(t.pos.x + ox * 1.8, Math.max(this.groundY + 0.3, t.pos.y + dy), t.pos.z + oz * 1.8);
+        } else {
+          const d = Math.min(13, dt0 + 1.6);
+          to = new THREE.Vector3(this.pos.x + ff.x * d, this.pos.y, this.pos.z + ff.z * d);
+        }
+      } else to = new THREE.Vector3(this.pos.x + ff.x * 2.5, this.pos.y, this.pos.z + ff.z * 2.5);
+      const d = Math.hypot(to.x - this.pos.x, to.z - this.pos.z);
+      if (d > 0.2) {
+        // fly: an air pass also moves to the enemy's height (updateDash), falling held off meanwhile
+        // an air pass flies slower (user: the zigzag was too fast): about 14 m/s, 0.2-0.35 s a leg
+        this.zip = { from: this.pos.clone(), to, t: 0, dur: zig ? THREE.MathUtils.clamp(d / 14, 0.2, 0.35) : Math.min(0.28, Math.max(0.08, d / 34)), fly: !!def.air };
+        if (def.air) this.vel.y = 0;
+        g.fx.dashTrail(this.pos.clone().setY(this.pos.y + 1.1), to.clone().setY(to.y + 1.1), true, true);
+      }
+    }
 
     // magnetism: snap facing toward the locked or nearest enemy in range
-    if (def.magnet) {
+    if (def.magnet && !tbTurn) {
       const t = this.locked || g.pickTarget(this.pos, this.facing(), def.magnet, -0.2);
       if (t) this.faceToward(t.pos);
     } else if ((def.kind === 'gun' || def.kind === 'devil') && this.locked) this.faceToward(this.locked.pos);
@@ -1368,6 +1503,13 @@ export class Player {
   updateAction() {
     this.rampSwing();
     const g = this.game, def = this.def, pr = this.anim.progress;
+    // Gerbera on Nero's arm cuts off whatever is playing (user: "able to cancel ALL moves"): a B press doesn't wait for
+    // the move's cancel window, even an uncancellable one
+    const gb = this.buffer && g.time - this.buffer.t <= TUNING.bufferTime ? this.buffer : null;
+    if (gb && gb.n === 'devil' && g.moveset === 'nero' && this.gadget === 'gerbera' && !this.grabbed) {
+      this.buffer = null;
+      if (this.startFromInput(gb)) return;
+    }
 
     // Drive readied (Y still held after the wind-up): hold the pose, charge up to 2 levels (one
     // per 0.5 s, the blade flashing brighter), cut when Y is let go (or after 1.6 s)
@@ -1444,6 +1586,31 @@ export class Player {
       if (this.startAction(def.follow)) return;
     }
 
+    // Tomboy Streak's inputs (user: a pass only on a press, and no pause to break off). During the
+    // Streak and its zigzag: lock-on button + Y = the next pass back through the enemy (at most
+    // TB_ZIG_MAX in all; past that, or with the enemy gone, the spinning split); Y alone = break off
+    // into the air spin (Y again: Tomboy Split). A press is kept (_tbQ; startAction wipes the buffer
+    // between the dash and the cut) until it can act: Y alone right away on an air dash, anything at a
+    // cut's cancel point (just after its hit). No press by the cut's end: the Streak stops there
+    if (def.tbBreakable && this.input && this.input.pressed('melee') && g.time !== this._tbStartT) this._tbQ = this.lockHeld ? 'cont' : 'spin';
+    if (def.tbBreakable && this._tbQ && (def.tbCutPhase ? pr >= def.cancel : def.air && this._tbQ === 'spin')) {
+      const q = this._tbQ, t = this._tbT;
+      this._tbQ = null;
+      const canZig = def.tbCutPhase && t && !t.dead && t.hittable && this._tbz && this._tbz.n < TB_ZIG_MAX
+        && Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z) < 7;
+      const next = q === 'cont' && canZig ? def.tbAlt : !this.onGround ? (q === 'cont' ? 'tbWaza' : 'air1') : q === 'cont' ? 'streak' : 'combo1';
+      this._tbZig = next === def.tbAlt;
+      if (this.startAction(next)) return;
+      this._tbZig = false;
+    }
+    // def.selfLaunchAt (the Streak's first cut, user): Nero goes up even when nothing was hit (no enemy
+    // around, or out of reach); a hit has already sent him up with it (syncLaunch)
+    if (def.selfLaunchAt != null && pr >= def.selfLaunchAt && this.onGround && !this._selfLaunched) {
+      this._selfLaunched = true;
+      this.onGround = false;
+      this.vel.y = Math.max(this.vel.y, (def.launch || 10) * Math.sqrt(1 / 0.8));
+    }
+
     const b = this.buffer && g.time - this.buffer.t <= TUNING.bufferTime ? this.buffer : null;
     // cancel >= 1 = uncancellable (Streak / Stinger): progress reaches 1 as the clip ends, which
     // would otherwise let a buffered press jump in ahead of the `then` follow-up
@@ -1453,7 +1620,9 @@ export class Player {
       this.buffer = null;
       const sameGround = !!def.air === !this.onGround;
       // (nextAnyCmd: Over Drive goes on even with the stick still held)
-      if (b.n === 'melee' && (def.next || def.pauseNext) && (!b.cmd || def.nextAnyCmd) && sameGround) {
+      // Djem So: lock-on + Y mid-combo is the Streak / spinning split (startFromInput), never the next swing
+      const tbLock = b.lock && this.formDef.tomboy && g.moveset === 'nero';
+      if (b.n === 'melee' && (def.next || def.pauseNext) && (!b.cmd || def.nextAnyCmd) && sameGround && !tbLock) {
         this._chainT0 = g.time; // a combo step from a press: its own hold check (def.follow)
         // pressed after a pause (late in this move) = the pause-combo branch
         const paused = def.pauseNext && def.pauseAt !== undefined && b.act === this.action && b.pr >= def.pauseAt;
@@ -1516,6 +1685,40 @@ export class Player {
     }
   }
 
+  tbNoLock() { return !!this.formDef.tomboy && this.game.moveset === 'nero'; } // Djem So: RB never locks on
+
+  // the Buster's slam reaching the floor: a longer freeze (user), blue shockwave and flash where he lands, the bang
+  slamFx(e) {
+    const g = this.game, col = 0x8fd0ff;
+    g.hitstop = Math.max(g.hitstop, 0.22);
+    const at = e.pos.clone(); at.y = e.groundY ?? g.world.groundAt(e.pos.x, e.pos.z, this.groundY) ?? this.groundY;
+    g.fx.groundQuake(at, col, 3.2, 0.6);
+    g.fx.flash(at.clone().setY(at.y + 0.6), col, 1.1);
+    g.audio.sfx('blastPower', 0.7, 0.8);
+    g.shake(0.6);
+  }
+  // the air Buster's enemy on his way down: the slam when he touches the floor (or dies, or after 1.5 s at most)
+  updateSlamFx(dt) {
+    const s = this._slamFx;
+    if (!s) return;
+    s.t += dt;
+    const e = s.e, floor = e.groundY ?? this.game.world.groundAt(e.pos.x, e.pos.z, this.groundY) ?? this.groundY; // fighters keep no groundY
+    if (s.t > 1.5 || e.removed || e.pos.y - floor < 0.15) { this._slamFx = null; if (!e.removed) this.slamFx(e); }
+  }
+
+  // Djem So's bounce (land): the backwards spin, then the jump clip. A move started meanwhile takes over. Standing on the
+  // floor starts the bounce count again (TB_BOUNCES)
+  updateTbBounce(dt) {
+    if (this.onGround && !this.action) this._tbBounceN = 0;
+    if (!this._tbSpinT) return;
+    if (this.action || this.onGround) { this._tbSpinT = 0; return; }
+    if ((this._tbSpinT -= dt) <= 0) {
+      this._tbSpinT = 0;
+      this.playAnim('jump', { blend: 0.08, start: 10 });
+      this.loco = 'air';
+    }
+  }
+
   // def.lunge (no move uses it now; Tomboy Streak first did, user wanted it airborne): drive forward at lunge m/s until lungeUntil (progress); with a live
   // lock-on target, stop at lungeStop metres from it and, if def.lungeEnd, go straight to def.then
   updateLunge(dt) {
@@ -1543,6 +1746,7 @@ export class Player {
       this.pos.x = z.from.x + (z.to.x - z.from.x) * e;
       this.pos.z = z.from.z + (z.to.z - z.from.z) * e;
       if (this.onGround) this.pos.y = Math.max(this.pos.y, z.from.y + (z.to.y - z.from.y) * e);
+      else if (z.fly) { this.pos.y = z.from.y + (z.to.y - z.from.y) * e; this.vel.y = 0; } // Tomboy Streak's air pass
       this.game.world.constrain(this.pos, _w.set(px, this.pos.y, pz));
       if (k >= 1) this.zip = null;
     }
@@ -1581,37 +1785,40 @@ export class Player {
     if (Math.hypot(this.pos.x - px, this.pos.z - pz) < step * 0.3) done(); // wall
   }
 
-  // combo spacing: during melee moves, enemies that end up inside Revan or behind him (lunging
-  // into him, root motion carrying him past them) are eased back to a spot in front, so the combo
-  // keeps connecting instead of passing through them
+  // combo spacing: during melee moves the player closes on the target instead of the target being moved (user: easing
+  // every enemy near him to a spot in front bunched them all up in one place). The target is the lock-on, or else the
+  // nearest enemy ahead: he turns to it, steps in when it is just out of reach, and backs off when inside it. Nobody
+  // else is touched
   keepInFront(dt) {
-    const g = this.game, f = this.facing();
-    const k = 1 - Math.exp(-dt * 18);
-    for (const e of g.enemies) {
-      if (!e.hittable || e.grabbedBy || e.pull || (e.cfg && (e.cfg.ally || e.cfg.fixed))) continue;
-      const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
-      if (Math.abs(e.pos.y - this.pos.y) > 1.7) continue;
-      const d = Math.hypot(dx, dz);
-      const minD = 0.9 + ((e.cfg && e.cfg.radius) || 0.4);
-      if (d > minD + 0.6) continue;
-      const along = dx * f.x + dz * f.z;       // distance in front (negative = behind)
-      if (d >= minD && along > 0.3 * d) continue; // already in front, not overlapping
-      // target spot: in front at minD, keeping a little of the enemy's sideways offset
-      const side = -dx * f.z + dz * f.x;         // lateral offset (right of facing)
-      const sx = THREE.MathUtils.clamp(side, -0.6, 0.6);
-      const fwd = Math.sqrt(Math.max(0.01, minD * minD - sx * sx));
-      _w.set(this.pos.x + f.x * fwd - f.z * sx, e.pos.y, this.pos.z + f.z * fwd + f.x * sx);
-      const px = e.pos.x, pz = e.pos.z;
-      e.pos.x += (_w.x - e.pos.x) * k;
-      e.pos.z += (_w.z - e.pos.z) * k;
-      g.world.constrain(e.pos, _v.set(px, e.pos.y, pz));
+    const g = this.game;
+    let t = this.locked;
+    if (!t || !t.hittable || (t.cfg && t.cfg.ally) || Math.abs(t.pos.y - this.pos.y) > 1.7) {
+      t = g.pickTarget(this.pos, this.facing(), 3.2, 0.2);
+      if (t && (!t.hittable || (t.cfg && t.cfg.ally) || Math.abs(t.pos.y - this.pos.y) > 1.7)) t = null;
     }
+    if (!t) return;
+    const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z;
+    const d = Math.hypot(dx, dz);
+    const minD = 0.9 + ((t.cfg && t.cfg.radius) || 0.4);
+    if (d < 1e-3 || d > minD + 2.6) return;
+    this.faceToward(t.pos, dt * 14);
+    // in reach: stay; a little further: step in; inside: step out. The step is along the line to him
+    let step = 0;
+    if (d > minD + 0.25) step = Math.min(d - minD - 0.15, dt * 7);
+    else if (d < minD - 0.1) step = -Math.min(minD - d, dt * 6);
+    if (!step) return;
+    const px = this.pos.x, pz = this.pos.z;
+    this.pos.x += (dx / d) * step;
+    this.pos.z += (dz / d) * step;
+    g.world.constrain(this.pos, _v.set(px, this.pos.y, pz));
   }
 
   meleeHits(def) {
     const g = this.game, f = this.facing();
+    // def.tbSingle (Tomboy Streak's cut): only the leg's target, wherever it is around (just passed through)
+    const only = def.tbSingle && this._tbT && !this._tbT.dead ? this._tbT : null;
     for (const e of g.enemies) {
-      if (!e.hittable || this.hitSet.has(e)) continue;
+      if (!e.hittable || this.hitSet.has(e) || (only && e !== only)) continue;
       _v.subVectors(e.pos, this.pos);
       const dy = e.pos.y - this.pos.y;
       _v.y = 0;
@@ -1619,7 +1826,7 @@ export class Player {
       const wide = this.formDef.wide; // Shii-Cho: sweeping swings, longer and wider
       if (d > def.range + 0.4 + (wide ? 0.6 : 0)) continue;
       if (Math.abs(dy) > (def.vReach ?? (def.air ? 2.4 : 1.7))) continue; // vReach: reaches further up / down
-      if (d > 1.2 && _v.dot(f) / d < (wide ? Math.min(def.arc ?? 0, -0.35) : def.arc ?? 0)) continue; // point-blank: any angle connects
+      if (!only && d > 1.2 && _v.dot(f) / d < (wide ? Math.min(def.arc ?? 0, -0.35) : def.arc ?? 0)) continue; // point-blank: any angle connects
       this.hitSet.add(e);
       const dir = d > 0.01 ? _w.copy(_v).divideScalar(d) : _w.copy(f);
       let dmg = def.dmg * this.dmgMul(def);
@@ -1980,6 +2187,7 @@ export class Player {
       this.waves = this.waves.filter((w) => !w.dead);
     }
     if (this.spiral && !this.spiral.dead) this.spiral.update(dt);
+    if (this.remote && !this.remote.dead) this.remote.update(dt);
     if (this.swordShield && !this.swordShield.dead) this.swordShield.update(dt);
   }
 
@@ -2218,9 +2426,127 @@ export class Player {
     if (def.air) { this.vel.set(-f.x * 5, 4.5, -f.z * 5); } // thrown back off the enemy
   }
 
+  // the legs held in the battle idle stance under an upper-body move (charge shot, Seeker Remote)
+  plantLegs() {
+    const g = this.game, ib = g.bindings.battleIdle || g.bindings.idle;
+    const ic = ib && g.lib.get(ib.bank, ib.clip);
+    if (ic && this.anim.playOverlay(ic, LOWER_BODY, 0.06, true, true)) this.anim.ov.legs = true;
+  }
+
+  // the Seeker Remote is back on his arm (specials.js SeekerRemote): a blip, as when the Overture has recharged, and the
+  // B ring flashes (user: an indicator)
+  remoteBack() {
+    const g = this.game;
+    if (this.dead) return;
+    g.audio.sfx('mineBeep', 0.7, 1.7, 0);
+    g.gadgetBlip?.();
+    g.fx.flash(this.gadgetHand(), 0xff7a40, 0.3);
+  }
+
+  // the gadget button (user: X in layout B): the next gadget on the arm
+  cycleGadget() {
+    const g = this.game;
+    const on = equippedGadgets();
+    if (on.length < 2 && on[0] === this.gadget) return; // only one carried: nothing to switch to
+    this.gadget = on[(on.indexOf(this.gadget) + 1) % on.length];
+    g.audio.sfx('mineBeep', 0.5, 1.25, 0);
+    g.gadgetSwap?.();
+  }
+
+  // the gadget's own hand: the Devil Bringer arm's
+  gadgetHand() {
+    const h = this.fig.bonePos(NERO_BONES.rHand, new THREE.Vector3()), f = this.facing();
+    return h.addScaledVector(f, 0.25);
+  }
+  // where the gadget aims from `from`: the locked target's chest, else ahead (in the air: down at 25 degrees)
+  gadgetAim(from, air) {
+    const t = this.locked && this.locked.hittable ? this.locked : null;
+    if (t) return t.chestPos(new THREE.Vector3()).sub(from).normalize();
+    const f = this.facing();
+    return new THREE.Vector3(f.x, air ? -0.47 : 0, f.z).normalize();
+  }
+
+  // Gerbera with the stick (DMC5's Gerbera dodge): a shot one way throws Nero the other way and up, diagonally (user:
+  // launch up, higher; the only effect a ring around him). Twice per jump in the air
+  gerberaDodge(air) {
+    const g = this.game;
+    if (air && (this._airDash || 0) >= 2) return false;
+    const m = new THREE.Vector3(this.moveDir.x, 0, this.moveDir.z).normalize(), f = this.facing();
+    const fwd = m.x * f.x + m.z * f.z, side = m.x * f.z - m.z * f.x; // side > 0: to his left
+    const n = Math.abs(fwd) >= Math.abs(side) ? (fwd > 0 ? 'gerberaF' : 'gerberaB') : side > 0 ? 'gerberaL' : 'gerberaR';
+    if (!this.startAction(n)) return false;
+    if (air) this._airDash = (this._airDash || 0) + 1;
+    const sp = 6.5;
+    this.vel.set(m.x * sp, air ? 7.5 : 9.5, m.z * sp);
+    this.onGround = false;
+    gerberaRing(g, this);
+    g.audio.sfx('blast', 0.35, 1.9);
+    // the push hurts and stuns whoever stands close (user: Gerbera stuns and does damage)
+    for (const e of g.enemies) {
+      if (e.dead || e.removed || !e.hittable || e.cfg?.ally) continue;
+      const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz);
+      if (d > 2.6 || Math.abs(e.pos.y - this.pos.y) > 2) continue;
+      const dir = d > 0.01 ? new THREE.Vector3(dx / d, 0, dz / d) : this.facing().clone();
+      e.takeHit({ dmg: 12 * this.dmgMul(), dir, push: 4, stun: 1.0, heavy: true });
+      g.onHit(e, { kind: 'devil', name: 'Gerbera', dmg: 12, noStop: true }, false);
+    }
+    return true;
+  }
+
+  // Punch Line and Gerbera (moves.js def.gadget), at their moment in the clip
+  gadgetUpdate(def, pr) {
+    const g = this.game, k = def.gadget;
+    const lv = this._plantLv || 1;
+    const spend = () => { // a Break Age: the same wait as Overture's claw before the next charge
+      this._plantCool = PLANT_COOL[lv - 1];
+      this._plantReady = g.time + this._plantCool;
+      this._plantWait = true;
+    };
+    if (k === 'beam') {
+      const [a, b] = def.beam;
+      if (this.devilStage === 0 && pr >= a) {
+        this.devilStage = 1; this._beamNext = 0; spend(); g.audio.sfx('blastPower', 0.8, 1.3); g.shake(0.3);
+        this._beamT = gadgetTarget(g, this, 26); // held on the locked enemy, else the nearest one ahead
+      }
+      if (this.devilStage !== 1) return;
+      if (pr > b) { this.devilStage = 2; return; }
+      const from = this.gadgetHand();
+      const t = this.locked && this.locked.hittable ? this.locked : this._beamT && this._beamT.hittable && !this._beamT.dead ? this._beamT : null;
+      let dir;
+      if (t) { dir = t.chestPos(new THREE.Vector3()).sub(from).normalize(); this.faceToward(t.pos); }
+      else { // nobody: a slow sweep across the front
+        const f = this.facing(), sw = 0.55 * Math.sin(((pr - a) / (b - a)) * Math.PI * 2), c = Math.cos(sw), sn = Math.sin(sw);
+        dir = new THREE.Vector3(f.x * c + f.z * sn, def.air ? -0.36 : 0, -f.x * sn + f.z * c).normalize();
+      }
+      const tick = g.time >= this._beamNext;
+      if (tick) this._beamNext = g.time + 0.1;
+      gerberaBeam(g, this, from, dir, def.dmg[lv - 1], tick);
+      if (tick) { g.audio.sfx('blast', 0.2, 2.2, 0); g.shake(0.05); }
+      return;
+    }
+    if (this.devilStage !== 0 || pr < (def.fireAt || 0)) return;
+    this.devilStage = 1;
+    const hand = this.gadgetHand();
+    if (k === 'laser') {
+      gerberaLaser(g, this, hand, this.gadgetAim(hand, def.air), { dmg: def.dmg, bounces: def.bounces });
+      g.fx.flash(hand, 0xff5ac8, 0.4);
+      return;
+    }
+    if (k === 'remote' || k === 'ram') {
+      const t = gadgetTarget(g, this);
+      if (k === 'ram') spend();
+      if (this.remote && !this.remote.dead) this.remote.renew(t);
+      else this.remote = new SeekerRemote(g, this, hand, t);
+      if (k === 'ram') { if (t) this.remote.detonate(t, def.dmg[lv - 1]); }
+      g.audio.sfx('blastPower', 0.5, 1.5);
+      g.addStyle(k === 'ram' ? 10 : 6, def.name);
+    }
+  }
+
   devilUpdate(def, pr) {
     const g = this.game, f = this.facing();
     if (def.claw) { this.clawUpdate(def, pr); return; }
+    if (def.gadget) { this.gadgetUpdate(def, pr); return; }
     if (this.action === 'overture' || this.action === 'overtureAir') {
       // soldier: the strike comes from a drone out in front of the raised hand
       if (!g.force && !this.zapDrone) {
@@ -2318,14 +2644,10 @@ export class Player {
           e.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: this.facing().clone(), push: def.push, launch: def.slamDown ? 0 : def.launch, juggle: def.slamDown ? -24 : undefined, stun: 1.4, sap: breakerSap(this.form, def) });
           this.lastHitTime = g.time;
           g.onHit(e, def, false, true);
-          g.hitstop = Math.max(g.hitstop, 0.22); // the slam lands: a longer freeze (user)
-          // blue shockwave where the enemy hits the floor
-          const col = 0x8fd0ff;
-          const at = e.pos.clone(); at.y = e.groundY ?? this.groundY;
-          g.fx.groundQuake(at, col, 3.2, 0.6);
-          g.fx.flash(at.clone().setY(at.y + 0.6), col, 1.1);
-          g.audio.sfx('blastPower', 0.7, 0.8);
-          g.shake(0.6);
+          // the floor shakes when he hits it: at once on the ground; in the air (user: the sound came first, the
+          // enemy fell after) once he is down (updateSlamFx)
+          if (def.air) this._slamFx = { e, t: 0 };
+          else this.slamFx(e);
         }
       }
     }
@@ -2370,6 +2692,9 @@ export class Player {
       if (def && def.kind === 'gun') grav *= 0.5;
       if (this.grabbed) grav *= 0.25;
       if (this.game.time < (this._hangUntil || 0)) grav *= 0.15; // air Snatch: hangs while the enemy is reeled in
+      // def.fallSpeed (Djem So's spinning split, user: the spin fast but the descent slow): a steady
+      // sink at that many m/s instead of falling
+      if (def && def.fallSpeed) { grav = 0; this.vel.y = -def.fallSpeed; }
       this.vel.y -= grav * dt;
       const y0 = this.pos.y;
       this.pos.addScaledVector(this.vel, dt);
@@ -2417,25 +2742,27 @@ export class Player {
         if (d > def.range || e.pos.y - this.pos.y > (def.landVReach ?? 3)) continue; // wide landing blast: dives rarely land dead on
         // an enemy still up in the air (landVReach: Split) is slammed down instead of launched
         const up = def.landVReach && e.pos.y - this.pos.y > 1;
-        e.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: def.push, launch: up ? 0 : def.launch, juggle: up ? -22 : undefined, stun: 1, sap: breakerSap(this.form, def) });
+        e.takeHit({ dmg: (def.landDmg ?? def.dmg) * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: def.push, launch: up ? 0 : def.launch, juggle: up ? -22 : undefined, stun: 1, sap: breakerSap(this.form, def),
+          bounce: up && def.tbBounce && (this._tbBounceN || 0) < TB_BOUNCES.length ? 8 * TB_BOUNCES[this._tbBounceN || 0] : 0 }); // landDmg: a dive whose own hits are light. bounce: the spinning split's slam bounces the airborne ones back up off the floor (user: to hit again)
         g.onHit(e, def, false);
       }
       // Djem So (Tomboy) is the exception (user): the landing sends a shockwave over the ground
-      // that also hits everyone out to 5.5 m who the blade itself missed, and lifts them
+      // that also hits everyone out to 4 m who the blade itself missed, and lifts them
+      // (user: toned down, then smaller and quieter again: 5.5 -> 4 m, fainter, softer sound)
       if (this.formDef.tomboy && g.moveset === 'nero') {
-        g.fx.groundQuake(this.pos, 0xff8a30, 5.5, 0.45); // (user: toned down)
+        g.fx.groundQuake(this.pos, 0xff8a30, 4, 0.3);
         for (const e of g.enemies) {
           if (!e.hittable) continue;
           _h.subVectors(e.pos, this.pos).setY(0);
           const d = _h.length();
-          if (d <= def.range || d > 5.5 || Math.abs(e.pos.y - this.pos.y) > 2) continue;
-          e.takeHit({ dmg: def.dmg * 0.5 * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: 6, launch: 4, stun: 1 });
+          if (d <= def.range || d > 4 || Math.abs(e.pos.y - this.pos.y) > 2) continue;
+          e.takeHit({ dmg: (def.landDmg ?? def.dmg) * 0.5 * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: 6, launch: 4, stun: 1 });
           g.onHit(e, { ...def, name: 'Tomboy Quake', tomboyFx: false }, false);
         }
-        this.fig.tomboyFlare?.(0.8);
-        g.audio.sfx('blastPower', 0.35, 0.7);
-        g.hitstop = Math.max(g.hitstop || 0, 0.06);
-        g.shake(0.3);
+        this.fig.tomboyFlare?.(0.6);
+        g.audio.sfx('blastPower', 0.18, 0.75);
+        g.hitstop = Math.max(g.hitstop || 0, 0.04);
+        g.shake(0.15);
       } else if (def.tk) {
         // Echani dives (Cruiser Dive, Friction, Full House; user): the fist / heel slams the floor
         const fl = (this.tkFlareT || 0) > g.time;
@@ -2445,6 +2772,23 @@ export class Player {
         g.shake(0.6);
       } else g.shake(0.35); // (no shockwave ring for the other styles: removed on request)
       this.endAction();
+      // def.tbBounce (Djem So's spinning split only, user: like DMC5; Tomboy Split keeps its landing):
+      // Nero bounces off the floor with the enemies (their h.bounce), back up in the air and free, so
+      // Y / lock-on button + Y can go again, instead of the landing recovery
+      // Each bounce is lower (TB_BOUNCES) and goes up and back on a diagonal (user), the spin turning back the other way
+      // (user: "reverse spin at first then jump"): only the later half of the spin clip, backwards, then straight
+      // into the jump clip (_tbSpinT, updateTbBounce)
+      const bn = this._tbBounceN || 0;
+      if (def.tbBounce && bn < TB_BOUNCES.length) {
+        this._tbBounceN = bn + 1;
+        this.onGround = false;
+        const v = 9 * TB_BOUNCES[bn], f = this.facing();
+        this.vel.set(-f.x * v * 0.6, v * 0.85, -f.z * v * 0.6);
+        if (this.playAnim('tbWazaLoop', { blend: 0.04, speed: -1.6, start: 1e9 })) this._tbSpinT = this.anim.clip.last / 2 / (1.6 * FPS);
+        else this.playAnim('jump', { blend: 0.05, start: 6 });
+        this.loco = 'air';
+        return;
+      }
       if (def.land) this.startAction(def.land); // DMC5 landing recovery clip
     } else if (def && (def.air || def.kind === 'gun' || def.landEnds)) {
       // landEnds: a ground move flown through the air (Tomboy Streak) stops as it touches down

@@ -6,7 +6,7 @@
 //   and shoot the nearest enemy
 // All sprites are KOTOR's (kfx.js).
 import * as THREE from 'three';
-import { makeProp } from './kotor.js';
+import { makeProp, SaberTrail } from './kotor.js';
 import { fxMat, fxSprite } from './kfx.js';
 import { NERO_BONES } from './stick.js';
 
@@ -530,4 +530,266 @@ export class ThrownSaber {
     if (caught) this.g.audio.sfx('sabClash', 0.35, 1.4, 0);
     return false;
   }
+}
+// ---------- Nero's gadgets (user: DMC5's Devil Breakers) ----------
+const foe = (e) => e && e.hittable && !e.dead && !(e.cfg && e.cfg.ally);
+// the enemy a gadget goes for: the locked one, else the nearest within `range` of the player, ahead first
+export function gadgetTarget(g, p, range = 25) {
+  if (foe(p.locked)) return p.locked;
+  const f = p.facing();
+  let best = null, bestS = Infinity;
+  for (const e of g.enemies) {
+    if (!foe(e)) continue;
+    const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+    if (d > range) continue;
+    const s = d * (d > 0.5 && (dx * f.x + dz * f.z) / d < 0.3 ? 2.5 : 1); // behind him: only if nobody is ahead
+    if (s < bestS) { bestS = s; best = e; }
+  }
+  return best;
+}
+
+// Punch Line as the Seeker Remote (user: "remote / drone circling around enemy", damage like Dante's Spiral Swords, a
+// shorter time): KOTOR's training remote flies to the target and circles its chest, lunging into it every REMOTE_TICK
+// (user: no blaster, a lunge and a hit sound); a dead target hands it to the nearest enemy, nobody left sends it home.
+// `ram` (the Break Age, hold B): it dives into the target and blows up for ram damage instead.
+// When its time is up, or B is pressed while it is out (user), it flies back to his hand: back there, a blip (player.js
+// remoteBack). A trail follows it while it attacks (user)
+const REMOTE_TICK = 0.4, REMOTE_DMG = 9, REMOTE_DUR = 5, REMOTE_SPLASH = 2.2; // SPLASH: the others it hits on each bump (m) // (user: higher) about twice the Spiral Swords' rate, for half as long
+export class SeekerRemote {
+  constructor(g, player, from, target) {
+    this.g = g; this.p = player;
+    this.t = 0; this.dur = REMOTE_DUR; this.dead = false; this.cd = 0.25; this.dash = 0; // dash: lunging in
+    this.tgt = target; this.ram = 0; this.home = false;
+    this.o = makeDrone();
+    this.o.scale.setScalar(1.6);
+    this.o.position.copy(from);
+    g.scene.add(this.o);
+    this.trail = new SaberTrail(g.scene, new THREE.Color(0xff9a50));
+    g.fx.flash(from.clone(), 0xff7a40, 0.4);
+  }
+  // pressed again while out: off to the new target, the time starts over
+  renew(target) { if (target) this.tgt = target; this.t = 0; this.home = false; }
+  // called back (B while it is out): home to his hand
+  recall() { if (!this.ram) { this.home = true; this.tgt = null; } }
+  // the Break Age: dives into its target (or the given one) and blows up
+  detonate(target, dmg) { if (target) this.tgt = target; this.ram = dmg; this.t = Math.min(this.t, this.dur - 1.5); }
+  update(dt) {
+    const g = this.g, p = this.p, o = this.o;
+    this.t += dt;
+    if (p.dead || this.t >= this.dur + 4) return this.kill(true); // (lost on the way home: gone)
+    if (this.t >= this.dur && !this.ram) this.recall();
+    if (this.home) this.tgt = null;
+    else if (!foe(this.tgt)) this.tgt = gadgetTarget(g, p);
+    const a = this.t * 5.5;
+    let speed = 18;
+    if (this.tgt) {
+      this.tgt.chestPos(_to);
+      if (this.ram || this.dash > 0) speed = this.ram ? 26 : 24; // straight in
+      else { _to.x += Math.cos(a) * 0.9; _to.z += Math.sin(a) * 0.9; _to.y += 0.25 + 0.15 * Math.sin(this.t * 3.1); }
+    } else {
+      // nobody left, called back or its time up: home to his hand, gone on arrival
+      p.fig.bonePos(NERO_BONES.rHand, _to);
+      speed = 16;
+      if (o.position.distanceTo(_to) < 0.5) { this.kill(false); p.remoteBack?.(); return false; }
+    }
+    _d.subVectors(_to, o.position);
+    const dist = _d.length();
+    if (dist > 1e-4) o.position.addScaledVector(_d, Math.min(dist, speed * dt) / dist);
+    if (this.tgt) { this.tgt.chestPos(_c); o.lookAt(_c); }
+    // the trail: a short ribbon across its path while it goes for an enemy
+    _c.set(0, 0.11, 0); _v.set(0, -0.11, 0);
+    this.trail.update(_v.add(o.position), _c.add(o.position), !!this.tgt);
+    if (!this.tgt) return true;
+    if (this.ram) { if (dist < 0.4) this.blowUp(); return !this.dead; }
+    this.cd -= dt;
+    if (this.dash > 0) {
+      this.dash -= dt;
+      if (dist < 0.35) { // the bump: a hit, then back out to its circle
+        this.dash = 0;
+        const t = this.tgt;
+        _v.subVectors(t.pos, p.pos).setY(0);
+        if (_v.lengthSq() < 1e-6) _v.copy(p.facing());
+        _v.normalize();
+        t.takeHit({ dmg: REMOTE_DMG * p.dmgMul(), dir: _v.clone(), push: 0.2, stun: 0.15 });
+        g.onHit(t, { kind: 'melee', name: 'Seeker Remote', dmg: REMOTE_DMG, noStop: true, hitSfx: ['fistMetal', 'fistHit2'] }, false);
+        // and whoever else is close to it (user: the drone hurts the enemies near it too), a little less
+        for (const e of g.enemies) {
+          if (e === t || !foe(e)) continue;
+          e.chestPos(_c);
+          if (_c.distanceTo(o.position) > REMOTE_SPLASH) continue;
+          const dir = new THREE.Vector3(_c.x - o.position.x, 0, _c.z - o.position.z);
+          if (dir.lengthSq() < 1e-4) dir.copy(_v);
+          e.takeHit({ dmg: REMOTE_DMG * 0.6 * p.dmgMul(), dir: dir.normalize(), push: 0.3, stun: 0.15 });
+          g.onHit(e, { kind: 'melee', name: 'Seeker Remote', dmg: REMOTE_DMG * 0.6, noStop: true, hitVol: 0.5 }, false);
+        }
+        g.fx.sparks(o.position.clone(), 0xffd0a0, 4, 3, 0.08);
+      }
+    } else if (this.cd <= 0 && dist < 1.4) { this.cd = REMOTE_TICK; this.dash = 0.3; }
+    return true;
+  }
+  blowUp() {
+    const g = this.g, p = this.p, at = this.o.position.clone(), dmg = this.ram, R = 3;
+    for (const e of g.enemies) {
+      if (!foe(e)) continue;
+      const c = e.chestPos(new THREE.Vector3()), d = c.distanceTo(at);
+      if (e !== this.tgt && d > R) continue;
+      const dir = new THREE.Vector3(c.x - at.x, 0, c.z - at.z);
+      if (dir.lengthSq() < 0.01) dir.set(e.pos.x - p.pos.x, 0, e.pos.z - p.pos.z);
+      if (dir.lengthSq() < 1e-4) dir.copy(p.facing());
+      e.takeHit({ dmg: dmg * (e === this.tgt ? 1 : 0.5) * p.dmgMul(), dir: dir.normalize(), push: 7, launch: 5, stun: 1.2 });
+      g.onHit(e, { kind: 'gun', name: 'Seeker Remote: Break', dmg, noStop: true }, false);
+    }
+    const ball = fxSprite('fx_flare02', 0xff5a28, 1);
+    ball.position.copy(at);
+    g.fx.add(ball, 0.45, (it, k) => { ball.scale.setScalar(R * (1 + 2 * Math.sqrt(k))); ball.material.opacity = 1 - k * k; });
+    g.fx.flash(at.clone(), 0xfff0d0, 0.8);
+    g.fx.sparks(at.clone(), 0xff9a50, 30, 8, 0.16, 0.5);
+    g.audio.sfx('grenade', 1, 1.1);
+    g.hitstop = Math.max(g.hitstop, 0.06);
+    g.shake(0.4);
+    g.addStyle(40, 'Seeker Remote: Break');
+    this.kill(false);
+  }
+  kill(flash) {
+    if (this.dead) return false;
+    this.dead = true;
+    if (flash) this.g.fx.flash(this.o.position.clone(), 0xff7a40, 0.3);
+    this.g.scene.remove(this.o);
+    this.g.scene.remove(this.trail.mesh);
+    this.trail.mesh.geometry.dispose(); this.trail.mesh.material.dispose();
+    return false;
+  }
+}
+
+// Gerbera's push (user: no laser, just a ring around the player): a flat pink ring round his waist that spreads out and
+// fades, going along with him as he flies
+export function gerberaRing(g, p) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: GERBERA, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const set = () => m.position.set(p.pos.x, p.pos.y + 0.9, p.pos.z);
+  set();
+  g.fx.add(m, 0.4, (it, k) => { set(); m.scale.setScalar(0.5 + 1.6 * Math.sqrt(k)); m.material.opacity = 0.9 * (1 - k); });
+}
+
+// a picture of the remote droid (user: the Seeker Remote's icon is the droid itself): the model drawn once with the game's
+// renderer into a small target, as a data URL; null while the droid model isn't loaded
+export function droidIcon(renderer, out = 64) {
+  if (!droidKit) return null;
+  const size = 256; // drawn big, then cropped to the droid's own pixels
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.01, 10);
+  const o = makeDrone();
+  o.rotation.y = 0.6;
+  scene.add(o, new THREE.AmbientLight(0xffffff, 1.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(1, 2, 3); scene.add(sun);
+  const box = new THREE.Box3().setFromObject(o), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
+  cam.position.set(c.x, c.y + r * 0.6, c.z + r * 3.6); cam.lookAt(c);
+  const rt = new THREE.WebGLRenderTarget(size, size);
+  const was = renderer.getRenderTarget(), wasClear = renderer.getClearAlpha(), wasColor = renderer.getClearColor(new THREE.Color());
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
+  const px = new Uint8Array(size * size * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
+  renderer.setRenderTarget(was); renderer.setClearColor(wasColor, wasClear);
+  rt.dispose(); disposeTree(o);
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  const ctx = cv.getContext('2d'), im = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) im.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4); // GL rows are bottom-first
+  ctx.putImageData(im, 0, 0);
+  let x0 = size, y0 = size, x1 = -1, y1 = -1;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (im.data[(y * size + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 < 0) return null;
+  const side = Math.max(x1 - x0, y1 - y0) + 4, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const o2 = document.createElement('canvas'); o2.width = o2.height = out;
+  const c2 = o2.getContext('2d');
+  c2.filter = 'brightness(1.35) contrast(1.1)';
+  c2.drawImage(cv, cx - side / 2, cy - side / 2, side, side, 0, 0, out, out);
+  return o2.toDataURL();
+}
+
+// a laser segment a -> b (additive, a white core in a coloured glow), fading over `life`
+const GERBERA = 0xff5ac8; // DMC5's Gerbera shines pink
+export function laserFx(g, a, b, color = GERBERA, w = 0.09, life = 0.22) {
+  const len = a.distanceTo(b);
+  if (len < 0.05) return;
+  const grp = new THREE.Group(), mats = [];
+  for (const [r, c, op] of [[w, color, 0.55], [w * 0.35, 0xffffff, 0.95]]) {
+    const m = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false });
+    m.userData.op = op;
+    mats.push(m);
+    grp.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), m));
+  }
+  grp.position.copy(a);
+  grp.lookAt(b);
+  grp.scale.set(1, 1, len);
+  g.fx.add(grp, life, (it, k) => { for (const m of mats) m.opacity = m.userData.op * (1 - k); grp.scale.x = grp.scale.y = 1 + k; });
+}
+
+// enemies near the segment a -> b (within `r` of it, at about its height), nearest first
+function alongSegment(g, a, b, r, skip) {
+  const out = [], ab = _w.subVectors(b, a), L2 = ab.lengthSq();
+  for (const e of g.enemies) {
+    if (!foe(e) || skip.has(e)) continue;
+    e.chestPos(_c);
+    const t = L2 > 0 ? Math.max(0, Math.min(1, _v.subVectors(_c, a).dot(ab) / L2)) : 0;
+    _home.copy(a).addScaledVector(ab, t);
+    if (Math.hypot(_c.x - _home.x, _c.z - _home.z) < r + (e.cfg?.radius || 0.4) && Math.abs(_c.y - _home.y) < 1.4) out.push([t, e]);
+  }
+  return out.sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+}
+
+// a wall's normal where a line from `from` along `dir` meets it at distance d (flat, from two side probes)
+function wallNormal(g, from, dir, d) {
+  const side = new THREE.Vector3(-dir.z, 0, dir.x);
+  const pts = [];
+  for (const s of [-0.25, 0.25]) {
+    const o = from.clone().addScaledVector(side, s), dd = g.world.wallDist(o, dir, d + 3);
+    if (!isFinite(dd)) return null;
+    pts.push(o.addScaledVector(dir, dd));
+  }
+  const t = pts[1].sub(pts[0]).setY(0);
+  if (t.lengthSq() < 1e-6) return dir.clone().negate();
+  const n = new THREE.Vector3(-t.z, 0, t.x).normalize();
+  return n.dot(dir) > 0 ? n.negate() : n;
+}
+
+// Gerbera's shot: a laser from `from` along `dir` that bounces off up to `bounces` walls (user: DMC5's Gerbera), hitting
+// each enemy on its way once. Returns how many it hit
+export function gerberaLaser(g, p, from, dir, { dmg = 14, bounces = 3, range = 34, name = 'Gerbera' } = {}) {
+  const hit = new Set();
+  let a = from.clone(), d = dir.clone().normalize(), left = range;
+  for (let i = 0; i <= bounces && left > 0.5; i++) {
+    const wd = g.world.wallDist ? g.world.wallDist(a, d, left) : Infinity;
+    const len = Math.min(left, isFinite(wd) ? wd : left);
+    const b = a.clone().addScaledVector(d, len);
+    laserFx(g, a, b);
+    for (const e of alongSegment(g, a, b, 0.5, hit)) {
+      hit.add(e);
+      // (user: Gerbera stuns and does damage) heavy: every hit staggers, not only every few as with blaster bolts
+      e.takeHit({ dmg: dmg * p.dmgMul(), dir: d.clone().setY(0).normalize(), push: 2.5, stun: 1.0, gun: true, heavy: true });
+      g.onHit(e, { kind: 'gun', name, dmg, noStop: true }, false);
+      g.fx.flash(e.chestPos(new THREE.Vector3()), GERBERA, 0.35);
+    }
+    left -= len;
+    if (!isFinite(wd) || wd > len + 0.01) break; // ran out of range in the open
+    g.fx.flash(b.clone(), GERBERA, 0.3);
+    const n = wallNormal(g, a, d, wd);
+    if (!n) break;
+    d.addScaledVector(n, -2 * d.dot(n)).normalize();
+    a = b.addScaledVector(d, 0.05);
+  }
+  g.audio.sfx('blast', 0.45, 1.9);
+  if (hit.size) g.addStyle(10 + 8 * hit.size, name);
+  return hit.size;
+}
+
+// Gerbera's Break Age: one straight beam from the hand, swept by the caller; `tick` = deal damage this frame
+export function gerberaBeam(g, p, from, dir, dmg, tick, range = 26) {
+  const wd = g.world.wallDist ? g.world.wallDist(from, dir, range) : Infinity;
+  const b = from.clone().addScaledVector(dir, Math.min(range, isFinite(wd) ? wd : range));
+  laserFx(g, from, b, GERBERA, 0.22, 0.08);
+  if (!tick) return;
+  for (const e of alongSegment(g, from, b, 0.9, new Set())) {
+    e.takeHit({ dmg: dmg * p.dmgMul(), dir: dir.clone().setY(0).normalize(), push: 0.6, stun: 0.3, gun: true });
+    g.onHit(e, { kind: 'gun', name: 'Gerbera: Break', dmg, noStop: true, hitVol: 0.4 }, false);
+  }
+  g.fx.sparks(b.clone(), GERBERA, 4, 4, 0.1);
 }

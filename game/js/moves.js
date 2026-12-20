@@ -97,6 +97,21 @@ export const DMC5_BINDINGS = {
   clawKickOff: { bank: 'dmc5_gt_4', clip: 14 },                 // GT_Iron_Claw_Kick_Boss (kicks himself off, foot at 28 of 74)
   clawAir:    { bank: 'dmc5_gt_4', clip: 15 },                  // GT_4_Air-Iron_Claw_Fly
   clawKickAir: { bank: 'dmc5_gt_4', clip: 16 },                 // GT_4_Air-Iron_Claw_Kick_Fly (foot at 28 of 75)
+  // Nero's other gadgets (DMC5's Devil Breakers, user): Punch Line (pl0000_gt_rocket_p) and Gerbera (pl0000_gt_shockw)
+  // (user: Punch Line's own uppercut, the arm thrown up overhead; the legs planted, player.js plantLegs)
+  punchLine:  { bank: 'dmc5_gt_rocket_p', clip: 2 },            // GT_Rocket_P_Fire (the arm flies at frame 14 of 130)
+  punchLineAir: { bank: 'dmc5_gt_rocket_p', clip: 26 },         // GT_Rocket_P_Air-Fire_Fly (frame 14 of 70)
+  punchMax:   { bank: 'dmc5_gt_rocket_p', clip: 27 },           // GT_Rocket_P_MaxP_Start (Break Age)
+  punchMaxAir: { bank: 'dmc5_gt_rocket_p', clip: 29 },          // GT_Rocket_P_Air-MaxP_Start
+  gerbera:    { bank: 'dmc5_gt_shockw', clip: 13 },             // GT_ShockW_Shoot_Spot (shot at frame 4 of 130)
+  gerberaAir: { bank: 'dmc5_gt_shockw', clip: 14 },             // GT_ShockW_Air-Shoot_Spot
+  // the dodges: each clip is named for where the shot goes, Nero flies the other way
+  gerberaF:   { bank: 'dmc5_gt_shockw', clip: 3 },              // GT_ShockW_Shoot_Back: forward
+  gerberaB:   { bank: 'dmc5_gt_shockw', clip: 0 },              // GT_ShockW_Shoot_Front_jump: back
+  gerberaL:   { bank: 'dmc5_gt_shockw', clip: 7 },              // GT_ShockW_Shoot_Right: left (+X = left)
+  gerberaR:   { bank: 'dmc5_gt_shockw', clip: 5 },              // GT_ShockW_Shoot_Left: right
+  gerberaBeam: { bank: 'dmc5_gt_shockw', clip: 15 },            // GT_ShockW_LaserBeam (Break Age, 225 frames)
+  gerberaBeamAir: { bank: 'dmc5_gt_shockw', clip: 16 },         // GT_ShockW_Air-LaserBeam
   streakStart: { bank: 'dmc5_rq_skill', clip: 16 },             // RQ_Skill_Stleak_Start
   streak:     { bank: 'dmc5_rq_skill', clip: 18 },              // RQ_Skill_Stleak_Finish
   exStreak:   { bank: 'dmc5_rq_skill', clip: 24 },              // Streak-EX_Roll_Finish
@@ -127,7 +142,7 @@ export const DMC5_BINDINGS = {
   // two-hand charge shot (hands 20-28 cm apart until the kick at frame 16); #23 BR_C-shot is a
   // static one-hand pose
   chargeShot: { bank: 'dmc5_br', clip: 20 },                    // BR_C-shot_Front
-  chargeShotAir: { bank: 'dmc5_br', clip: 28 },                 // BR_Air-C-shot_Front_Fly
+  chargeShotAir: { bank: 'dmc5_br', clip: 27 },                 // BR_Air_Shoot_Front_Fly, as the plain air shot (user: #28 BR_Air-C-shot's legs hung oddly)
   payline:    { bank: 'dmc5_rq_skill', clip: 42 },              // RQ_Skill_Air-Dive_Slash_Start (Payline)
   paylineLand: { bank: 'dmc5_rq_skill', clip: 44 },             // RQ_Skill_Air-Dive_Slash_Finish
   buster:     { bank: 'dmc5_buster', clip: 4 },                 // Buster_Strike_Common
@@ -141,6 +156,7 @@ export const DMC5_BINDINGS = {
   snatch:     { bank: 'dmc5_devilarms', clip: 0 },              // Snatch_L-Body (whole body; reach at frame 12)
   // Tomboy (pl0000_gt_reinf, the limiter-release Devil Breaker): Nero's Djem So form moveset
   tbStart:    { bank: 'dmc5_gt_reinf', clip: 32 },              // GT_Reinf_Start (activation)
+  tbStartAir: { bank: 'dmc5_gt_reinf', clip: 33 },              // GT_Reinf_Air-Start (activation mid-air)
   tbCombo1:   { bank: 'dmc5_gt_reinf', clip: 0 },               // GT_Reinf_Combo_R
   tbCombo2:   { bank: 'dmc5_gt_reinf', clip: 2 },               // GT_Reinf_Combo_L
   tbCombo3:   { bank: 'dmc5_gt_reinf', clip: 4 },               // GT_Reinf_Combo_3
@@ -149,6 +165,10 @@ export const DMC5_BINDINGS = {
   tbStreakStart: { bank: 'dmc5_gt_reinf', clip: 13 },           // GT_Reinf_Streak_Start
   tbStreakLoop: { bank: 'dmc5_gt_reinf', clip: 14 },           // GT_Reinf_Streak_Loop (6 f)
   tbStreak:   { bank: 'dmc5_gt_reinf', clip: 15 },              // GT_Reinf_Streak_Finish
+  tbStreak2Start: { bank: 'dmc5_gt_reinf', clip: 16 },          // GT_Reinf_Streak2_Start (the chain's other side)
+  tbStreak2:  { bank: 'dmc5_gt_reinf', clip: 18 },              // GT_Reinf_Streak2_Finish
+  tbWazaStart: { bank: 'dmc5_gt_reinf', clip: 12 },             // GT_Reinf_Waza_Start (30 f)
+  tbWazaLoop: { bank: 'dmc5_gt_reinf', clip: 10 },              // GT_Reinf_Waza_loop (36 f, the spin: ~3 turns a loop)
   tbSplit:    { bank: 'dmc5_gt_reinf', clip: 7 },               // GT_Reinf_Split_Start_Fly
   tbSplitLand: { bank: 'dmc5_gt_reinf', clip: 9 },              // GT_Reinf_Split_Landing
 };
@@ -159,23 +179,68 @@ export const DMC5_BINDINGS = {
 // TB: every connecting Tomboy hit gets the exaggerated treatment (main.js onHit tomboyFx: orange
 // flare burst, longer hit pause, bigger shake, heavy hit sound)
 const TB = { tomboyFx: true, heavyFx: true };
+// damage (user: too strong once the combo had twelve swings and the Streak chained): about half of
+// what it was per move; the form's x2.4 still applies on top
+// Djem So takes nothing from Soresu (user): the player.js melee input sends it only to these moves,
+// and pauseNext is cleared so no pause combo (Combo B / C / D) branches off the Tomboy combo.
+// Tomboy combo (user: 10-12 swings, slow first, then fast; the current clips): Y Y Y ... the R
+// and L swings alternate for ten, each quicker than the last (TB_SPEED: playback rate per swing),
+// then the third strike and the two-hit finisher. stopAt: the clips' step forward (3.7-5 m each)
+// stops short of the target instead of walking through it over twelve swings
+const TB_SPEED = [0.8, 0.88, 0.97, 1.07, 1.17, 1.28, 1.4, 1.52, 1.65, 1.8, 1.6, 1.25];
+const TB_R = { anim: 'tbCombo1', hits: [[0.09, 0.16]], cancel: 0.26, end: 0.5 };  // 150 f, peak 18
+const TB_L = { anim: 'tbCombo2', hits: [[0.13, 0.21]], cancel: 0.3, end: 0.55 };  // 120 f, peak 21
+const TB_SWING = { ...TB, kind: 'melee', name: 'Tomboy', dmg: 4, range: 2.9, arc: 0.2, push: 1.2, magnet: 4, stopAt: 1.5, pauseNext: null };
+const TB_SWINGS = {};
+for (let i = 1; i <= 10; i++) {
+  TB_SWINGS[i === 1 ? 'combo1' : 'tbSwing' + i] = { ...TB_SWING, ...(i % 2 ? TB_R : TB_L), speed: TB_SPEED[i - 1], next: i < 10 ? 'tbSwing' + (i + 1) : 'combo3' };
+}
+// Tomboy Streak (lock-on button + Y on the ground; user: like DMC5's). One enemy only: Nero dashes
+// through it (def.tbDash, player.js: to 1.6 m past it) and the cut (tbSingle: that enemy alone)
+// launches it straight up, Nero rising with it (syncLaunch; selfLaunchAt: he goes up even with nothing
+// hit). Lock-on button + Y again (user: only on a press) zigzags back through the same enemy in the air
+// (tbZig / tbZig2 and their cuts, each pass angled the other way, at its height), each pass keeping
+// it up (juggle), at most TB_ZIG_MAX passes in all; Y alone breaks off into the air spin at once
+// (player.js _tbQ). No press: the cut ends at 0.4 and Nero is free in the air.
+// (user) the enemy goes straight up and stays where it stood, only Nero moves: push 0, and
+// passThrough turns off keepInFront, which had been carrying the target ahead of him all along the dash
+export const TB_ZIG_MAX = 6;
+// (user: no pause before the lift, the slash kept; the chain not spammed straight after a cut) selfLaunchAt as the cut
+// starts; the next press acts at cancel 0.34, not just after the hit
+const TB_CUT = { ...TB, kind: 'melee', name: 'Tomboy Streak', dmg: 7, range: 3.5, arc: -1, tbSingle: true, passThrough: true, push: 0, launch: 10, syncLaunch: true, selfLaunchAt: 0.02, tbBreakable: true,
+  tbCutPhase: true, juggle: undefined, rootScale: 0, hits: [[0.02, 0.2]], cancel: 0.34, end: 0.45, next: null, noExceed: true }; // 82 f
+const TB_DASH = { ...TB, kind: 'melee', name: 'Tomboy Streak', hits: [], tbDash: true, passThrough: true, tbBreakable: true, speed: 0.6, rootScale: 0, magnet: 0, stopAt: null,
+  trail: false, ex: null, launchSelf: 0, launchFwd: 0, landEnds: false, noExceed: true, cancel: 1, end: 1 }; // 12 f
+const TB_ZIG = { ...TB_DASH, air: true, hover: 0, speed: 1 };
+const TB_ZIG_CUT = { ...TB_CUT, air: true, hover: 1.5, dmg: 5, launch: 0, syncLaunch: false, selfLaunchAt: null, juggle: 6.5, vReach: 2.6 }; // juggle: each pass lifts it a little
 export const TOMBOY_ACTIONS = {
   tomboyStart: { anim: 'tbStart', kind: 'melee', name: 'Tomboy', hits: [], noExceed: true, cancel: 0.5, end: 0.6 }, // 134 f
-  combo1: { ...TB, anim: 'tbCombo1', name: 'Tomboy', hits: [[0.09, 0.16]], cancel: 0.26, pauseAt: 0.34, end: 0.5 },  // 150 f, peak 18
-  combo2: { ...TB, anim: 'tbCombo2', name: 'Tomboy', hits: [[0.13, 0.21]], cancel: 0.3, pauseAt: 0.4, end: 0.55 },   // 120 f, peak 21
-  combo3: { ...TB, anim: 'tbCombo3', name: 'Tomboy', hits: [[0.17, 0.25]], cancel: 0.33, pauseAt: 0.42, end: 0.55 }, // 150 f, peak 31
-  combo4: { ...TB, anim: 'tbCombo4', name: 'Tomboy Finisher', hits: [[0.1, 0.15], [0.27, 0.32]], cancel: 0.45, end: 0.55 }, // 190 f, 23 / 57
-  air1: { ...TB, anim: 'tbAir', hits: [[0.12, 0.2]], cancel: 0.35, end: 0.6 },   // 86 f, peak 14
-  // Streak (lock-on + forward + Y, user): the slash comes out at once while Nero flies forward and
-  // up at the target (def.launchSelf + launchFwd, player.js startAction), no run-up.
-  // (user: the hop wasn't smooth and no air combo could follow) a lower, flatter hop (7 m/s up,
-  // ~0.54 s in the air); landEnds: landing ends it cleanly (no slide on the ground in the slash pose);
-  // the swing (motion peak 0.03-0.15 of GT_Reinf_Streak_Finish) is done by 0.22, from where Y
-  // goes straight into the air combo mid-flight
-  streak: { ...TB, anim: 'tbStreak', name: 'Tomboy Streak', dmg: 16, range: 3.4, arc: 0, push: 10, hits: [[0.02, 0.2]],
-    rootScale: 0, launchSelf: 7, launchFwd: 12, then: null, landEnds: true, cancel: 0.22, end: 0.5, noExceed: true, trail: false }, // (user) no dash trail: too flashy
-  split: { ...TB, anim: 'tbSplit', name: 'Tomboy Split' },
+  tomboyStartAir: { anim: 'tbStartAir', kind: 'melee', air: true, hover: 3, name: 'Tomboy', hits: [], noExceed: true, cancel: 0.45, end: 0.6 }, // 100 f (player.js tomboySwitch)
+  ...TB_SWINGS,
+  combo3: { ...TB_SWING, anim: 'tbCombo3', dmg: 6, push: 3, hits: [[0.17, 0.25]], speed: TB_SPEED[10], cancel: 0.33, end: 0.55, next: 'combo4' }, // 150 f, peak 31
+  combo4: { ...TB_SWING, anim: 'tbCombo4', name: 'Tomboy Finisher', dmg: 9, push: 9, hits: [[0.1, 0.15], [0.27, 0.32]], speed: TB_SPEED[11], cancel: 0.45, end: 0.55, next: null }, // 190 f, 23 / 57
+  // air: Y = the spin (GT_Reinf_Combo_Fly turns ~1.5 times), Y again = Tomboy Split (user)
+  air1: { ...TB, anim: 'tbAir', name: 'Tomboy Spin', dmg: 5, hits: [[0.12, 0.2]], cancel: 0.35, end: 0.6, next: 'split' },   // 86 f, peak 14
+  // (user: "launch up directly ... using the later half of the anim") the dash clip from its middle at full speed, so
+  // there is no wait between the dash and the cut. then: Soresu's Streak lies under it (player.js startAction)
+  streak: { ...TB_DASH, anim: 'tbStreakStart', from: 0.5, speed: 1, then: 'tbCut' },
+  tbCut: { ...TB_CUT, anim: 'tbStreak', tbAlt: 'tbZig2' },
+  tbZig: { ...TB_ZIG, anim: 'tbStreakStart', then: 'tbZigCut' },
+  tbZig2: { ...TB_ZIG, anim: 'tbStreak2Start', then: 'tbZigCut2' },
+  tbZigCut: { ...TB_ZIG_CUT, anim: 'tbStreak', tbAlt: 'tbZig2' },
+  tbZigCut2: { ...TB_ZIG_CUT, anim: 'tbStreak2', tbAlt: 'tbZig' },
+  split: { ...TB, anim: 'tbSplit', name: 'Tomboy Split', dmg: 12 },
   splitLand: { anim: 'tbSplitLand', name: 'Tomboy Split', end: 0.4 },                                      // 144 f
+  // spinning split (air, lock-on + Y, user): the Waza spin opens (it cuts as it turns), then a dive
+  // spinning on the Waza loop down to Tomboy Split's landing and its shockwave (player.js land).
+  // (user) straight down, no drift forward; then: the spin fast (speed), the descent slow (fallSpeed: a
+  // steady 4 m/s sink, player.js physics)
+  // (user: six turns showed, three hits landed) every turn hits: the loop turns three times, one hit
+  // window per turn (dmg each, push 1 so the turns don't knock it out of reach), the landing hits for landDmg
+  tbWaza: { ...TB, anim: 'tbWazaStart', kind: 'melee', air: true, name: 'Tomboy Spinning Split', dmg: 4, speed: 1.2, hits: [[0.25, 1]], range: 3, arc: -1,
+    push: 1, juggle: 3, hover: 2.5, magnet: 0, cancel: 1, end: 1, then: 'tbWazaSpin', noExceed: true }, // 30 f
+  tbWazaSpin: { ...TB, anim: 'tbWazaLoop', loopClip: true, kind: 'melee', air: true, name: 'Tomboy Spinning Split', dmg: 3, landDmg: 11, speed: 1.5, hits: [[0, 0.28], [0.33, 0.61], [0.66, 0.94]], range: 4,
+    arc: -1, landVReach: 8, push: 1, launch: 6, dive: true, homing: false, diveVel: [0, -4], fallSpeed: 4, tbBounce: true, land: 'splitLand', cancel: 1, end: 1, next: null, noExceed: true, magnet: 0 },
 };
 
 // Action timing for the DMC5 clips (slash frames measured from L_WeaponHand speed peaks),
@@ -239,7 +304,7 @@ export const DMC5_ACTIONS = {
   // EX Split dives too (its DMC4 version was a hovering slash): clear the DMC4 hit window
   split: { land: 'splitLand', ex: { dive: true, hits: undefined, land: 'exSplitLand', cancel: 1, end: 1 } },
   chargeShot: { shots: [0.19], cancel: 0.4, end: 0.55 },      // recoil kick at frame 16 of 83
-  chargeShotAir: { shots: [0.19], cancel: 0.4, end: 0.55 },
+  chargeShotAir: { shots: [0.05], cancel: 0.6, end: 0.8 },   // the air shot's clip and timing
   buster: { grabAt: 0.05, slamAt: 0.36, cancel: 0.75, end: 0.92 }, // slam at 40-44 of 119
 };
 // ---------- Dante (DMC5 pl0100, prototype) ----------
@@ -960,6 +1025,26 @@ export const ACTIONS = {
   clawKick: { anim: 'clawKick', kind: 'devil', name: 'Overture: Break', claw: 'kick', kickAt: 0.26, dmg: 20, push: 16, launch: 4, cancel: 0.45, end: 0.65 },
   clawKickOff: { anim: 'clawKickOff', kind: 'devil', name: 'Overture: Break', claw: 'kick', kickAt: 0.36, dmg: 20, push: 4, launch: 0, cancel: 0.8, end: 1 },
   clawKickAir: { anim: 'clawKickAir', kind: 'devil', name: 'Overture: Break', claw: 'kick', air: true, hover: 2, kickAt: 0.36, dmg: 20, push: 14, launch: 3, cancel: 0.7, end: 1 },
+  // Nero's vambraces (user: DMC5's Devil Breakers, switched with the gadget button, input.js). Punch Line, renamed the
+  // Seeker Remote (user): a remote flies off to circle the target and lunge into it, like Dante's Spiral Swords but
+  // shorter (specials.js SeekerRemote); the legs stay planted, as for the charge shot (player.js plantLegs); held, the
+  // Break Age: the remote rams the target and blows up. Gerbera: a laser that bounces off walls; with the stick, a jump
+  // up and away (player.js gerberaDodge); held, the Break Age: a long beam held on the target.
+  // dmg arrays: by charge level (hold B, as for Overture's claw)
+  punchLine: { anim: 'punchLine', kind: 'devil', name: 'Seeker Remote', gadget: 'remote', fireAt: 0.11, rootScale: 0, cancel: 0.3, end: 0.45 },
+  punchLineAir: { anim: 'punchLineAir', kind: 'devil', name: 'Seeker Remote', gadget: 'remote', air: true, hover: 1, fireAt: 0.2, cancel: 0.45, end: 0.6 },
+  punchMax: { anim: 'punchMax', kind: 'devil', name: 'Seeker Remote: Break', gadget: 'ram', fireAt: 0.06, dmg: [50, 80, 120], cancel: 0.5, end: 0.7 },
+  punchMaxAir: { anim: 'punchMaxAir', kind: 'devil', name: 'Seeker Remote: Break', gadget: 'ram', air: true, hover: 2, fireAt: 0.06, dmg: [50, 80, 120], cancel: 0.5, end: 0.7 },
+  // (user: more damage, and a stun: specials.js gerberaLaser)
+  gerbera: { anim: 'gerbera', kind: 'devil', name: 'Gerbera', gadget: 'laser', fireAt: 0.06, dmg: 24, bounces: 3, cancel: 0.3, end: 0.45 },
+  gerberaAir: { anim: 'gerberaAir', kind: 'devil', name: 'Gerbera', gadget: 'laser', air: true, hover: 2, fireAt: 0.12, dmg: 24, bounces: 3, cancel: 0.4, end: 0.6 },
+  gerberaF: { anim: 'gerberaF', kind: 'devil', name: 'Gerbera', gadget: 'dodge', rootScale: 0, iframes: 0.35, dmg: 6, cancel: 0.35, end: 0.5 },
+  gerberaB: { anim: 'gerberaB', kind: 'devil', name: 'Gerbera', gadget: 'dodge', rootScale: 0, iframes: 0.35, dmg: 6, cancel: 0.4, end: 0.6 },
+  gerberaL: { anim: 'gerberaL', kind: 'devil', name: 'Gerbera', gadget: 'dodge', rootScale: 0, iframes: 0.35, dmg: 6, cancel: 0.35, end: 0.5 },
+  gerberaR: { anim: 'gerberaR', kind: 'devil', name: 'Gerbera', gadget: 'dodge', rootScale: 0, iframes: 0.35, dmg: 6, cancel: 0.35, end: 0.5 },
+  // beam: the progress span it shines over; dmg: per 0.1 s tick
+  gerberaBeam: { anim: 'gerberaBeam', kind: 'devil', name: 'Gerbera: Break', gadget: 'beam', beam: [0.09, 0.55], dmg: [4, 6, 9], cancel: 0.62, end: 0.72 },
+  gerberaBeamAir: { anim: 'gerberaBeamAir', kind: 'devil', name: 'Gerbera: Break', gadget: 'beam', air: true, hover: 2, beam: [0.1, 0.6], dmg: [4, 6, 9], cancel: 0.66, end: 0.78 },
   // Force Push (B for every style but Nero): same thrust clip, a cone that blasts enemies away
   forcePush: { anim: 'overture', kind: 'devil', name: 'Force Push', fireAt: 0.08, dmg: 8, range: 8, push: 16, launch: 5, cancel: 0.3, end: 0.4 },
   forcePushAir: { anim: 'overtureAir', kind: 'devil', name: 'Force Push', air: true, fireAt: 0.09, dmg: 8, range: 8, push: 16, launch: 5, cancel: 0.3, end: 0.45 },
@@ -1008,8 +1093,10 @@ export const ACTIONS = {
   snatch: { anim: 'snatch', kind: 'devil', name: 'Snatch', fireAt: 0.15, cancel: 0.4, end: 0.75 },
   // Buster (RT, Nero): one slam on the ground, one in the air (user), any enemy
   // ground: slammed straight down, not thrown (user)
-  buster: { anim: 'buster', kind: 'devil', name: 'Buster', grabAt: 0.05, slamAt: 0.5, dmg: 38, push: 0, slamDown: true, cancel: 0.75, end: 0.92 },
-  busterAir: { anim: 'busterAir', kind: 'devil', name: 'Air Buster', air: true, hover: 2, grabAt: 0.05, slamAt: 0.45, hangTo: 0.75, dmg: 38, push: 0, slamDown: true, cancel: 0.75, end: 0.92 },
+  // (user: "too low compared to other actions") 38 was one sword hit's worth for a move of almost 2 s: now it hits like
+  // DMC5's Buster, about half a trooper's health
+  buster: { anim: 'buster', kind: 'devil', name: 'Buster', grabAt: 0.05, slamAt: 0.5, dmg: 90, push: 0, slamDown: true, cancel: 0.75, end: 0.92 },
+  busterAir: { anim: 'busterAir', kind: 'devil', name: 'Air Buster', air: true, hover: 2, grabAt: 0.05, slamAt: 0.45, hangTo: 0.75, dmg: 80, push: 0, slamDown: true, cancel: 0.75, end: 0.92 },
   busterMiss: { anim: 'busterMiss', kind: 'devil', name: 'Buster', cancel: 0.6, end: 0.85 },
   busterAirMiss: { anim: 'busterAirMiss', kind: 'devil', name: 'Air Buster', air: true, hover: 2, cancel: 0.6, end: 0.85 },
   rollL: { anim: 'rollL', kind: 'evade', name: 'Side Roll', iframes: 0.35, cancel: 0.55, end: 0.7 },

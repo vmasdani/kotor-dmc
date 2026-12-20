@@ -242,6 +242,10 @@ export class Animator {
         t1 = last;
         this.finished = true;
       }
+    } else if (t1 < 0) {
+      // speed < 0: played backwards (Djem So's bounce spins back the way it came), wrapping or stopping at frame 0
+      t1 = this.loop ? last + (t1 % last) : 0;
+      if (!this.loop) this.finished = true;
     } else if (hasRoot) {
       this._addRoot(t0, t1);
     }

@@ -3,6 +3,7 @@
 //
 // Gamepad (standard mapping, DMC4-style layout):
 //   Left stick move, Right stick camera, A jump, Y melee (Red Queen), X gun (Blue Rose; LB in layout B),
+//   LB (layout A) / X (layout B) Nero's gadget switch,
 //   B Devil Bringer (Overture / Snatch: Soresu only), RB lock-on, Back clip browser,
 //   RT Buster (Nero: grab + slam), Start photo mode, D-pad: clip browser navigation. (LT / E rev removed with the Exceed system.)
 // Keyboard/mouse:
@@ -22,6 +23,7 @@ const KEYMAP = {
   photo: ['KeyP'], // photo mode (main.js PhotoMode); in it: Space / Ctrl or C fly up / down, H hide the HUD
   photoDown: ['KeyC', 'ControlLeft'],
   toggleFire: ['KeyF'],
+  gadget: ['KeyR'], // Nero's next gadget (Overture / Punch Line / Gerbera)
   prev: ['BracketLeft'],
   next: ['BracketRight'],
   bankPrev: ['Minus'],
@@ -32,8 +34,9 @@ const KEYMAP = {
 
 // D-pad (12 up, 13 down, 14 left, 15 right): lightsaber forms in play, clip / bank stepping in
 // the clip browser (gameplay input is disabled while it is open)
-// Controller layouts (Options > Controller layout, saved): A = gun on X, enemy-fire toggle on LB
-// (DMC style); B = gun on LB, X takes the toggle. Pad buttons: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB,
+// Controller layouts (Options > Controller layout, saved): A = gun on X, Nero's gadget switch on LB
+// (DMC style); B = gun on LB, X takes the gadget switch (user: "change between devil breakers with X"). The
+// enemy-fire toggle (free play only) left the pad for it: F on the keyboard, or Options. Pad buttons: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB,
 // 6 LT, 7 RT, 8 Back, 9 Start, 12-15 D-pad
 const PADMAP_BASE = {
   jump: [0], devil: [1], melee: [3], lock: [5], rev: [6], buster: [7],
@@ -41,8 +44,8 @@ const PADMAP_BASE = {
   formLeft: [14], formRight: [15], formUp: [12], formDown: [13],
 };
 export const PAD_LAYOUTS = {
-  A: { ...PADMAP_BASE, gun: [2], toggleFire: [4] },
-  B: { ...PADMAP_BASE, gun: [4], toggleFire: [2] },
+  A: { ...PADMAP_BASE, gun: [2], gadget: [4] },
+  B: { ...PADMAP_BASE, gun: [4], gadget: [2] },
 };
 export const LAYOUT_KEY = 'kotordmc.padLayout.v1';
 let PADMAP = PAD_LAYOUTS.A;

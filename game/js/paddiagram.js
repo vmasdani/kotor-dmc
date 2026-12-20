@@ -6,7 +6,7 @@
 // labels: { lt, chargeName }; layout 'A' | 'B'
 export function padDiagram(layout = 'A', chargeName = 'Force Charge') {
   const B = layout === 'B';
-  const gun = 'Blaster (hold = charge shot)', fire = 'Enemy fire on / off (free play)';
+  const gun = 'Blaster (hold = charge shot)', fire = 'Gadget switch (Nero: Overture / Punch Line / Gerbera)';
   // [label, side, label y, target x, target y, swapped]
   const L = [
     [chargeName + ' (Nero only)', 'l', 34, 214, 58],

@@ -45,7 +45,7 @@
 // digest records: people the module's scripts spawn, who are not in its .git).
 // Death: back to the last checkpoint (the start of the current step), its enemies reset.
 // Save (localStorage, saveKey: one per game): written at every checkpoint and part change; ?resume=1 picks it up.
-import { styleOfForm } from './loadout.js';
+import { styleOfForm, teamArmor } from './loadout.js';
 import { TUNING } from './moves.js';
 import { MOVIES, partMovies, MoviePlayer } from './movies.js';
 import * as THREE from 'three';
@@ -110,6 +110,12 @@ FIGHTERS.spyderDroid = { name: 'Guardian Droid', body: 'c_drdspyder', anim: 'ani
   reach: 2.0, chest: 0.9, radius: 0.9,
   attacks: [{ clip: 'g0a1', hit: 0.5, dmg: 9, speed: 1 }, { clip: 'g0a2', hit: 0.5, dmg: 9, speed: 1 }],
   ranged: { range: 13, shots: 1, attacks: [{ clip: 'b0a1', hit: 0.5, speed: 1 }, { clip: 'b0a2', hit: 0.5, speed: 1 }] } };
+
+// Yavin Station: Suvam Tan's Trandoshan "customers" (yav47_trand01-04: two with a pair of vibroswords, two with heavy
+// repeating blasters; Trandoshan skins 1 and 2 of appearance.2da). The blades fight on the Fighter AI, the guns are main.js
+// ENEMY_KINDS.trandoGun
+FIGHTERS.trandoBlade = { name: 'Trandoshan Mercenary', body: 'n_trandoshan', tex: 'p_trndoshan02', anim: 'anim_male', weapon: 'w_vbroswrd_001',
+  hp: 150, walk: 2.2, armor: true, dmgMul: 0.75, cool: 0.75 };
 
 // Manaan Sith base: the Sith master training the Selkath (man27_sithmas: Dark Jedi Master, double saber)
 FIGHTERS.sithMaster = { ...FIGHTERS.darkJediDbl, name: 'SITH MASTER', hp: 650, boss: true, armor: true,
@@ -302,7 +308,8 @@ const SPEAKERS = {
   tar05_zaalbar: 'Zaalbar', gadonthek112: 'Gadon Thek', zaerdra111: 'Zaerdra', t3m4: 'T3-M4',
   admrlsaulkar: 'Saul Karath', darthmalak: 'Darth Malak', stunt12_saul: 'Saul Karath', stunt12_malak: 'Darth Malak', stunt12_calonord: 'Calo Nord',
   stunt14_malak: 'Darth Malak', stunt14_saul: 'Saul Karath', stunt14_bandon: 'Darth Bandon',
-  admiraldodonna: 'Admiral Dodonna', dodonna: 'Admiral Dodonna', yoda: 'Vandar Tokare', sta_carth: 'Carth Onasi' };
+  admiraldodonna: 'Admiral Dodonna', dodonna: 'Admiral Dodonna', yoda: 'Vandar Tokare', sta_carth: 'Carth Onasi',
+  yav47_suvam: 'Suvam Tan', yav47_trand01: 'Trandoshan Mercenary', yav47_trand02: 'Trandoshan Mercenary' };
 
 const T = 'Trask Ulgo', C = 'Carth Onasi', CC = 'Carth Onasi (comm)', M = 'Mission Vao', B = 'Bastila Shan',
   K = 'Canderous Ordo', DK = 'Davik Kang', CN = 'Calo Nord';
@@ -500,7 +507,10 @@ export const CAMPAIGNS = {
             spawn: [['rakghoulA', 173.68, 202.61], ['rakghoul', 174.47, 211.96], ['rakghoul', 181.04, 206.77], ['rakghoul', 153.56, 207.32],
               ['rakghoulA', 146.03, 201.44], ['rakghoul', 146.57, 209.26]],
             help: ['canderous043', 'daviktroop041', 'daviktroop042', 'daviktroop043'],
-            then: [{ d: 'tar04_cand043', who: K, e: [0, 1, 2, 4] }] },
+            // meeting him as the rakghouls hit (user: "make conversation"; KOTOR has no lines for it, his first one fits),
+            // the rest once they are down
+            say: [{ d: 'tar04_cand043', who: K, tag: 'canderous043', e: [0] }],
+            then: [{ d: 'tar04_cand043', who: K, tag: 'canderous043', e: [1, 2, 4] }] },
           { type: 'reach', obj: 'Go out through the main gate', at: [253, 201], r: 3 },
           { type: 'scene', obj: 'Find the crashed escape pod', trigger: [316, 238, 8],
             actions: [['face', 'tar04_republicso', 'player'], ['say', [{ d: 'tar04_republicso', who: 'Republic Soldier', e: [0, 4, 5, 6, 7] }]],
@@ -843,7 +853,7 @@ export const CAMPAIGNS = {
         // from the cantina. Nobody dies in the stun duels (E11): the beaten go down, and the medic droid patches
         // you up between bouts (E26)
         map: 'm02ae', title: 'Taris: The Duel Ring', at: [138.5, 110], face: [-1, 0], allies: ['carth', 'mission'], people: true,
-        cast: [one('tar02_duelann021', 'n_commm', [101.12, 79.23], [0.6, -0.8], { head: 'old_w_m2', tex: 'n_commm01' })],
+        cast: [],
         steps: [
           { type: 'scene', obj: 'Talk to Ajuur the Hutt', trigger: [109.8, 79.5, 3.5],
             actions: [['face', 'tar02_duelorg', 'player'],
@@ -851,38 +861,33 @@ export const CAMPAIGNS = {
           // the announcer steps to his spot by the ring (tar02_wpannarena1) as soon as he has called the bout, and
           // back in when it is over: no walk to the door before every fight (user)
           { type: 'scene', obj: 'Step into the duel ring',
-            actions: [['leave', 'carth'], ['leave', 'mission'], ['place', 'player', 209.6, 100, -1, 0], ['place', 'tar02_duelann021', 200, 101.5, 1, 0],
-              ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [1, 2, 4] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+            actions: [['leave', 'carth'], ['leave', 'mission'], ['place', 'player', 209.6, 100, -1, 0],
+              
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [1, 2, 4] }]]] },
           { type: 'boss', obj: 'Beat Deadeye Duncan', boss: 'duelDuncan', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
           { type: 'scene', obj: 'Wait for the next match',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [18, 24] }]], ['clearDead'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [3, 6] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+            actions: [['heal'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [18, 24] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [3, 6] }]]] },
           { type: 'boss', obj: 'Beat Gerlon Two-Fingers', boss: 'duelGerlon', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
           { type: 'scene', obj: 'Wait for the next match',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [23] }]], ['clearDead'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [5] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+            actions: [['heal'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [23] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [5] }]]] },
           { type: 'boss', obj: 'Beat Ice', boss: 'duelIce', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
           { type: 'scene', obj: 'Wait for the next match',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [22] }]], ['clearDead'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [7, 8] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+            actions: [['heal'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [22] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [7, 8] }]]] },
           { type: 'boss', obj: 'Beat Marl', boss: 'duelMarl', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
           { type: 'scene', obj: 'Wait for the title match',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [20, 21] }]], ['clearDead'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [9, 10, 11] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+            actions: [['heal'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [20, 21] }]], ['clearDead'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [9, 10, 11] }]]] },
           { type: 'boss', obj: 'Beat Twitch for the title', boss: 'duelTwitch', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
           { type: 'scene', obj: 'Claim the title',
-            actions: [['heal'], ['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [19] }]], ['clearDead'],
+            actions: [['heal'],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [19] }]], ['clearDead'],
               ['place', 'player', 109.8, 79.5, 0, -1]] },
           // the champion, with nobody left to fight but Bendak, who has retired (E44, E45, E42)
           { type: 'scene', obj: 'Collect the purse from Ajuur', exit: true, join: [['carth', 111.5, 80.5], ['mission', 108, 80.5]],
@@ -895,7 +900,7 @@ export const CAMPAIGNS = {
         // for a death match (tar02_bendak021 E23, E24, E18); Ajuur sets it up (tar02_duelorg021 E46 on). The announcer's
         // death match (E12-17), Bendak's fall (E31, E32), and Ajuur's purse with Bendak's blaster as a bonus (E54, E55, E60)
         map: 'm02ae', title: 'Taris: Death Match', at: [116, 93], face: [-1, 0], allies: ['carth', 'mission'], people: true,
-        cast: [one('tar02_duelann021', 'n_commm', [101.12, 79.23], [0.6, -0.8], { head: 'old_w_m2', tex: 'n_commm01' }),
+        cast: [
           one('tar02_bendak021', 'n_mandalorian', [110.14, 93.47], [1, 0], { tex: 'n_mandalorian03' })],
         steps: [
           { type: 'scene', obj: 'Talk to Bendak Starkiller', trigger: [110.14, 93.47, 3.5],
@@ -906,13 +911,12 @@ export const CAMPAIGNS = {
             actions: [['face', 'tar02_duelorg', 'player'],
               ['say', [{ d: 'tar02_duelorg021', own: 'Ajuur', tag: 'tar02_duelorg', e: [46, 48, 49, 51] }]],
               ['leave', 'carth'], ['leave', 'mission'], ['remove', 'tar02_bendak021'],
-              ['place', 'player', 209.6, 100, -1, 0], ['place', 'tar02_duelann021', 200, 101.5, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [12, 13, 14, 15, 16, 17] }]],
-              ['place', 'tar02_duelann021', 200.3, 113, 0, -1]] },
+              ['place', 'player', 209.6, 100, -1, 0],
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [12, 13, 14, 15, 16, 17] }]]] },
           { type: 'boss', obj: 'Kill Bendak Starkiller', boss: 'bendak', at: [190.5, 99.9], face: [1, 0], trigger: [200, 100, 25] },
           { type: 'scene', obj: 'Hear the crowd',
-            actions: [['place', 'tar02_duelann021', 200, 103, 1, 0], ['face', 'tar02_duelann021', 'player'],
-              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', e: [31, 32] }]],
+            actions: [
+              ['say', [{ d: 'tar02_duelann021', who: 'Duel Announcer', tag: 'tar02_duelann021', unseen: true, e: [31, 32] }]],
               ['place', 'player', 109.8, 79.5, 0, -1]] },
           { type: 'scene', obj: 'Collect the purse from Ajuur', exit: true, join: [['carth', 111.5, 80.5], ['mission', 108, 80.5]],
             actions: [['face', 'tar02_duelorg', 'player'],
@@ -929,7 +933,7 @@ export const CAMPAIGNS = {
         // tar_m08aa: guest rooms (east), throne room (centre), west hall + torture room (north),
         // south barracks with the security console, junction, hangar (south). Doors = .git Door List order
         map: 'm08aa', title: "Davik's Estate", at: [81.4, 111], face: [0, -1], allies: ['carth', 'canderous'], people: true,
-        skip: ['calo081', 'tar08_davikguest01'],
+        skip: ['calo081', 'davik081', 'tar08_davikguest01'], // davik081: he only shows up in the hangar (user: not walking round the estate)
         doors: {
           D0: [81.36, 105.09, 0], D1: [105.13, 120.84, 0], D2: [69.35, 96.25, 0], D3: [45.74, 119.87, 1.57], D4: [69.35, 123.25, 0],
           D5: [74.61, 135.35, 1.57], D6: [91.11, 135.35, 1.57], D7: [33.74, 90.81, 1.57], D8: [28.48, 78.71, 0], D9: [13.66, 102.62, 0],
@@ -946,8 +950,10 @@ export const CAMPAIGNS = {
           { type: 'scene', obj: 'Get out of the guest wing',
             actions: [['say', [{ d: 'tar08_davik081', e: [22, 23] }]]], opens: ['D19'] },
           { type: 'reach', obj: "Cross Davik's throne room", at: [60, 104], r: 4, opens: ['D3'] },
+          // in the hall past D3 and up its corridor north (user: they were in the side room behind D4, the module's spots,
+          // out of reach)
           { type: 'clear', obj: 'Fight through the west hall', trigger: [44, 120, 5],
-            spawn: [['walrus', 66.9, 126.2], ['walrus', 66, 132.5], ['walrus', 72.7, 131.4], ['assassinDroid', 77.3, 132.7]] },
+            spawn: [['walrus', 40.5, 120], ['walrus', 38.5, 117.5], ['walrus', 36.8, 124.5], ['assassinDroid', 39.5, 121.8]] },
           { type: 'clear', obj: "Get past Davik's bounty hunter", trigger: [50, 134, 5],
             spawn: [['trandoshan', 53.9, 132.9], ['probeDroid', 46, 148.8], ['probeDroid', 51.6, 144.6]], opens: ['D11'] },
           { type: 'interact', obj: 'Free the prisoner in the torture cage', at: [48.4, 147], r: 2, label: 'TORTURE CAGE',
@@ -1201,6 +1207,33 @@ export const CAMPAIGNS = {
               ['say', [{ d: 'dan13_vandar', own: 'Vandar Tokare', e: [54, 59, 60, 61] }]], ['wait', 1.2],
               ['say', [{ d: 'dan13_vandar', own: 'Vandar Tokare', e: [63, 64, 65, 66, 67, 68, 71, 72, 73, 74, 76, 77, 78, 79, 80, 82, 83, 1] }]]] },
           { type: 'exit', obj: 'Board the Ebon Hawk', at: [82.1, 123.8], r: 2 },
+        ],
+      },
+    ],
+  },
+  yavin: {
+    name: 'Yavin Station', blurb: "Suvam Tan's shop in orbit over Yavin IV, and the Trandoshan mercenaries who come to collect",
+    outfit: 'pmbim', saber: true, force: true, music: 'mus_bat_sewers.mp3', par: 240,
+    parts: [
+      {
+        // liv_m99aa (the area is m50aa), the Rodian trader's station. Suvam Tan answers the door from inside and lets you in
+        // (yav47_suvam E202, E203, E207, E211, E212, E214); in the shop he sizes you up (E130, E131) when the Trandoshans he
+        // works for are suddenly there (E9, E10, E13: yav47_trand01, they came in on their stealth units), two at his
+        // counter (trand201 / trand202), two at the airlock behind you (trand206 / trand207). Afterwards his thanks and
+        // his special stash (E14, E16, E17). Only this visit (user: "just meet Suvam Tan and fight the mercenaries")
+        map: 'm50aa', title: 'Yavin Station', at: [7.1, 62], face: [0, 1], allies: ['bastila', 'carth'], people: true,
+        doors: { a0: [7.209, 69.522, 0] },
+        locked: ['a0'],
+        steps: [
+          { type: 'scene', obj: 'Signal the station', trigger: [7.1, 66, 3.5], opens: ['a0'],
+            actions: [['say', [{ d: 'yav47_suvam', own: 'Suvam Tan', tag: 'yav47_suvam', e: [202, 203, 207, 211, 212, 214] }]]] },
+          { type: 'scene', obj: 'Meet Suvam Tan', trigger: [10, 89, 4],
+            actions: [['face', 'yav47_suvam', 'player'], ['say', [{ d: 'yav47_suvam', own: 'Suvam Tan', tag: 'yav47_suvam', e: [130, 131] }]]] },
+          { type: 'clear', obj: 'Fight off the Trandoshan mercenaries',
+            say: [{ d: 'yav47_suvam', own: 'Suvam Tan', tag: 'yav47_suvam', e: [9] }, { d: 'yav47_suvam', e: [10, 13] }],
+            spawn: [['trandoBlade', 3.255, 91.97], ['trandoBlade', 10.529, 92.349], ['trandoGun', 7.584, 78.697], ['trandoGun', 4.579, 78.571]] },
+          { type: 'scene', obj: 'Talk to Suvam Tan', exit: true,
+            actions: [['face', 'yav47_suvam', 'player'], ['say', [{ d: 'yav47_suvam', own: 'Suvam Tan', tag: 'yav47_suvam', e: [14, 16, 17] }]]] },
         ],
       },
     ],
@@ -2972,7 +3005,7 @@ export function campaignStage(id, partIdx) {
     game: c.game || null,
     saber: p.saber ?? c.saber, force: c.force, forceAt: p.steps.findIndex((s) => s.force) + 1 /* no Force before this step */, allies: p.allies || [], music: p.music || c.music, at: p.at,
     waves: [[...kinds].map((k) => [k, 1])], fighters: [...fighters], people: partPeople(def, p), actors: [...actors], models: p.models || [], hideRooms: p.hideRooms || null, space: !!p.space,
-    cast: p.cast || [], head: c.head || null, hero: c.hero || 'Revan', sword: c.sword || null };
+    cast: (p.cast || []).map((m) => { const d = teamArmor(id, m.model); return d ? { ...m, model: d.body, tex: d.tex } : m; }) /* teammates in the scenes wear their armour too */, head: c.head || null, hero: c.hero || 'Revan', sword: c.sword || null };
 }
 
 // red force field texture: scanlines + bright rim (KOTOR force field look)
@@ -4039,7 +4072,7 @@ export class Campaign {
       if (!D) continue;
       for (const i of l.e || []) {
         const e = D.e[i];
-        if (e && e[1].trim()) out.push({ who: l.who || names[e[0]] || e[0] || l.own || '', text: name(e[1]), vo: e[2], tag: e[0], d: l.d, i, D, s: e[4], away: l.shots, ...(l.tag && !e[0] && { tag: l.tag }) }); // tag: for the lines the .dlg leaves untagged (the owner's), like own
+        if (e && e[1].trim()) out.push({ who: l.who || names[e[0]] || e[0] || l.own || '', text: name(e[1]), vo: e[2], tag: e[0], d: l.d, i, D, s: e[4], away: l.shots, ...(l.unseen && { unseen: true }), ...(l.tag && !e[0] && { tag: l.tag }) }); // tag: for the lines the .dlg leaves untagged (the owner's), like own
         else if (e?.[4]?.c != null && l.shots) out.push({ blank: true, who: '', text: '', tag: e[0], s: e[4], t: e[4].t || 2.5, away: true }); // a shot without words
       }
       for (const i of l.r || []) {
@@ -4088,6 +4121,7 @@ export class Campaign {
     const g = this.game, L = this.life;
     if (ln.player || (ln.tag && ln.tag === this.part?.play?.tag)) return g.player;
     if (/\((comm|through the Force)\)/i.test(ln.who || '')) return null; // over the communicator: nobody to look at
+    if (ln.unseen) return null; // a voice with no one on screen (l.unseen: the duel ring's announcer, user: not shown)
     if (ln.tag) {
       const n = L?.get(ln.tag, false);
       if (n && !n.dead) return n;

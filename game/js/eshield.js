@@ -210,7 +210,7 @@ export function maybeShield(g, e, kind) {
   if (g._carrierPart !== part) { g._carrierPart = part; g._carriers = 0; }
   const n = ++g._carriers;
   if (n % 3 !== 2) return e;
-  return giveShield(g, e, e.maxHp >= HEAVY_HP ? HEAVY : HITS);
+  return giveShield(g, e, e.maxHp / (g.hpMul || 1) >= HEAVY_HP ? HEAVY : HITS); // the enemy's own health, before the difficulty
 }
 export function bossShield(g, e, kind) {
   return BOSSES.has(kind) && g.hasStyle('djemso') ? giveShield(g, e, BOSS) : e;

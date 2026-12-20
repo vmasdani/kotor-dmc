@@ -34,7 +34,8 @@ def erf_names(path):
 def main():
     game, scripts = sys.argv[1:3]
     js = '\n'.join(open(p, encoding='utf-8').read() for p in scripts.split(';'))
-    areas = sorted(set(re.findall(r"map: 'k2/(\w+)'", js)))
+    # an area named in a part (map: 'k2/101per'), or anywhere as a quoted area name (the Bloody Palace's tables)
+    areas = sorted(set(re.findall(r"map: 'k2/(\w+)'", js)) | set(re.findall(r"'k2/(\d{3}[a-z]{3})'", js)))
     words = {w.lower() for w in re.findall(r"'(?:k2/)?([A-Za-z]\w{2,15})'", js) if not w.lower().startswith('w_')}
     models = words & key_names(os.path.join(game, 'chitin.key'), 2002)
     packs = os.path.join(game, 'TexturePacks')

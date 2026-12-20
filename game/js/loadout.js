@@ -56,7 +56,7 @@ const CHAPTERS = [
     at: { soresu: [2, 1, 'Raiders with blasters. Hold lock-on and the saber sends their bolts back.'] },
     limit: [{ part: 0, from: 1, to: 1, only: ['shiicho'] }] }], // the sparring match: the first form and nothing else
   ['dantooine', { at: { ataru: [1, 0, 'Sherruk and his whole band. Strike first and never stop.'] }, ...ROBE }],
-  ['dantFeud', ROBE], ['dantCave', ROBE], ['dantRuins', ROBE],
+  ['dantFeud', ROBE], ['dantCave', ROBE], ['dantRuins', ROBE], ['yavin', ROBE],
   ['manAhto', { at: { makashi: [1, 1, 'A Dark Jedi holds the hangar. Saber against saber.'] }, ...BLUE }],
   ['manaan', BLUE], ['hrakert', BLUE], ['manRift', BLUE],
   ['tatAnchorhead', ROBE],
@@ -100,7 +100,7 @@ const CHAPTERS2 = [
 // Blasters per stage (user: a plain one to start with, a heavy one on Citadel Station). KOTOR's own
 // models: the pistol is Nero's and Dante's, the rifle Vergil's; `color`: the bolts. Same damage for
 // all. A chapter not listed keeps the last one before it
-const GUNS = {
+export const GUNS = {
   blaster: { name: 'Blaster pistol', pistol: 'w_blstrpstl_001', rifle: 'w_blstrrfl_001', color: 0xff5030 },
   holdout: { name: 'Hold-out blaster', pistol: 'w_hldoblst_001', rifle: 'w_blstrcrbn_001', color: 0xff7a30 },
   heavy: { name: 'Heavy blaster', pistol: 'w_hvyblstr_001', rifle: 'w_rptnblstr_001', color: 0xffa030 },
@@ -126,9 +126,33 @@ export function gunOf(id) {
   return GUNS.blaster; // arena stages, free play
 }
 
+// Bloody Palace (palace.js): every outfit the story hands out, to pick freely from floor 1 (user: all
+// unlocked from the beginning). [name, { outfit, tex }]
+const ARMOR_NAMES = ['Light armour', 'Combat suit', 'Medium armour', 'Heavy armour', 'Battle armour', 'Powered armour',
+  'Light armour, other skin', 'Combat suit, other skin', 'Medium armour, other skin'];
+export const PALACE_OUTFITS = {
+  k1: [['Jedi robe', ROBE], ['Jedi Knight robe', KNIGHT], ['Blue robe', BLUE], ['Dark Jedi robe', DARK], ['Star Forge robe', { outfit: 'pmbjm', tex: 'pmbj02' }],
+    ['Darth Revan', { outfit: 'n_darthrevanm' }], ['Clothes (Endar Spire)', { outfit: 'pmbbm' }], ...ARMOR.map((a, i) => [ARMOR_NAMES[i], a])],
+  k2: [['Padawan robe', PADAWAN], ['Jedi robe', NORRIS], ['Baran Do robe', BARAN_DO], ['Baran Do Sage robe', BARAN_DO_SAGE], ['Ossus robe', OSSUS],
+    ['Dark robe', DARK2], ['Matukai robe', MATUKAI], ['Matukai Adept robe', MATUKAI_ADEPT], ['Gray robe', GRAY], ['Jedi Knight robe', KNIGHT2],
+    ['Arca\'s robe', ARCA], ['Jedi Master robe', MASTER], ['Miner\'s uniform', MINER], ['Station clothes', CIVIL]],
+};
+
 // { styles: Set | null (null = all), fresh: [ids new as it starts], outfit, tex, bare, fists, gear,
 //   moments: { step: [ids unlocked as it begins] }, why: { id: text }, limits: [the part's `limit`s] }
 // step: where a resumed part goes on (the moments before it have been)
+// teammates in armour too (user: "cycle armors between teammates too"): in a soldier chapter each one wears the armour
+// a step further round the cycle than the player's (Carth one on, Canderous two, Mission three, Bastila four), cut for
+// their own body (appearance.2da Party_NPC_* rows: Carth M, Canderous L, Mission S, Bastila female M), their own head on
+// it. The men share the suits' skins; the women wear skin 01 of theirs. null: their own clothes
+const TEAM_ARMOR = { p_carthbb: ['pmb', 'm', 1], p_candbb: ['pmb', 'l', 2], p_missionbb: ['pfb', 's', 3], p_bastilabb: ['pfb', 'm', 4] };
+export function teamArmor(chapter, body) {
+  const t = TEAM_ARMOR[body], i = CHAPTERS.findIndex(([k]) => k === chapter);
+  if (!t || i < 0 || i >= ARMOR.length) return null; // CHAPTERS[i] wears ARMOR[i] for the soldier chapters
+  const a = ARMOR[(i + t[2]) % ARMOR.length], cls = a.outfit[3];
+  return { body: t[0] + cls + t[1], tex: t[0] === 'pmb' ? a.tex : `pfb${cls}01` };
+}
+
 export function storyLoadout(id, part, step = 0) {
   let have = [];
   for (const [cid, c] of CHAPTERS2.some(([k]) => k === id) ? CHAPTERS2 : CHAPTERS) {
@@ -190,21 +214,24 @@ const TUTORIALS = {
       ['L + forward + Y', 'Streak', 'Dash in with a cut'],
       ['L + back + Y', 'High Roller', 'Launch the enemy; hold the button to go up with it'],
       ['hold X, release', 'Charge Shot', 'A big bolt that bursts. Three charge levels; from the second a charge sticks to the target, blinks red, then blows up'],
-      ['hold B, release', 'Plant a charge', 'Let go close to an enemy: plants the same charge by hand and kicks off. Three charge levels. Then it recharges: 5, 7 or 30 seconds by level'],
+      ['hold B, release', 'Overture: plant a charge', 'Let go close to an enemy: plants the same charge by hand and kicks off. Three charge levels. Then it recharges: 5, 7 or 30 seconds by level'],
+      // Nero's vambraces (user: DMC5's Devil Breakers, renamed); G = the vambrace button
+      ['G', 'Change vambrace', 'Overture, Seeker Remote, Gerbera: B uses the one on the arm (its picture and name are on the B ring). Options > Player sets the first'],
+      ['B (Seeker Remote)', 'Seeker Remote', 'A remote flies to the enemy, circles it and lunges into it for a few seconds. Hold B, release: it rams the enemy and blows up'],
+      ['B (Gerbera)', 'Gerbera', 'A laser that bounces off walls. With the stick: a jump up and away. Hold B, release: a long beam on the enemy'],
     ],
-    soldier: [['T', 'Overcharge', 'Rev the blade: the next move hits harder'], ['B', 'Shock drone', 'A drone throws an electric strike'],
+    soldier: [['T', 'Overcharge', 'Rev the blade: the next move hits harder'], ['B', 'Overture: shock drone', 'A drone throws an electric strike'],
       ['L + B', 'Snatch', 'A grappling hook pulls the enemy to you']],
-    jedi: [['T', 'Force Charge', 'Rev the blade: the next move becomes a Force move'], ['B', 'Force Lightning', 'Arcs into up to 3 enemies'],
+    jedi: [['T', 'Force Charge', 'Rev the blade: the next move becomes a Force move'], ['B', 'Overture: Force Lightning', 'Arcs into up to 3 enemies'],
       ['L + B', 'Snatch', 'A Force pull brings the enemy to you']],
   },
   djemso: {
     trait: 'Brute strength. Damage x2.4, and it breaks energy shields (the light blue bar) with the blade alone. The guard covers the front only and the blade cannot be charged.',
     rows: [
-      ['Y Y Y Y', 'Tomboy combo', 'Heavy swings with a two-hit finisher'],
-      ['L + forward + Y', 'Tomboy Streak', 'A slash that flies at the target'],
-      ['L + back + Y', 'High Roller', 'Launch the enemy'],
-      ['in the air: L + back + Y', 'Tomboy Split', 'A diving smash'],
-      ['hold X, release', 'Charge Shot', 'As in Soresu'],
+      ['Y Y Y ...', 'Tomboy combo', 'Twelve swings, slow at first and faster each time, then a two-hit finisher'],
+      ['L + Y', 'Tomboy Streak', 'Dashes through one enemy and launches it, rises with it and zigzags through it in the air; Y or L + Y breaks off (L never locks on)'],
+      ['in the air: Y Y', 'Spin, Tomboy Split', 'A spinning cut, then a diving smash'],
+      ['in the air: L + Y', 'Spinning Split', 'A slow spin straight down that lands with a shockwave'],
     ],
   },
   ataru: {
@@ -340,8 +367,8 @@ export class StyleTutor {
 // force: the Jedi's moves, else the soldier's. extra: more under the trait (the Styles page: its numbers)
 export function styleCardHTML(id, { pad = false, layout = 'A', force = true, head = 'NEW STYLE', why = '', extra = '', foot = '' } = {}) {
   const S = STYLES[id], T = TUTORIALS[id];
-  const keys = pad ? { Y: 'Y', X: layout === 'B' ? 'LB' : 'X', B: 'B', L: 'RB', T: 'LT' } : { Y: 'J', X: 'K', B: 'L', L: 'Shift', T: 'E' };
-  const inp = (s) => s.replace(/\b[YXBLT]\b/g, (m) => ('LT'.includes(m) ? `<kbd>${keys[m]}</kbd>` : btnTag(m, keys[m])));
+  const keys = pad ? { Y: 'Y', X: layout === 'B' ? 'LB' : 'X', B: 'B', L: 'RB', T: 'LT', G: layout === 'B' ? 'X' : 'LB' } : { Y: 'J', X: 'K', B: 'L', L: 'Shift', T: 'E', G: 'R' };
+  const inp = (s) => s.replace(/\b[YXBLTG]\b/g, (m) => ('LTG'.includes(m) ? `<kbd>${keys[m]}</kbd>` : btnTag(m, keys[m])));
   const key = DIRS[S.dir][pad ? 0 : 1];
   const rows = [...T.rows, ...((force ? T.jedi : T.soldier) || [])];
   return `<div class="box${T.hint ? ' wide' : ''}"><small>${head}</small><h2>${styleIcon(id)}${S.name}</h2><h3>${S.who}</h3>

@@ -38,6 +38,7 @@ prop it is drawing).
 | campaign.js | campaign format (header), KOTOR 1 CAMPAIGNS, class Campaign (steps, dormant enemies, scenes, talk, save) |
 | campaign_k2.js, _k2b.js, _k2c.js | KOTOR 2 chapters, in story order; add to campaign.js's tables |
 | loadout.js | story loadout: styles and outfit per chapter, STYLES (icons), tutorials |
+| palace.js | Bloody Palace (`?palace=k1\|k2&floor=n[&rest=1]`): floor tables per game, run save, rest areas, its loadout |
 | life.js | a module's props, doors, neutral NPCs |
 | world.js, nav.js | area meshes, collision, wallDist / clearLine; walkmesh grid and A* |
 | kotor.js, kfx.js, anim.js, robe.js | KOTOR models and animation, lip sync (Lips), effect sprites, DMC clips, robe cloth |

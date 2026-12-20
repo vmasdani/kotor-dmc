@@ -13,6 +13,8 @@ const CHAINS = [
   { names: ['lrobe1_g', 'lrobe2_g', 'lrobe3_g'], tip: 0.36, legs: true, out: [-0.8, -0.6] },
   { names: ['rsleeve1_g', 'rsleeve2_g'], tip: 0.1, sleeve: true },
   { names: ['lsleeve1_g', 'lsleeve2_g'], tip: 0.1, sleeve: true },
+  // Darth Revan's cape (n_darthrevan / m / f, user: "cape flat"): one strip of five bones down the back from the shoulders
+  { names: ['cape01_g', 'cape02_g', 'cape03_g', 'cape04_g', 'cape05_g'], tip: 0.3, legs: true, out: [0, -1], stiff: [70, 40, 24, 15, 10] },
 ];
 // the added skirt of KOTOR 1: six strips around the hips
 const SKIRT = [[0, 1], [0.87, 0.5], [0.87, -0.5], [0, -1], [-0.87, -0.5], [-0.87, 0.5]];
@@ -82,7 +84,7 @@ export class Robe {
 
   _step(c, h, k) {
     const max = c.skirt ? MAX_BEND_SKIRT : MAX_BEND;
-    const st = c.sleeve ? STIFF_SLEEVE : c.skirt ? STIFF_SKIRT : STIFF, damp = Math.exp(-DRAG * h);
+    const st = c.stiff || (c.sleeve ? STIFF_SLEEVE : c.skirt ? STIFF_SKIRT : STIFF), damp = Math.exp(-DRAG * h);
     _a.lerpVectors(c.R0[0], c.R[0], k);
     c.P[0].copy(_a);
     const wind = c.sleeve ? 0 : 0.9;

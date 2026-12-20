@@ -63,7 +63,7 @@ canvas { display: block; }
 
 /* Blue Rose charge shot indicator: bottom left, under the Force Charge / Overcharge gauge */
 /* Nero's two charges, always there (user): the charge shot and the bomb. Empty rings name their button */
-#charge { display: none; position: fixed; left: 24px; bottom: 50px; gap: 14px; }
+#charge { display: none; position: fixed; left: 24px; bottom: 50px; gap: 46px; } /* room for the vambrace names under the B ring */
 #flare { position: fixed; left: 24px; bottom: 50px; } /* Echani's, in their place */
 #flare .ring { --c: #ffc05a; } #flare .on .ring { --c: #ff4a30; } #flare .on.force .ring { --c: #4aa0ff; }
 #charge .chg, #flare .chg { position: relative; width: 40px; height: 40px; }
@@ -197,7 +197,32 @@ body.talking #hud > :not(#talkBars), body.talking #minimap, body.talking #help {
 #opts button small { flex-basis: 100%; font-weight: 400; font-size: 11px; opacity: 0.6; }
 #opts button.sel { border-color: var(--ui); background: var(--ui-bg-hi); }
 #opts button.off { opacity: 0.4; }
-#opts .hint { font-size: 12px; opacity: 0.5; }
+#opts .hint { font-size: 12px; opacity: 0.75; }
+#opts .optTabs { display: flex; gap: 6px; align-items: center; }
+/* the page-turn buttons at both ends of the page names (user: LB by Menu, RB by Controls & sound) */
+#opts .optTabs .tabKey { font-style: normal; cursor: pointer; padding: 0 10px; }
+#opts .optTabs .tabKey kbd { min-width: 38px; height: 24px; font-size: 12px; line-height: 20px; border-radius: 7px; box-shadow: 0 0 10px var(--ui-glow); }
+#opts .optTabs .tabKey:hover kbd { color: #fff; border-color: #fff; }
+#opts kbd.pbPill { --pb: #cfd6e0; border-radius: 6px; min-width: 26px; }
+#opts kbd.kk { display: inline-block; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 5px; margin: 0 1px; border: 1px solid #8a93a6; border-bottom-width: 3px;
+  border-radius: 4px; background: #11141c; color: #e8ecf4; font: 700 11px/15px sans-serif; text-align: center; vertical-align: middle; }
+#opts h2 small:has(kbd) { opacity: 0.85; }
+#opts .hint { text-align: center; }
+#opts .hint kbd { margin: 0 1px; }
+#opts button .rowKey { margin-left: 10px; }
+#opts button .rowKey.push { margin-left: auto; }
+#opts button .val b { font-weight: 400; opacity: 0.5; }
+#opts button.sel .val b { opacity: 1; color: #fff; text-shadow: 0 0 8px var(--ui-glow); }
+#opts .optObj .objKey { float: right; font: 400 11px sans-serif; letter-spacing: 0; opacity: 0.7; }
+#opts .optTabs span { padding: 6px 16px; font: 600 13px/1.2 sans-serif; letter-spacing: 2px; text-transform: uppercase; color: var(--ui-text); opacity: 0.55;
+  border-bottom: 2px solid transparent; cursor: pointer; }
+#opts .optTabs span.sel { opacity: 1; color: var(--ui); border-bottom-color: var(--ui); text-shadow: 0 0 10px var(--ui-glow); }
+#charge em { white-space: nowrap; }
+#charge .gic, #opts .gic { width: 26px; height: 26px; image-rendering: auto; }
+#opts .gic { width: 22px; height: 22px; vertical-align: middle; margin-right: 6px; }
+#charge .gk { position: absolute; right: -6px; bottom: -4px; transform: scale(0.7); }
+#charge em.swap { animation: gadgetSwap 0.6s ease-out; }
+@keyframes gadgetSwap { from { opacity: 1; color: #ffd23a; transform: translateX(-50%) scale(1.5); } to { transform: translateX(-50%); } }
 .formCard .fcLore { font-size: 13px; line-height: 1.45; margin: 0 0 8px; }
 .formCard .fcSoul b { display: block; font-style: normal; font-size: 11px; letter-spacing: 1px; color: var(--fc); margin-bottom: 2px; }
 
@@ -347,3 +372,15 @@ body.k2 #lvDetail .pic { aspect-ratio: 23 / 10; background-size: 100% 172.4%; ba
 #styleBook .bkBrk b { color: #9fe0ff; margin-right: 6px; }
 @media (max-width: 700px) { #styleBook .bkNav { position: fixed; bottom: 12px; } #styleBook .bkL { left: 12px; } #styleBook .bkR { right: 12px; } }
 
+
+/* Bloody Palace (palace.js): FLOOR n, FLOOR CLEAR, REST AREA */
+#palaceBanner { position: fixed; left: 0; right: 0; top: 24%; text-align: center; pointer-events: none; opacity: 0; z-index: 30; transition: opacity 0.4s; }
+#palaceBanner.on { opacity: 1; }
+#palaceBanner b { display: block; font: 700 54px/1.1 serif; letter-spacing: 10px; color: #f2d48a; text-shadow: 0 0 18px #c43, 0 0 4px #000; }
+#palaceBanner small { display: block; margin-top: 6px; font: 600 18px/1.3 serif; letter-spacing: 4px; color: #e8e0cc; text-shadow: 0 0 6px #000; }
+body.k2 #palaceBanner b { color: #bfe8a8; text-shadow: 0 0 18px #2a6, 0 0 4px #000; }
+
+/* the Seeker Remote out (main.js chargeHud): its picture dimmed; back on the arm: a flash */
+#charge .chg.out .gic { opacity: 0.3; filter: grayscale(1); }
+#charge .chg.blip { animation: remoteBlip 0.6s ease-out; }
+@keyframes remoteBlip { from { transform: scale(1.35); filter: brightness(2.2) drop-shadow(0 0 8px #ff9a50); } to { transform: scale(1); } }

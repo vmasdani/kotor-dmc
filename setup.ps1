@@ -141,7 +141,7 @@ if ($Only -contains 'dmc5') {
   $L = Join-Path $Tools 'dmc5_names.txt'
   if (-not (Test-Path $L)) { Fail 'tools\dmc5_names.txt is missing: unzip the mod again' }
   $pak = @(
-    'animation/player/pl0000/motlist/pl0000_(basic|br|buster|damage|devilarms|move|rq|rq_skill|strafe|special|gt_4|gt_reinf)\.motlist\.85$',
+    'animation/player/pl0000/motlist/pl0000_(basic|br|buster|damage|devilarms|move|rq|rq_skill|strafe|special|gt_4|gt_reinf|gt_rocket_p|gt_shockw)\.motlist\.85$',
     'pl0000_body/pl0000\.fbxskel\.3$',
     'pl0100/motlist/pl0100_(rebellion|rebellion_skill|ebo_ivo|trickster|royalguard|basic|move|damage|maken_skill|balrog_common|balrog_punch|balrog_kick)\.motlist\.85$',
     'pl0100/motlist/pl0100_(cerberus|cerberus_skill)\.motlist\.85$', # Shii-Cho's staff
@@ -166,7 +166,7 @@ if ($Only -contains 'dmc5') {
     PY 'dmc5_skel.py' @($sk.FullName, (Join-Path $J "${c}_skel.json")) | Select-Object -Last 1
   }
   $sets = @{
-    pl0000 = 'basic', 'br', 'buster', 'damage', 'devilarms', 'move', 'rq', 'rq_skill', 'strafe', 'special', 'gt_4', 'gt_reinf'
+    pl0000 = 'basic', 'br', 'buster', 'damage', 'devilarms', 'move', 'rq', 'rq_skill', 'strafe', 'special', 'gt_4', 'gt_reinf', 'gt_rocket_p', 'gt_shockw'
     # maken_skill (Devil Sword Dante): the Drive wind-up / charge and Over Drive clips Rebellion lacks
     pl0100 = 'basic', 'damage', 'ebo_ivo', 'move', 'rebellion', 'rebellion_skill', 'royalguard', 'trickster', 'maken_skill', 'balrog_common', 'balrog_punch', 'balrog_kick'
     pl0800 = 'basic', 'move', 'yamato', 'forceedge', 'damage', 'special', 'strafe'
@@ -194,7 +194,7 @@ if ($Only -contains 'dmc5') {
   # argument order = bank order in the output: keep it
   $nero = 'rq', 'rq_skill', 'br', 'buster', 'move', 'strafe', 'basic', 'damage', 'special', 'devilarms' | ForEach-Object { Join-Path $J "pl0000_$_.json" }
   PY 'dmc5_retarget.py' (@('build', (Join-Path $J 'pl0000_skel.json'), $na, (Join-Path $A 'nero_dmc5.json')) + $nero) | Select-Object -Last 1
-  PY 'dmc5_retarget.py' @('build', (Join-Path $J 'pl0000_skel.json'), $na, (Join-Path $A 'nero_dmc5_gt.json'), (Join-Path $J 'pl0000_gt_4.json'), (Join-Path $J 'pl0000_gt_reinf.json')) | Select-Object -Last 1  # gt_reinf = Tomboy (Djem So form)
+  PY 'dmc5_retarget.py' @('build', (Join-Path $J 'pl0000_skel.json'), $na, (Join-Path $A 'nero_dmc5_gt.json'), (Join-Path $J 'pl0000_gt_4.json'), (Join-Path $J 'pl0000_gt_reinf.json'), (Join-Path $J 'pl0000_gt_rocket_p.json'), (Join-Path $J 'pl0000_gt_shockw.json')) | Select-Object -Last 1  # gt_reinf = Tomboy (Djem So form); rocket_p = Punch Line, shockw = Gerbera (Nero's gadgets)
   Prog 23 'DMC5: Dante animations'
   $dante = $sets.pl0100 | ForEach-Object { Join-Path $J "pl0100_$_.json" }
   PY 'dmc5_retarget.py' (@('build', (Join-Path $J 'pl0100_skel.json'), $na, (Join-Path $A 'dante_dmc5.json'), '--mirror') + $dante) | Select-Object -Last 1
@@ -266,7 +266,7 @@ if ($Only -contains 'kotor') {
     'w_rptnblstr_001,w_bowcstr_001,w_shortswrd_001,w_lngswrd_001,n_sithcomm,n_sithoffmh,n_sithcomf,n_sithofffh,n_sithappren,sith_app,c_drdwar,c_drdassassin,n_duros,n_davikh,n_trandoshan,c_khounda,c_drdmkfour,n_selkath,n_darthband,darthband_h,n_tusken,w_gaffi_001,c_kataarn,c_kinrath,c_terantanak,n_utharh,n_uthurah,c_tukata,comm_b_m,' +
     'c_rakghoul,c_gammorean,c_drdprobe,n_smuggler,rep_soldier,n_jedicounf,pfhc01,n_darthrevanm,n_darthrevan,c_firixa,c_verkaal,n_xorh,n_jorakh,' +
     'p_t3m3,n_dodonna,n_dodonnah,n_yoda,n_twilekm,twilek_m' # people of the added story scenes
-  $maps = 'm01aa,m01ab,m03aa,m09aa,m09ab,m10aa,m10ab,m14aa,m45ad,m03af,m14ad,m14ac,m17aa,m18ac,m23ad,m40ad,m42aa,m45aa,m05ab,m41ad,m10ac,m08aa,m27aa,m28aa,m20aa,m24aa,m25aa,m40aa,m40ab,m44aa,m44ac,m45ab,m35aa,m36aa,m39aa,m02af,m02aa,m02ac,m02ab,m04aa,m05aa,m13aa,m14ab,m14ae,m15aa,m16aa,m17ab,m17ac,m17ad,m17ae,m17af,m18aa,m18ab,m22aa,m22ab,m23aa,m26ad,m26ae,m28ab,m28ac,m28ad,m33aa,m33ab,m34aa,m37aa,m38aa,m38ab,m40ac,m45ac,m41aa,m41ab,m41ac,m43aa,m44ab,m03ae,m11aa,m12aa,m02ae'
+  $maps = 'm01aa,m01ab,m03aa,m09aa,m09ab,m10aa,m10ab,m14aa,m45ad,m03af,m14ad,m14ac,m17aa,m18ac,m23ad,m40ad,m42aa,m45aa,m05ab,m41ad,m10ac,m08aa,m27aa,m28aa,m20aa,m24aa,m25aa,m40aa,m40ab,m44aa,m44ac,m45ab,m35aa,m36aa,m39aa,m02af,m02aa,m02ac,m02ab,m04aa,m05aa,m13aa,m14ab,m14ae,m15aa,m16aa,m17ab,m17ac,m17ad,m17ae,m17af,m18aa,m18ab,m22aa,m22ab,m23aa,m26ad,m26ae,m28ab,m28ac,m28ad,m33aa,m33ab,m34aa,m37aa,m38aa,m38ab,m40ac,m45ac,m41aa,m41ab,m41ac,m43aa,m44ab,m03ae,m11aa,m12aa,m02ae,m50aa'
   Slice 30 40 'KOTOR: characters and weapons'
   PS1 'stage_assets.ps1' @('-Models', $models, '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 3
   Slice 40 80 'KOTOR: areas'
@@ -276,6 +276,10 @@ if ($Only -contains 'kotor') {
   $fxTex = 'fx_laser_01,fx_laser_02,fx_flare01,fx_flare02,fx_flare03,fx_flare08,fx_muzflash,spark,fx_spark,fx_ring,fx_lensring,fx_star,fx_slash,fx_lightning,fx_distortion'
   $fxTex += ',pmbi02,pmbi03,pmbi04,pmbj02' # story outfits (game/js/loadout.js): dark robe, red robe, blue robe, Star Forge robes
   PS1 'stage_assets.ps1' @('-Textures', $fxTex, '-Game', $KotorDir, '-Python', $Py) | Select-Object -Last 3
+  # Nero's vambraces on the HUD (game/js/player.js GADGET_ICONS): KOTOR's Force Lightning, droid and beam pictures
+  $ui1 = Join-Path $K 'ui'
+  PS1 'kotor_extract.ps1' @('extract', (Join-Path $KotorDir 'TexturePacks\swpc_tex_gui.erf'), $ui1, '^(ip_lightning|i_droidac|i_beam)\.tpc$') | Select-Object -Last 1
+  PS1 'kotor_tpc.ps1' (@(Join-Path $KA 'ui') + @(Get-ChildItem (Join-Path $ui1 '*.tpc') | ForEach-Object FullName)) | Select-Object -Last 1
   # the game's loading screens: the level pictures of the start menu
   PS1 'load_screens.ps1' @('-Game', $KotorDir) | Select-Object -Last 1
 
@@ -340,7 +344,9 @@ if ($Only -contains 'kotor') {
   foreach ($m in ($maps -split ',')) {
     $mo = Join-Path $K "${m}_mod"
     # module files are named for the area (tar_m02aa.rim), but some drop the 'aa' (danm13.rim holds m13aa)
-    foreach ($rim in @(Get-ChildItem $modDir -File | ? { $_.Name -match "^[a-z]+_?($m|$($m -replace 'aa$',''))(_s)?\.(rim|mod)$" })) {
+    # (Yavin Station's m50aa lives in the download module's liv_m99aa rims)
+    $alias = @{ m50aa = 'liv_m99aa' }[$m]
+    foreach ($rim in @(Get-ChildItem $modDir -File | ? { $_.Name -match "^[a-z]+_?($m|$($m -replace 'aa$',''))(_s)?\.(rim|mod)$" -or ($alias -and $_.Name -match "^$alias(_s)?\.rim$") })) {
       & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Tools 'kotor_extract.ps1') extract $rim.FullName $mo '\.(git|are|utc|utp|utd|uti|dlg)$' | Out-Null
     }
     # and a few hold a sibling area (korr_m38aa.rim holds m38ab, korr_m38ab.rim m38aa): then look in
@@ -377,10 +383,11 @@ import json, os, sys
 d = sys.argv[1]; a = sys.argv[2]; s = set(); t = set()
 for f in os.listdir(d):
     j = json.load(open(os.path.join(d, f))); s |= set(j['models']); t |= set(j['textures'])
+s |= set('pmbcl,pmbdl,pmbel,pmbfl,pmbgl,pmbhl,pfbcs,pfbds,pfbes,pfbfs,pfbgs,pfbhs,pfbcm,pfbdm,pfbem,pfbfm,pfbgm,pfbhm,v_revmask2_dur'.split(','))  # teammates' armour bodies (loadout.js teamArmor); Darth Revan's mask (kotor.js HOOKED)
 s.discard('plc_invis')
 print(','.join(sorted(m for m in s if not os.path.exists(os.path.join(a, m + '.json')))))
 print(','.join(sorted(t | {'n_tusken05', 'n_sithsoldier02', 'n_sithcomm01', 'n_smuggler01', 'c_gammorean02', 'c_gammorean03', 'c_gammorean04', 'c_shyrack01', 'c_shyrack02',
-    'pmbc04', 'pmbd01', 'pmbd02', 'pmbe05', 'pmbe07', 'pmbf03', 'pfbc01', 'pfbi02'})))
+    'pmbc04', 'pmbd01', 'pmbd02', 'pmbe05', 'pmbe07', 'pmbf03', 'pfbc01', 'pfbi02', 'p_trndoshan02', 'pfbd01', 'pfbe01', 'pfbf01', 'pfbg01', 'pfbh01'})))
 "@ $md2 $KA
   $lifeLines = @($lifeList)
   Slice 89 92 'KOTOR: area people and props'
@@ -419,9 +426,9 @@ if ($need.kotor2 -and $Kotor2Dir) {
   Say "`n== KOTOR 2: The Sith Lords"
   $K2 = Join-Path $E 'kotor2'; $KA = Join-Path $A 'kotor'; $KA2 = Join-Path $KA 'k2'
   New-Item -ItemType Directory -Force $K2, $KA2 | Out-Null
-  # areas, characters, skins and music: read from the campaign scripts (tools/kotor_needs.py); the
+  # areas, characters, skins and music: read from the campaign scripts and the Bloody Palace's (tools/kotor_needs.py); the
   # areas' own people and props come from their digests below
-  $js2 = ('campaign_k2.js', 'campaign_k2b.js', 'campaign_k2c.js', 'loadout.js' | ForEach-Object { Join-Path $R "game\js\$_" }) -join ';'
+  $js2 = ('campaign_k2.js', 'campaign_k2b.js', 'campaign_k2c.js', 'loadout.js', 'palace.js' | ForEach-Object { Join-Path $R "game\js\$_" }) -join ';'
   $needs = @(& $Py (Join-Path $R 'tools\kotor_needs.py') $Kotor2Dir $js2)
   if ($needs.Count -lt 4) { throw 'kotor_needs.py failed' }
   $maps2, $models2, $tex2, $bgm2 = $needs

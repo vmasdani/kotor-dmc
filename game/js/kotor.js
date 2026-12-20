@@ -139,6 +139,10 @@ function material(m, room) {
   return mat;
 }
 
+// models KOTOR's scripts hang on a body's named hook, put on whenever a body has that hook: Darth Revan's mask
+// (v_revmask2_dur on n_darthrevanm's revmask2hook, user: "mask nonexistent"). main.js fills it once loaded
+export const HOOKED = {};
+
 // One character: a body model, optionally a head model hooked onto the body's "headhook".
 export class KModel {
   constructor(body, head = null, opts = {}) {
@@ -154,7 +158,11 @@ export class KModel {
     this.bodyMatCount = this.materials.length;
     if (head) {
       const hook = this.byName.get('headhook');
-      this._add(head, hook ? this.nodes[hook].obj : this.root, hook ?? -1);
+      this._add(head, hook ? this.nodes[hook].obj : this.root, hook ?? -1, /^f_/);
+    }
+    for (const [hn, data] of Object.entries(HOOKED)) {
+      const h = this.byName.get(hn);
+      if (h !== undefined && data) this._add(data, this.nodes[h].obj, h);
     }
     this.root.updateMatrixWorld(true);
     for (const s of this.skinned) {
@@ -163,7 +171,9 @@ export class KModel {
     }
   }
 
-  _add(data, parentObj, parentIdx) {
+  // own: names this model's nodes take over from ones already there. A head's face bones (f_jaw_g, ...) win over the
+  // bare body's hidden ones of the same names, or the lip sync moved those (user: Atton, Mira, Bao-Dur's mouths still)
+  _add(data, parentObj, parentIdx, own = null) {
     const base = this.nodes.length;
     const bones = data.nodes.map((n) => {
       const b = new THREE.Bone();
@@ -179,7 +189,7 @@ export class KModel {
       (n.parent >= 0 ? bones[n.parent] : parentObj).add(bones[i]);
       this.nodes.push({ obj: bones[i], parent: n.parent >= 0 ? base + n.parent : parentIdx,
         restQ: bones[i].quaternion.clone(), restP: bones[i].position.clone() });
-      if (!this.byName.has(n.name)) this.byName.set(n.name, base + i);
+      if (!this.byName.has(n.name) || own?.test(n.name)) this.byName.set(n.name, base + i);
       skinMap.set(i, i);
     });
     data.nodes.forEach((n, i) => {

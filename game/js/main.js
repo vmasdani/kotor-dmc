@@ -13,7 +13,7 @@ import { AnimLib } from './anim.js';
 import { Input, LAYOUT_KEY } from './input.js';
 import { padDiagram } from './paddiagram.js';
 import { fxMat, fxSprite, fxTex, makeBoltVisual } from './kfx.js';
-import { Player, CHARGE_STEP, STYLE_FORM } from './player.js';
+import { Player, CHARGE_STEP, STYLE_FORM, GADGETS, GADGET_NAMES, GADGET_ICONS, GADGET_KEY, defaultGadget, equippedGadgets, toggleGadget } from './player.js';
 import { Trooper, Bolt } from './enemy.js';
 import { SHIICHO_ACTIONS, STAFF_BINDINGS, STAFF_ACTIONS, DEFAULT_BINDINGS, ACTIONS, STYLE_RANKS, TUNING, DMC5_BINDINGS, DMC5_ACTIONS, LANDINGS, DANTE_BINDINGS, DANTE_ACTIONS,
   VERGIL_BINDINGS, YAMATO_BINDINGS, FORCEEDGE_BINDINGS, VERGIL_ACTIONS, YAMATO_ACTIONS, FORCEEDGE_ACTIONS, V_BINDINGS, NIMAN_ACTIONS,
@@ -21,8 +21,8 @@ import { SHIICHO_ACTIONS, STAFF_BINDINGS, STAFF_ACTIONS, DEFAULT_BINDINGS, ACTIO
 import { ClipBrowser } from './browser.js';
 import { NERO_BONES, setNeroHandedness } from './stick.js';
 import { Robe } from './robe.js';
-import { droidModel, setDroids } from './specials.js';
-import { fetchModels, fetchRetry, SABER_COLORS, KModel, KAnimator, makeProp, addSaberBlade } from './kotor.js';
+import { droidModel, setDroids, droidIcon } from './specials.js';
+import { fetchModels, fetchRetry, SABER_COLORS, KModel, KAnimator, makeProp, addSaberBlade, HOOKED } from './kotor.js';
 import { GameAudio, trackLabel } from './audio.js';
 import { ArenaWorld, KotorWorld } from './world.js';
 import { Fighter, FIGHTERS } from './boss.js';
@@ -30,10 +30,11 @@ import { CAMPAIGNS, Campaign, campaignStage, BEST_KEY, loadSave, gameOf } from '
 import { K2_KINDS, K2_MAPS } from './campaign_k2.js';
 import { K2B_KINDS, K2B_MAPS } from './campaign_k2b.js';
 import { K2C_KINDS, K2C_MAPS } from './campaign_k2c.js';
-import { btnTag, btnTags, STYLES, styleIcon, styleOfForm, DpadView, StyleTutor, StyleBook, storyLoadout, gunOf, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
+import { btnTag, btnTags, STYLES, styleIcon, styleOfForm, DpadView, StyleTutor, StyleBook, storyLoadout, teamArmor, gunOf, isStoryLoadout, LOADOUT_KEY, LOADOUT_OPTS, TUTOR_ALWAYS_KEY, isTutorAlways } from './loadout.js';
 import { maybeShield, SAP, SHOT_SAP } from './eshield.js';
 import { staleWatch } from './stalemate.js';
 import { loadLife, lifeModels, fetchSome } from './life.js';
+import { PALACE_MAPS, palaceStage, Palace, palaceUrl, loadRun, clearRun, runInfo, loadoutChoices, cycleLoadout, loadoutValue, firstArea, LAST_FLOOR, palaceStages } from './palace.js';
 
 // spawn points come from kotor_map.ps1 (centre of the largest walkable room)
 const MAPS = {
@@ -67,6 +68,7 @@ const MAPS = {
   // Dantooine and Tatooine as KOTOR plays them (campaign.js dantEnclave / dantFeud / dantCave /
   // dantRuins, tatAnchorhead / tatDunes)
   m13aa: { name: 'Dantooine Jedi Enclave', bg: 0x9fb4c8, fog: [40, 180] },
+  m50aa: { name: 'Yavin Station', bg: 0x05060a, fog: [25, 110] },
   m14ab: { name: 'Dantooine Matale Grounds', bg: 0x9fb4c8, fog: [60, 260] },
   m14ae: { name: 'Dantooine Crystal Cave', bg: 0x080a0c, fog: [20, 90] },
   m15aa: { name: 'Dantooine Ruins', bg: 0x0a0a08, fog: [25, 110] },
@@ -120,6 +122,7 @@ const MAPS = {
   m39aa: { name: 'Tomb of Naga Sadow', bg: 0x080504, fog: [25, 110] },
   // KOTOR 2 (its files are built only with a KOTOR 2 install: setup.ps1, kotor2 step)
   ...K2_MAPS, ...K2B_MAPS, ...K2C_MAPS, // KOTOR 2 (campaign_k2.js)
+  ...PALACE_MAPS, // areas only the Bloody Palace plays (palace.js)
 };
 
 // KOTOR-style stages (?stage=<id>): fixed map, loadout and waves, then an optional boss.
@@ -206,6 +209,9 @@ const ENEMY_KINDS = {
   // Davik's estate (tar_m08aa): Duros guards, his Trandoshan bounty hunter, Davik himself
   duros: { ranged: { body: 'n_duros', gun: 'w_blstrpstl_001', hp: 80 } },
   trandoshan: { ranged: { body: 'n_trandoshan', gun: 'w_blstrrfl_001', hp: 150 } },
+  // Yavin Station: Suvam Tan's Trandoshans (campaign.js yavin), the gunners; the blades are FIGHTERS.trandoBlade
+  trandoGun: { ranged: { body: 'n_trandoshan', tex: 'p_trndoshan', gun: 'w_hvrptbltr_001', hp: 150 } },
+  trandoBlade: { melee: 'trandoBlade' },
   // in his armour (tar08_davik082 wears g_a_class6007: PMBEM, texture variation 7; user)
   davik: { ranged: { body: 'pmbem', tex: 'pmbe07', head: 'n_davikh', gun: 'w_hvyblstr_001', hp: 220 } },
   // Dantooine
@@ -263,6 +269,19 @@ const BINDINGS_KEY_BASE ='kotordmc.bindings.v6'; // v6: DMC5 animation set (+ '.
 const MIRROR_KEY = 'kotordmc.mirror.v1';
 const GRIP_KEY_BASE = 'kotordmc.grips.v7'; // v7: Blue Rose on mount 55 (+ handedness, + set)
 const FIRE_KEY = 'kotordmc.enemyFire.v1';
+// difficulty (user: named like KOTOR's Jedi ranks; for now it only makes enemies tougher: their health, so a
+// longer fill of the health bar). hp: what every enemy's health is multiplied by (boss.js, enemy.js); teammates keep theirs
+export const DIFFICULTIES = [
+  { id: 'apprentice', name: 'Apprentice', hp: 1 }, // (user) the multipliers
+  { id: 'knight', name: 'Jedi Knight', hp: 1.7 },
+  { id: 'master', name: 'Jedi Master', hp: 2.5 },
+];
+const DIFF_KEY = 'kotordmc.difficulty.v1';
+// camera distance behind the player (user: DMC5's camera sits closer than the old 5.5 m). Near is the default; Far is the old one
+const CAM_KEY = 'kotordmc.camDist.v1';
+const CAM_DISTS = { near: { name: 'Near (DMC5)', d: 3.8 }, mid: { name: 'Middle', d: 4.6 }, far: { name: 'Far', d: 5.5 } };
+const camChoice = () => (CAM_DISTS[localStorage.getItem(CAM_KEY)] ? localStorage.getItem(CAM_KEY) : 'near');
+const difficulty = () => DIFFICULTIES.find((d) => d.id === localStorage.getItem(DIFF_KEY)) || DIFFICULTIES[1];
 const POWERS_KEY = 'kotordmc.freePowers.v1'; // free play Force powers switch ('0' = off)
 const WAVE_KEY = 'kotordmc.waveSize.v1';
 const MOVESET_KEY = 'kotordmc.moveset.v1';
@@ -273,6 +292,11 @@ const STYLE_LABEL = { nero: 'Nero', dante: 'Dante', staff: 'Dante · Shii-Cho', 
 // bodies with their own head: the Sith armour's helmet; canon Revan's hood and mask are part of his
 // torso mesh (KOTOR's N_DarthRevanH head is an empty stub: nothing renders)
 const NO_HEAD = new Set(['n_sithsoldier', 'n_darthrevanm', 'k2/spacesuit01', 'k2/p_mandalorebb']);
+// Darth Revan's mask (kotor.js HOOKED, on n_darthrevanm's own head): a small file fetched with every load; an install
+// built before it shows him unmasked
+async function loadHooked() {
+  if (!('revmask2hook' in HOOKED)) HOOKED.revmask2hook = (await fetchSome(['v_revmask2_dur'])).v_revmask2_dur || null;
+}
 // the player's head: PMHC04, KOTOR's white male head 4, the face usually taken as canon Revan's
 const PLAYER_HEAD = 'pmhc04';
 // KOTOR 2 is optional: were its files built? (GET: serve.ps1 and the launcher abort HEAD requests)
@@ -441,6 +465,8 @@ class PlantedCharge {
   }
 }
 
+// every dash trail (FX.dashTrail) off for now (user: trying the moves without them); false brings them back
+const DASH_TRAILS_OFF = true;
 class FX {
   constructor(scene) { this.scene = scene; this.items = []; }
   add(obj, life, update) { this.scene.add(obj); this.items.push({ obj, life, max: life, update }); }
@@ -624,6 +650,7 @@ class FX {
   // (noFlash: one segment of a trail drawn while moving, player.js updateTrailDash)
   // hot: Tomboy Streak's flight (user: the jump trail glares orange like the blade)
   dashTrail(a, b, noFlash = false, hot = false) {
+    if (DASH_TRAILS_OFF) return; // (user: "try removing all dash trails": Stinger, Djem So, Rapid Slash...)
     const len = a.distanceTo(b);
     if (len < (noFlash ? 0.2 : 0.5)) return;
     const g = new THREE.Group();
@@ -991,6 +1018,11 @@ class Game {
     this.campaignId = CAMPAIGNS[_qs.get('campaign')] ? _qs.get('campaign') : null;
     this.campaignPart = Math.max(0, +_qs.get('part') || 0);
     if (this.campaignId) { this.stage = campaignStage(this.campaignId, this.campaignPart); this.stageId = null; if (!this.stage) this.campaignId = null; }
+    // Bloody Palace (?palace=k1|k2&floor=<n>[&rest=1], palace.js): a floor (and the next ones in the same area) or a rest area
+    if (!this.campaignId && _qs.get('palace')) {
+      const ps = palaceStage(_qs.get('palace'), +_qs.get('floor') || 1, !!_qs.get('rest'));
+      if (ps) { this.stage = ps; this.stageId = null; }
+    }
     // Force powers (Devil Bringer moves, Spiral Swords vs drones, Summoned Swords vs rifle): the
     // stage decides; free play has an Options switch (saved)
     this.force = this.stage ? this.stage.force && this._resumeStep() >= (this.stage.forceAt || 0) : localStorage.getItem(POWERS_KEY) !== '0';
@@ -1002,6 +1034,8 @@ class Game {
     // a part played as a teammate: only their styles, in either loadout mode
     const pl = this.stage?.play;
     if (pl) this.story = { styles: new Set(pl.styles), fresh: [], outfit: pl.outfit, tex: null, bare: false, gear: null };
+    // the Bloody Palace: every style (styles null), the outfit picked for the run with its skin
+    if (this.stage?.palace) this.story = { styles: null, fresh: [], outfit: this.stage.outfit, tex: this.stage.tex, bare: false, gear: null };
     this.startStyle = null;
     if (this.story?.styles) {
       const open = [...this.story.styles].filter((s) => this.hasStyle(s)), set = this.moveset === 'balrogKick' ? 'balrog' : this.moveset;
@@ -1015,7 +1049,7 @@ class Game {
       this.weapon = WEAPONS[localStorage.getItem(WEAPON_KEY)] ? localStorage.getItem(WEAPON_KEY) : 'saber';
       this.saberColor = localStorage.getItem(SABER_KEY) || 'blue';
       // the stage's blaster and rifle (loadout.js): KOTOR models, the plain pair where one is missing
-      this.gun = gunOf(this.campaignId);
+      this.gun = this.stage?.gun || gunOf(this.campaignId); // (the Bloody Palace: the one picked)
       // stage preset loadout overrides the Tab-menu choices (not saved)
       const st = this.stage;
       if (st) {
@@ -1029,7 +1063,8 @@ class Game {
       this.headId = this.stage?.head || PLAYER_HEAD; // KOTOR 2: the Exile's own face
       const names = [this.outfit, this.headId, 'n_sithsoldier', WEAPONS[this.weapon].model, ...(this.stage?.sword ? [this.stage.sword] : []), 'w_lghtsbr_001', 'w_blstrrfl_001', 'w_rptnblstr_001', 'w_dblsbr_001', 'w_vbrdblswd_001', 'w_vbroswrd_001', 'w_shortswrd_001', 'w_blstrpstl_001', 'w_blstrrfl_001', 'anim_trooper',
         'w_lngswrd_001', 'w_qtrstaff_001'];
-      const fighter = (id) => { const f = FIGHTERS[id]; names.push(f.body, f.anim); if (f.head) names.push(f.head); if (f.weapon) names.push(f.weapon); };
+      // (teamArmor: a teammate's armour body in a soldier chapter, boss.js)
+      const fighter = (id) => { const f = FIGHTERS[id]; names.push(f.body, f.anim); if (f.head) names.push(f.head); if (f.weapon) names.push(f.weapon); const d = this.campaignId && teamArmor(this.campaignId, f.body); if (d) names.push(d.body); };
       if (st) {
         for (const w of st.waves) for (const [k] of w) { const d = ENEMY_KINDS[k]; if (d.ranged) { names.push(d.ranged.body, d.ranged.gun); if (d.ranged.head) names.push(d.ranged.head); } else fighter(d.melee); }
         if (st.boss) fighter(st.boss);
@@ -1038,6 +1073,7 @@ class Game {
         names.push(...(st.models || []));
       } else if (MAPS[this.requestedMap()]?.boss) fighter('malak');
       this.kotor = await fetchModels([...new Set(names)]);
+      await loadHooked();
       Object.assign(this.kotor, await fetchSome([this.gun.pistol, this.gun.rifle].filter((n) => !this.kotor[n])));
       { const gm = this.stage?.game, dm = droidModel(gm); setDroids(gm, (await fetchSome([dm]))[dm]); } // the small droids (specials.js)
       // the story's outfits (files built before this feature may lack one: the plain outfit stays)
@@ -1077,12 +1113,13 @@ class Game {
     this.fx = new FX(this.scene);
     this.audio = new GameAudio();
     this.audio.noVoice = this.nimanNero;
+    if (this.stage?.palace) this.audio.locked = true; // the palace plays its areas' music itself (KOTOR 2's tracks are not in the picker's list)
     this.time = 0;
     this.hitstop = 0;
     this.shakeT = 0;
     this.camYaw = Math.PI; // camera behind player (player faces +Z)
     this.camPitch = 0.28;
-    this.camDist = 5.5;
+    this.camDist = CAM_DISTS[camChoice()].d; // Options > Game > Camera distance
     this.camTarget = new THREE.Vector3(0, 1.3, 0);
     this.style = 0;
     this.recentMoves = [];
@@ -1094,6 +1131,7 @@ class Game {
     // the off switch is a free play practice option: stages and campaigns always shoot back (a
     // stray LB press saved "off" and left every gunman walking around without firing)
     this.enemyFire = this.stage ? true : localStorage.getItem(FIRE_KEY) !== '0';
+    this.hpMul = difficulty().hp;
     // default 1 trooper; 0 = no enemies (free play: practise combos up close, nothing in the way)
     const wv = localStorage.getItem(WAVE_KEY);
     this.waveSize = wv === null ? 1 : Math.max(0, Math.min(8, Math.round(+wv) || 0));
@@ -1170,6 +1208,7 @@ class Game {
     if (this.campaignId && this.world instanceof KotorWorld) {
       this.campaign = new Campaign(this, this.campaignId, this.campaignPart);
     } else if (this.stage) {
+      if (this.stage.palace) { this.palace = new Palace(this); this.audio.setTrack(this.stage.music, false); }
       this.nextStageStep();
     } else {
       this.spawnBoss();
@@ -1300,11 +1339,14 @@ class Game {
     const mid = left ? String(left) : hits !== null ? String(hits) : btnTag('Y', this.input.padName ? 'Y' : 'J');
     if (c._mid !== mid) { c._mid = mid; c.children[1].innerHTML = mid; }
   }
-  chargeHud(shot, shotStep, bomb, bombStep, cool = 0, coolOf = 1) {
+  // label: the B ring's name, gadget: its picture (Nero's vambrace on the arm: player.js GADGET_NAMES / GADGET_ICONS)
+  chargeHud(shot, shotStep, bomb, bombStep, cool = 0, coolOf = 1, label = null, gadget = null) {
     const el = this._chargeEl || (this._chargeEl = $('charge'));
     const on = (shot !== null || bomb !== null) && !this.story?.bare;
     el.style.display = on ? 'flex' : 'none';
     if (!on) return;
+    const em = el.children[1].children[2], name = (label || 'Bomb').toUpperCase();
+    if (em.textContent !== name) em.textContent = name;
     const pad = !!this.input.padName, keys = [['X', pad ? (this.input.layout === 'B' ? 'LB' : 'X') : 'K'], ['B', pad ? 'B' : 'L']];
     [[shot, shotStep], [bomb, bombStep]].forEach(([held, step], i) => {
       const c = el.children[i];
@@ -1319,16 +1361,32 @@ class Game {
         return;
       }
       const lv = Math.min(3, Math.floor(held / step)), p = lv >= 3 ? 1 : (held % step) / step;
-      c.className = 'chg l' + Math.min(3, lv + 1) + (lv >= 3 ? ' full' : '');
+      // the Seeker Remote out on the field: its picture dimmed till it is back (user: an indicator)
+      const out = i === 1 && gadget === 'punchline' && this.player?.remote && !this.player.remote.dead;
+      c.className = 'chg l' + Math.min(3, lv + 1) + (lv >= 3 ? ' full' : '') + (out ? ' out' : '') + (c._blip > this.time ? ' blip' : '');
       c.children[0].style.setProperty('--p', p.toFixed(3));
-      const mid = lv ? 'I'.repeat(lv) : btnTag(...keys[i]);
+      // the B ring at rest: the vambrace's picture, the button small in its corner
+      const mid = lv ? 'I'.repeat(lv) : i === 1 && gadget ? gadgetIcon(gadget) + '<b class="gk">' + btnTag(...keys[i]) + '</b>' : btnTag(...keys[i]);
       if (c._mid !== mid) { c._mid = mid; c.children[1].innerHTML = mid; }
     });
+  }
+
+  // the Seeker Remote is back: the B ring flashes (player.js remoteBack)
+  gadgetBlip() {
+    const c = $('charge').children[1];
+    c._blip = this.time + 0.6;
+    this.gadgetSwap();
+  }
+  // Nero changed gadgets: the B ring's name flashes
+  gadgetSwap() {
+    const em = $('charge').children[1].children[2];
+    em.classList.remove('swap'); void em.offsetWidth; em.classList.add('swap');
   }
 
   // ---------- stages ----------
   // next wave, then the boss, then stage clear (auto-advance to the next stage)
   nextStageStep() {
+    if (this.palace) return this.palace.step();
     const st = this.stage;
     if (this.waveIdx + 1 < st.waves.length) {
       this.waveIdx++;
@@ -1435,6 +1493,7 @@ class Game {
   stageHud() {
     const el = $('stageInfo');
     if (!el || !this.stage || this.campaign) return;
+    if (this.palace) return this.palace.hud();
     const st = this.stage;
     const part = this.stageDone ? 'clear' : this.boss ? 'boss' : `wave ${this.waveIdx + 1}/${st.waves.length}`;
     el.textContent = `${st.name} · ${part}${st.force ? '' : ' · no Force powers'}`;
@@ -1476,7 +1535,7 @@ class Game {
   spawnBoss() {
     // free play: Malak on the Star Forge map (gets back up). Stages: the stage boss, stays down
     const st = this.stage;
-    const cfg = st ? { ...FIGHTERS[st.boss], respawn: false } : FIGHTERS.malak;
+    const cfg = st ? { ...FIGHTERS[st.boss], respawn: false, ...(st.bossCfg || {}) } : FIGHTERS.malak; // bossCfg: the Bloody Palace's stronger stand-ins
     const b = st ? st.bossAt : MAPS[this.mapId]?.boss;
     if ((!st && !b) || !this.kotor || !this.kotor[cfg.body]) return;
     let p, yaw;
@@ -1608,6 +1667,7 @@ class Game {
   }
   playerDied() {
     if (this.campaign) { this.campaign.onDeath(); return; } // back to the checkpoint
+    this.palace?.died(); // the Bloody Palace goes on: up again on the same floor, the enemies as they are (user)
     setTimeout(() => this.player.respawn(), 2500);
   }
   addStyle(points, move) {
@@ -1625,6 +1685,16 @@ class Game {
     if ($('hGun')) $('hGun').textContent = B ? 'LB' : 'X';
     if ($('hFire')) $('hFire').textContent = B ? 'X' : 'LB';
     if ($('hCharge')) $('hCharge').textContent = this.chargeName + ' (Nero only)';
+  }
+  // a new difficulty: saved, and the enemies already up get the new toughness at once (same share of health left)
+  setDifficulty(d) {
+    localStorage.setItem(DIFF_KEY, d.id);
+    const k = d.hp / this.hpMul;
+    this.hpMul = d.hp;
+    for (const e of this.enemies) {
+      if (e.dead || e.cfg?.ally) continue;
+      e.maxHp *= k; e.hp *= k;
+    }
   }
   setEnemyFire(on) {
     if (this.stage && !on) { return; }
@@ -1843,6 +1913,7 @@ class Game {
       } else if (!this.boss && this.waveSize > 0) this.waveTimer = setTimeout(() => { this.spawnWave(); this.waveTimer = null; }, 1800);
     }
     this.fx.update(rawDt);
+    this.palace?.update(rawDt);
 
     // style decay
     this.styleHold = Math.max(0, (this.styleHold || 0) - dt);
@@ -1917,11 +1988,27 @@ class Game {
     this.camPitch = THREE.MathUtils.clamp(this.camPitch + ml.y + lr.y * dt, -0.2, 1.2);
     const p = this.player;
     // lock-on (DMC style): the camera stays where it is (no swing behind the player, Dark Souls
-    // style); the right stick keeps full control, the aim only leans a little toward the target
+    // style) and the right stick keeps full control. It aims between the player and the target and backs off till
+    // both fit on screen (user: "zoom to fit the player and the target")
     const tgt = new THREE.Vector3(p.pos.x, p.groundY + (p.pos.y - p.groundY) * 0.6 + 1.3, p.pos.z);
-    if (!free && p.locked) tgt.lerp(new THREE.Vector3(p.locked.pos.x, p.locked.pos.y + 1, p.locked.pos.z), 0.15);
+    let want = this.camDist;
+    if (!free && p.locked) {
+      const L = p.locked.pos, sep = Math.hypot(L.x - p.pos.x, L.z - p.pos.z);
+      const pc = p.pos.y + 1.1, lc = L.y + 1.1; // chests
+      tgt.lerp(new THREE.Vector3(L.x, lc, L.z), THREE.MathUtils.clamp(sep / 12, 0.15, 0.45));
+      // high in the air (user: "player and enemy not visible"): the aim leaves the floor-damped height for their own,
+      // between the two chests
+      const air = Math.max(0, Math.min(p.pos.y, L.y) - p.groundY);
+      if (air > 0.3) tgt.y = THREE.MathUtils.lerp(tgt.y, (pc + lc) / 2, Math.min(1, air / 2));
+      // the distance at which half the gap (plus a margin round each of them) fills half the narrower view angle; and
+      // the same upright, for the height between them; a little further still the higher they are
+      const half = THREE.MathUtils.degToRad(this.camera.fov) / 2, hw = Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect));
+      const up = Math.max(Math.abs(pc - tgt.y), Math.abs(lc - tgt.y)) + 1.3;
+      want = THREE.MathUtils.clamp(Math.max((sep * 0.5 + 1.6) / Math.tan(hw), up / Math.tan(half)) + Math.min(3, air * 0.35), this.camDist + 0.5, 18);
+    }
     this.camTarget.lerp(tgt, 1 - Math.exp(-dt * 10));
-    const cp = Math.cos(this.camPitch), d = this.camDist + (p.locked ? 0.5 : 0);
+    this._camD = (this._camD ?? want) + (want - (this._camD ?? want)) * (1 - Math.exp(-dt * (want > (this._camD ?? want) ? 4 : 2.5)));
+    const cp = Math.cos(this.camPitch), d = this._camD;
     this.camera.position.set(
       this.camTarget.x + Math.sin(this.camYaw) * cp * d,
       this.camTarget.y + Math.sin(this.camPitch) * d,
@@ -2019,7 +2106,7 @@ class Game {
     }
     $('pad').textContent = this.input.padName ? '🎮 ' + this.input.padName.slice(0, 40) : 'No gamepad (press any button on it)';
     $('kills').textContent = 'Troopers down: ' + this.kills;
-    $('fire').textContent = 'Enemy fire: ' + (this.enemyFire ? 'ON' : 'OFF') + '  (F / ' + (this.input.layout === 'B' ? 'X' : 'LB') + ')';
+    $('fire').textContent = 'Enemy fire: ' + (this.enemyFire ? 'ON' : 'OFF') + '  (F / Options)'; // the pad button is Nero's vambrace switch now
     $('fire').classList.toggle('off', !this.enemyFire);
   }
 }
@@ -2078,8 +2165,27 @@ class PhotoMode {
 
 // ---------- Options: pause menu (Tab / Back), driven like the start menu ----------
 // D-pad / stick up-down = select, A / Enter = toggle or next, left-right = cycle back / forward,
-// B / Esc / Back / Tab = resume. Each row drives an existing control of the Debug panel (same
+// B / Esc / Back / Tab = resume. The rows sit on pages (user: "segment" it for easier navigation): Menu (resume,
+// restarts, quit), Player (vambrace, styles, loadout, look), Game, Controls & sound; LB / RB, Q / E or a click turns them. Each row drives an existing control of the Debug panel (same
 // handlers, settings stay in sync). Debug (clip browser, grips, bindings) is for keyboard + mouse.
+// Nero's vambraces: the one he starts with, then one row each to carry it or not (player.js equippedGadgets).
+// For the pause menu; game: the vambrace on his arm changes at once too
+function vambraceRows(game) {
+  const arm = () => { if (game?.player && !equippedGadgets().includes(game.player.gadget)) game.player.gadget = defaultGadget(); };
+  return [
+    { label: 'Nero\'s vambrace', sub: () => 'the one he starts with · in play, {G} switches between those carried',
+      value: () => gadgetIcon(defaultGadget()) + GADGET_NAMES[defaultGadget()],
+      step: (c, d) => {
+        const on = equippedGadgets(), n = on[(on.indexOf(defaultGadget()) + (d || 1) + on.length) % on.length];
+        localStorage.setItem(GADGET_KEY, n);
+        if (game?.player) game.player.gadget = n;
+      } },
+    ...GADGETS.map((id) => ({ label: 'Carry ' + GADGET_NAMES[id], sub: 'Nero\'s vambraces · at least one',
+      value: () => gadgetIcon(id) + (equippedGadgets().includes(id) ? 'Yes' : 'No'),
+      step: () => { toggleGadget(id); arm(); } })),
+  ];
+}
+
 class OptionsMenu {
   constructor(game) {
     this.g = game;
@@ -2089,7 +2195,9 @@ class OptionsMenu {
     const el = this.el = document.createElement('div');
     el.id = 'opts';
     el.className = 'hidden';
-    el.innerHTML = '<h2>Options <small>Back / Tab = resume</small></h2><div class="optCols"><div class="optList"></div><div class="optObj"></div></div><div class="hint">D-pad / stick: select · A: toggle / next · ◀ ▶: change · B: resume · right stick: scroll objectives</div><div class="padPrev"></div>';
+    // the buttons are drawn next to what they do (user: LB by the first page, RB by the last, "easier and eye-catching"):
+    // pad glyphs with a pad, keys without one (render)
+    el.innerHTML = '<h2>Options <small class="optBack"></small></h2><div class="optTabs"></div><div class="optCols"><div class="optList"></div><div class="optObj"></div></div><div class="hint"></div><div class="padPrev"></div>';
     document.body.appendChild(el);
     this.objs = el.querySelector('.optObj');
     this.list = el.querySelector('.optList');
@@ -2098,7 +2206,7 @@ class OptionsMenu {
       step: (c) => { c.checked = !c.checked; c.dispatchEvent(new Event('change')); } });
     // reload = the change needs a reload (models load at start): ◀ ▶ picks, A applies
     const sel = (id, label, reload = false) => ({ label, reload, el: () => $(id),
-      value: (c) => (c.selectedOptions[0] ? c.selectedOptions[0].text : '-') + (reload && c.value !== c.dataset.saved ? ' · A: apply (reloads)' : ''),
+      value: (c) => (c.selectedOptions[0] ? c.selectedOptions[0].text : '-') + (reload && c.value !== c.dataset.saved ? ' · {A} apply (reloads)' : ''),
       step: (c, d) => {
         const n = c.options.length; if (!n) return;
         if (reload && c.dataset.saved === undefined) c.dataset.saved = c.value;
@@ -2108,11 +2216,28 @@ class OptionsMenu {
       apply: reload ? (c) => { if (c.dataset.saved !== undefined && c.value !== c.dataset.saved) { c.dispatchEvent(new Event('change')); return true; } return false; } : null });
     const rng = (id, label) => ({ label, el: () => $(id), value: (c) => Math.round(+c.value * 100) + '%',
       step: (c, d) => { c.value = String(Math.max(+c.min, Math.min(+c.max, +c.value + d * 0.1))); c.dispatchEvent(new Event('input')); } });
+    this.tabs = ['Menu', 'Player', 'Game', 'Controls & sound'];
+    this.tab = 0;
+    // each row's page: `tab` below, set per block
+    const page = (tab, rows) => rows.map((r) => ({ ...r, tab }));
     this.items = [
+      ...page(0, [
       { label: 'Resume', act: () => this.toggle() },
       // campaign only; a second press confirms
       { label: 'Restart from checkpoint', show: () => game.campaign?.canRestart(), confirm: true, act: () => game.campaign.restart() },
       { label: 'Restart this part', show: () => game.campaign?.canRestart(), confirm: true, act: () => game.campaign.restart(true) },
+      // the Bloody Palace (palace.js). A rest area: the loadout (user: picked at every rest), which the next floor puts
+      // on (the portal there leads on)
+      ...loadoutChoices(game.stage?.palace?.game || 'k1').map(([key, label]) => ({ label, sub: 'Bloody Palace loadout · from the next floor', show: () => !!game.palace?.rest,
+        // value is read for hidden rows too: outside the palace there is no game.palace
+        value: () => (game.palace ? loadoutValue(game.palace.id, key) : ''), step: (c, d) => game.palace && cycleLoadout(game.palace.id, key, d || 1) })),
+      ...vambraceRows(game).map((r) => ({ ...r, show: () => !!game.palace?.rest })),
+      { label: 'Restart this floor', show: () => !!game.palace && !game.palace.rest, confirm: true, act: () => { location.search = palaceUrl(game.palace.id, game.palace.floor); } },
+      { label: 'Main menu', sub: () => (game.palace ? 'quit to the start menu · the Bloody Palace is saved' : 'quit to the start menu'), confirm: true, act: () => { location.search = ''; } },
+      ]),
+      ...page(1, [
+      // Nero's vambraces (user: choose what to equip, DMC5's Devil Breakers): the ones carried, and the one he starts with
+      ...vambraceRows(game),
       sel('movesetSel', 'Style'),
       // every style the player has, as its tutorial shows it, page by page (user)
       { label: 'Styles', sub: 'the moves of every style you have', act: () => {
@@ -2120,32 +2245,56 @@ class OptionsMenu {
         game.book.show({ ids: Object.keys(STYLES).filter((id) => game.hasStyle(id)), at: styleOfForm(game.player.form), pad: !!game.input.padName,
           layout: game.input.layout, force: game.force, extra: styleNumbers, onClose: () => this.toggle() });
       } },
-      sel('loadoutSel', 'Campaign loadout', true),
-      chk('bTutor', 'Always show tutorials'),
-      { label: 'Enemy fire', value: () => (game.enemyFire ? 'On' : 'Off'), step: () => game.setEnemyFire(!game.enemyFire) },
-      { label: 'Force powers (free play)', value: () => (game.stage ? (game.force ? 'On' : 'Off') + ' · set by the stage' : game.force ? 'On' : 'Off'),
-        step: () => game.setPowers(!game.force) },
-      { label: 'Controller layout', pad: true,
-        value: () => (game.input.layout === 'B' ? 'B · blaster on LB' : 'A · blaster on X'),
-        step: () => { game.input.setLayout(game.input.layout === 'B' ? 'A' : 'B'); game.renderControls(); } },
-      sel('waveSel', 'Enemies per wave (free play)'),
+      sel('loadoutSel', 'Campaign loadout (Story / Unlock all)', true),
       sel('weaponSel', 'Weapon', true),
       sel('outfitSel', 'Outfit', true),
       sel('saberSel', 'Lightsaber colour', true),
       sel('feRightSel', 'Force Edge saber, right hand', true),
       sel('feLeftSel', 'Force Edge saber, left hand', true),
+      chk('bMirror', 'Mirror: sword in right hand (reloads)'),
+      ]),
+      ...page(2, [
+      chk('bTutor', 'Always show tutorials'),
+      { label: 'Difficulty', sub: () => 'enemy health · ' + difficulty().name + ' = x' + difficulty().hp,
+        value: () => difficulty().name,
+        step: (c, d) => { const i = DIFFICULTIES.indexOf(difficulty()); game.setDifficulty(DIFFICULTIES[(i + (d || 1) + DIFFICULTIES.length) % DIFFICULTIES.length]); } },
+      { label: 'Camera distance', sub: 'how far behind you the camera sits', value: () => CAM_DISTS[camChoice()].name,
+        step: (c, d) => {
+          const ids = Object.keys(CAM_DISTS), id = ids[(ids.indexOf(camChoice()) + (d || 1) + ids.length) % ids.length];
+          localStorage.setItem(CAM_KEY, id);
+          game.camDist = CAM_DISTS[id].d;
+        } },
+      { label: 'Enemy fire', value: () => (game.enemyFire ? 'On' : 'Off'), step: () => game.setEnemyFire(!game.enemyFire) },
+      { label: 'Force powers (free play)', value: () => (game.stage ? (game.force ? 'On' : 'Off') + ' · set by the stage' : game.force ? 'On' : 'Off'),
+        step: () => game.setPowers(!game.force) },
+      sel('waveSel', 'Enemies per wave (free play)'),
       chk('bDummies', 'Training dummies (free play)'),
       chk('bMoveNames', 'Show move names'),
-      sel('bgmSel', 'Music'),
-      rng('musicVol', 'Music volume'),
-      rng('sfxVol', 'SFX volume'),
-      chk('bMirror', 'Mirror: sword in right hand (reloads)'),
+      ]),
+      ...page(3, [
+      { label: 'Controller layout', pad: true,
+        value: () => (game.input.layout === 'B' ? 'B · blaster on LB, vambrace on X' : 'A · blaster on X, vambrace on LB'),
+        step: () => { game.input.setLayout(game.input.layout === 'B' ? 'A' : 'B'); game.renderControls(); } },
       // the controls panel on / off (Start is photo mode now: this is the pad's way to it)
       { label: 'Controls panel', value: () => ($('help').classList.contains('hidden') ? 'Off' : 'On'),
         step: () => { $('help').classList.toggle('hidden'); } },
+      sel('bgmSel', 'Music'),
+      rng('musicVol', 'Music volume'),
+      rng('sfxVol', 'SFX volume'),
       { label: 'Debug tools (keyboard + mouse)', sub: 'clip browser, bindings, grips, map / outfit', act: () => { this.toggle(); game.browser.toggle(); } },
-      { label: 'Main menu', act: () => { location.search = ''; } },
+      ]),
     ];
+    const bar = el.querySelector('.optTabs'), turn = (d) => { const k = document.createElement('i'); k.className = 'tabKey'; k.onclick = () => this.setTab(this.tab + d); return k; };
+    this.tabKeys = [turn(-1), turn(1)];
+    bar.appendChild(this.tabKeys[0]);
+    this.tabEls = this.tabs.map((t, i) => {
+      const b = document.createElement('span');
+      b.textContent = t;
+      b.onclick = () => this.setTab(i);
+      bar.appendChild(b);
+      return b;
+    });
+    bar.appendChild(this.tabKeys[1]);
     this.buttons = this.items.map((it, i) => {
       const b = document.createElement('button');
       b.onclick = () => { this.idx = i; this.activate(1); };
@@ -2162,6 +2311,8 @@ class OptionsMenu {
       else if (k === 'ArrowRight' || k === 'KeyD') this.activate(1, true);
       else if (k === 'Enter' || k === 'Space') this.activate(1);
       else if (k === 'Escape') this.toggle();
+      else if (k === 'KeyQ') this.setTab(this.tab - 1);
+      else if (k === 'KeyE') this.setTab(this.tab + 1);
       else return;
       e.preventDefault();
     });
@@ -2171,12 +2322,20 @@ class OptionsMenu {
     this.el.classList.toggle('hidden', !this.open);
     this.armed = -1;
     if (this.open) {
-      document.exitPointerLock?.(); this.prev = { a: true, b: true };
-      if (!this.shown(this.idx)) this.idx = 0;
+      document.exitPointerLock?.(); this.prev = { a: true, b: true, lb: true, rb: true };
+      if (!this.shown(this.idx)) this.idx = this.first();
       this.renderObjs(); this.render();
     }
   }
-  shown(i) { const s = this.items[i].show; return !s || !!s(); }
+  // a row shows on its own page only, and when its `show` allows
+  shown(i) { const it = this.items[i], s = it.show; return it.tab === this.tab && (!s || !!s()); }
+  first() { const i = this.items.findIndex((_, j) => this.shown(j)); return i < 0 ? 0 : i; }
+  setTab(t) {
+    this.tab = (t + this.tabs.length) % this.tabs.length;
+    this.idx = this.first();
+    this.armed = -1;
+    this.render();
+  }
   move(d) {
     do this.idx = (this.idx + d + this.items.length) % this.items.length; while (!this.shown(this.idx));
     this.armed = -1;
@@ -2186,7 +2345,7 @@ class OptionsMenu {
   renderObjs() {
     const C = this.g.campaign, list = C?.step ? C.objectives() : [];
     this.objs.classList.toggle('hidden', !list.length);
-    this.objs.innerHTML = '<h3>Objectives</h3>';
+    this.objs.innerHTML = '<h3>Objectives' + (this.g.input.padName ? '<span class="objKey">' + padKey('RS') + ' scroll</span>' : '') + '</h3>';
     for (const p of list) {
       if (!p.items.length) continue;
       const h = document.createElement('h4'); h.textContent = p.title; this.objs.appendChild(h);
@@ -2213,18 +2372,29 @@ class OptionsMenu {
     this.render();
   }
   render() {
+    const pad = !!this.g.input.padName, K = (p, k) => (pad ? padKey(p) : keyCap(k));
+    this.tabKeys[0].innerHTML = K('LB', 'Q'); this.tabKeys[1].innerHTML = K('RB', 'E');
+    this.el.querySelector('.optBack').innerHTML = K('B', 'Esc') + ' resume';
+    this.el.querySelector('.hint').innerHTML = pad
+      ? padKey('LB') + padKey('RB') + ' page · ' + padKey('D') + ' select · ' + padKey('A') + ' toggle / next · ' + padKey('◀') + padKey('▶') + ' change · ' + padKey('B') + ' resume'
+      : keyCap('Q') + keyCap('E') + ' page · ' + keyCap('↑') + keyCap('↓') + ' select · ' + keyCap('Enter') + ' toggle / next · ' + keyCap('←') + keyCap('→') + ' change · ' + keyCap('Esc') + ' resume';
+    this.tabEls.forEach((b, i) => b.classList.toggle('sel', i === this.tab));
     this.items.forEach((it, i) => {
       const b = this.buttons[i];
       b.style.display = this.shown(i) ? '' : 'none';
       const c = it.el ? it.el() : null;
       const val = it.value ? (it.el ? (c ? it.value(c) : '-') : it.value()) : '';
-      b.innerHTML = (this.armed === i ? it.label + '? Press again' : it.label) + (val ? '<span class="val">◀ ' + val + ' ▶</span>' : '') + (it.sub ? '<small>' + it.sub + '</small>' : '');
+      // the selected row carries its own A (Enter); a value row's arrows light up as the left / right that change it
+      const on = i === this.idx, a = on ? '<span class="rowKey' + (val ? '' : ' push') + '">' + K('A', 'Enter') + '</span>' : '';
+      // the rows' own button names ("A: apply", the vambrace switch in a sub) drawn as marks too, through {A} / {G}
+      const marks = (t) => t.replace(/\{A\}/g, K('A', 'Enter')).replace(/\{G\}/g, pad ? padKey(this.g.input.layout === 'B' ? 'X' : 'LB') : keyCap('R'));
+      b.innerHTML = (this.armed === i ? it.label + '? Press again' : it.label) + (val ? '<span class="val"><b>◀</b> ' + marks(val) + ' <b>▶</b></span>' : '') + a + (it.sub ? '<small>' + marks(typeof it.sub === 'function' ? it.sub() : it.sub) + '</small>' : '');
       b.classList.toggle('sel', i === this.idx);
       b.classList.toggle('off', !!(c && c.disabled));
     });
     // controller diagram while the layout row is selected
-    const pad = this.items[this.idx].pad;
-    this.padPrev.innerHTML = pad ? padDiagram(this.g.input.layout, this.g.chargeName) : '';
+    const diag = this.items[this.idx].pad;
+    this.padPrev.innerHTML = diag ? padDiagram(this.g.input.layout, this.g.chargeName) : '';
     this.buttons[this.idx].scrollIntoView({ block: 'nearest' });
   }
   // gamepad polling (edge-triggered; the game's own input is disabled while open)
@@ -2233,7 +2403,7 @@ class OptionsMenu {
     if (!pad) return;
     const b = (i) => !!pad.buttons[i]?.pressed;
     const st = { up: b(12) || pad.axes[1] < -0.6, down: b(13) || pad.axes[1] > 0.6, left: b(14) || pad.axes[0] < -0.6,
-      right: b(15) || pad.axes[0] > 0.6, a: b(0), b: b(1) };
+      right: b(15) || pad.axes[0] > 0.6, a: b(0), b: b(1), lb: b(4), rb: b(5) };
     const p = this.prev;
     if (Math.abs(pad.axes[3] || 0) > 0.3) this.objs.scrollTop += pad.axes[3] * 12;
     if (st.up && !p.up) this.move(-1);
@@ -2242,9 +2412,39 @@ class OptionsMenu {
     if (st.right && !p.right) this.activate(1, true);
     if (st.a && !p.a) this.activate(1);
     if (st.b && !p.b) this.toggle();
+    if (st.lb && !p.lb) this.setTab(this.tab - 1);
+    if (st.rb && !p.rb) this.setTab(this.tab + 1);
     this.prev = st;
   }
 }
+
+// the Options menu's button marks: a pad's (A / B coloured like the pad's, the bumpers and sticks grey pills) or a keycap
+const padKey = (n) => (/^[ABXY]$/.test(n) ? btnTag(n) : `<kbd class="pb pbPill">${n === 'D' ? '✚' : n}</kbd>`);
+const keyCap = (k) => `<kbd class="kk">${k}</kbd>`;
+
+// Nero's vambrace pictures (player.js GADGET_ICONS: KOTOR 1's own, setup.ps1); the Seeker Remote's is the droid model itself,
+// drawn once its skin has loaded (REMOTE_ICON, specials.js droidIcon: a few seconds in, tried again each second till it works).
+// Kept between loads, one per game (KOTOR 2's remote is another model): the first load showed KOTOR's flat droid picture
+// till then (user: "switched to robot cartoon at first load"); now nothing shows before the drawing, never the cartoon
+let REMOTE_ICON = null, remoteTry = 0;
+const remoteKey = () => 'kotordmc.remoteIcon.' + (window.game?.stage?.game === 'k2' ? 'k2' : 'k1') + '.v1';
+const remoteIcon = () => {
+  const now = performance.now();
+  if (!REMOTE_ICON && window.game) REMOTE_ICON = localStorage.getItem(remoteKey());
+  if (!REMOTE_ICON && window.game?.renderer && now > remoteTry) {
+    if (!remoteTry) { remoteTry = now + 3000; return null; }
+    remoteTry = now + 1000;
+    try {
+      REMOTE_ICON = droidIcon(window.game.renderer);
+      if (REMOTE_ICON) try { localStorage.setItem(remoteKey(), REMOTE_ICON); } catch { /* storage full: drawn again next time */ }
+    } catch (err) { console.warn('remote icon:', err); }
+  }
+  return REMOTE_ICON;
+};
+const gadgetIcon = (id) => {
+  const src = id === 'punchline' ? remoteIcon() : 'assets/kotor/ui/' + GADGET_ICONS[id] + '.png';
+  return src ? `<img class="gic" alt="" src="${src}" onerror="this.remove()">` : '';
+};
 
 // the mark of a shield-breaking move (user: a fist, like Bao-Dur's skill): KOTOR 2's own picture of his Shield Breaker
 // feat; a row's third field in FORM_CARDS, true or the name of the move that does it (eshield.js BREAKERS)
@@ -2265,19 +2465,18 @@ const FORM_CARDS = [
     soul: 'A hot-headed outcast with a borrowed arm and something to prove. He takes the hit, revs the blade, and answers twice as hard: the wall that hits back.',
     stats: ['Damage taken −25%', 'Guard stops bolts from every side'],
     abilities: [['Red Queen combos', 'Y chains, pause combos B, C and D'], ['Force Charge', 'LT / E revs the blade: the next move becomes a Force move (Force Streak, Force High Roller, Force Split)', 'any Force move'],
-      ['Charge Shot', 'hold X: the gun hand glows; release fires a big bolt, straight and fast, that bursts where it lands. From level 2 a charge sticks to the target, blinks red and blows up after a few seconds', 'the level 3 charge, as it blows up'], ['Force Lightning', 'B: arcs into up to 3 enemies (soldier, before Dantooine: a drone throws the electric strike); hold B, then let go: three charge levels (1.2 s each) for a bigger bomb; he lunges, plants an explosive charge on an enemy within arm\'s reach and kicks off; too far away and it misses'],
+      ['Charge Shot', 'hold X: the gun hand glows; release fires a big bolt, straight and fast, that bursts where it lands. From level 2 a charge sticks to the target, blinks red and blows up after a few seconds', 'the level 3 charge, as it blows up'], ['Vambraces', 'LB (layout B: X) changes the vambrace on the arm, B uses it. Seeker Remote: a remote circles the enemy and lunges into it; hold B: it rams and blows up. Gerbera: a laser that bounces off walls, with the stick a jump up and away; hold B: a long beam'], ['Overture (Force Lightning)', 'B: arcs into up to 3 enemies (soldier, before Dantooine: a drone throws the electric strike); hold B, then let go: three charge levels (1.2 s each) for a bigger bomb; he lunges, plants an explosive charge on an enemy within arm\'s reach and kicks off; too far away and it misses'],
       ['Streak · High Roller · Split', 'lock-on + direction + Y'], ['Shuffle', 'lock-on, back then forward + Y: step back, lunge; charged = EX Shuffle for that level'],
       ['Snatch', 'lock-on + B: grappling hook, or a Force pull as a Jedi']] },
   { key: 'D-pad ◀ ◀ / 1 1 (double tap)', title: 'Nero · Tomboy', form: 'Form V · Djem So', color: '#ff8a30',
     lore: 'The brute-strength form. Djem So meets every blow head-on and answers with raw power: heavy, committed strikes that batter through a guard instead of slipping past it. Its masters held the ground and made the enemy break on them.',
     soul: 'Nero with the limiter off: the Tomboy breaker floods Red Queen with power and the blade grows a guard of its own. Every swing lands like a hammer, and there is no holding back to charge it.',
     stats: ['Damage x2.4', 'Air damage x1.8', 'Damage taken −5%', 'Guard: front only', 'No Force Charge / Overcharge'],
-    abilities: [['Tomboy combo', 'Y: right, left, third strike, two-hit finisher; every hit flares with a heavy pause', true],
-      ['Tomboy Streak', 'lock-on + forward + Y: the slash comes out at once as Nero flies forward and up at the target', true],
-      ['Tomboy Split', 'in the air, lock-on + back + Y: a diving smash', true], ['Air slash', 'Y in the air: the Tomboy cut opens the aerial rave', true],
+    abilities: [['Tomboy combo', 'Y Y Y ...: twelve swings, right and left, slow at first and faster each time, then the third strike and a two-hit finisher; every hit flares with a heavy pause', true],
+      ['Tomboy Streak', 'lock-on button + Y (Djem So never locks on, the camera stays put): a dash through one enemy that launches it, Nero rising with it, then zigzagging back through it in the air, up to six passes; air Y or lock-on button + Y breaks off', true],
+      ['Spin · Tomboy Split', 'in the air, Y: a spinning cut; Y again: a diving smash', true], ['Spinning Split', 'in the air, lock-on button + Y: a slow spin straight down that lands with a shockwave', true],
       ['Shield breaker', 'enemies with a light blue bar wear an energy shield: two Djem So blows break it (three on a heavy enemy, five on a boss). The other styles have one or two marked moves each, three to five of them; everything else wears it slowly', true],
-      ['Cross-guard', 'a Jedi\'s saber grows two short vents at the hilt; a soldier swings KOTOR\'s long sword'],
-      ['Charge Shot · High Roller', 'as Soresu (no Snatch: Soresu only); lock-on + B = Force Lightning', true]] },
+      ['Cross-guard', 'a Jedi\'s saber grows two short vents at the hilt; a soldier swings KOTOR\'s long sword']] },
   { key: 'D-pad ▶ / 2', title: 'Dante', form: 'Form IV · Ataru', color: '#ff5a4a',
     lore: 'The aggressive form. Ataru draws on the Force to fuel acrobatics: leaps, flips and spinning strikes from every angle, overwhelming the foe before they can answer. Strong in the open, it leaves little room for defence.',
     soul: 'A grinning demon hunter who never stops moving and never takes anything seriously, least of all the fight. Hits harder, takes harder, and enjoys every second.',
@@ -2369,6 +2568,7 @@ function loadoutPreview(host) {
     turn = new THREE.Group(); scene.add(turn);
     label.textContent = 'Loading…';
     K = await fetchModels([...Object.keys(OUTFITS), PLAYER_HEAD, 'w_lghtsbr_001', 'w_vbroswrd_001']);
+    await loadHooked();
     build();
     (function loop() { if (!live) return; turn.rotation.y += 0.012; renderer.render(scene, camera); requestAnimationFrame(loop); })();
   }
@@ -2549,6 +2749,24 @@ function startMenu() {
     return b;
   };
   const camp = $('menuCampaign');
+  // a cycling choice: A / click = next, gamepad left / right = previous / next
+  const cycBtn = (parent, label, get, cycle) => {
+    const b = btn('', null, parent);
+    const show = () => { b.innerHTML = `${label}: <b>${get()}</b><small>A / click: next · ◀ ▶ to cycle</small>`; };
+    b.cycle = (d) => { cycle(d); show(); };
+    b.onclick = () => b.cycle(1);
+    b.show = show;
+    show();
+    return b;
+  };
+  // Nero's vambraces (user: choose what to equip): the one he starts with, and which are carried
+  const vambraceBtns = (parent) => [
+    cycBtn(parent, 'Nero\'s vambrace', () => GADGET_NAMES[defaultGadget()], (d) => {
+      const on = equippedGadgets();
+      localStorage.setItem(GADGET_KEY, on[(on.indexOf(defaultGadget()) + d + on.length) % on.length]);
+    }),
+    ...GADGETS.map((id) => cycBtn(parent, 'Carry ' + GADGET_NAMES[id], () => (equippedGadgets().includes(id) ? 'Yes' : 'No'), () => toggleGadget(id))),
+  ];
   const music = menuMusic();
   const subs = [];
   // each game's own colours and corners (css: body.k1 blue, body.k2 green), with its menu music
@@ -2593,6 +2811,63 @@ function startMenu() {
       b.classList.add('continue');
     }
     btn('Campaign', () => { main.style.display = 'none'; camp.style.display = 'flex'; focus(camp); }, main, 'play through KOTOR areas start to end: objectives, checkpoints, mission rank');
+    // Bloody Palace (palace.js): 100 floors and a last one, the loadout picked here with everything unlocked (user)
+    const pal = document.createElement('div');
+    pal.className = 'col';
+    pal.dataset.detail = '1';
+    pal.style.display = 'none';
+    camp.after(pal);
+    subs.push(pal);
+    const ri = runInfo(game), saved = loadRun(game);
+    const palInfo = (text) => ({ map: firstArea(game), title: 'Bloody Palace', where: `${LAST_FLOOR} floors · a boss every 10, then a rest area`, text,
+      meta: [ri.best, 'always alone · death costs nothing but time'].filter(Boolean).join(' · ') });
+    if (saved) withInfo(btn('Continue', () => { const r = loadRun(game); location.search = palaceUrl(game, r.floor, r.rest); }, pal, ri.run), palInfo('Go on from where the run was saved: every floor saves as it starts.'));
+    const nb = btn(saved ? 'New run' : 'Start', () => {
+      if (saved && !nb.armed) { nb.armed = true; nb.firstChild.textContent = 'New run? Press again'; return; }
+      clearRun(game);
+      location.search = palaceUrl(game, 1);
+    }, pal, saved ? 'from floor 1: the saved run is replaced' : 'from floor 1');
+    withInfo(nb, palInfo(game === 'k2' ? 'From Peragus to Malachor V and the Jedi Council chamber on Coruscant, ten floors a planet, then the last fight.'
+      : 'From Taris to the Star Forge, ten floors a planet, then the last fight.'));
+    // the loadout: ◀ ▶ or A cycles; the same choices come back in every rest area
+    const loInfo = palInfo('Your loadout for the run: every outfit and style is open from the first floor. You can change it in every rest area.');
+    const palCycler = (label, get, cycle) => withInfo(cycBtn(pal, label, get, cycle), loInfo);
+    for (const [key, label] of loadoutChoices(game)) palCycler(label, () => loadoutValue(game, key), (d) => cycleLoadout(game, key, d));
+    const colors = Object.keys(SABER_COLORS);
+    palCycler('Lightsaber colour', () => localStorage.getItem(SABER_KEY) || 'blue',
+      (d) => localStorage.setItem(SABER_KEY, colors[(colors.indexOf(localStorage.getItem(SABER_KEY) || 'blue') + d + colors.length) % colors.length]));
+    // (a carried vambrace put away changes the first one's line too: all of them are redrawn)
+    const vb = vambraceBtns(pal);
+    for (const b of vb) { withInfo(b, loInfo); const c = b.cycle; b.cycle = (d) => { c(d); for (const o of vb) if (o !== b) o.show(); }; b.onclick = () => b.cycle(1); }
+    // stage select (user: "to check maps"): a run started from the first floor of any ten, or the last floor. Each
+    // entry lists its areas floor by floor (named as the campaign names them) and its boss
+    const sel = document.createElement('div');
+    sel.className = 'col';
+    sel.dataset.detail = '1';
+    sel.style.display = 'none';
+    pal.after(sel);
+    subs.push(sel);
+    const areaTitle = {};
+    for (const c of Object.values(CAMPAIGNS)) for (const pt of c.parts || []) if (pt.map && !areaTitle[pt.map]) areaTitle[pt.map] = (pt.title || '').replace(/^.*?: /, '');
+    const areaName = (m) => areaTitle[m] || MAPS[m]?.name || m;
+    const bossName = (id) => FIGHTERS[id]?.name || id;
+    palaceStages(game).forEach((st, i) => {
+      const range = st.from === st.to ? `Floor ${st.from}` : `Floors ${st.from}-${st.to}`;
+      const parts = st.areas.map((a) => `${a.from === a.to ? a.from : a.from + '-' + a.to} ${areaName(a.map)}`).concat(`${st.to} ${bossName(st.boss)}`);
+      const b = btn(`${i + 1}. ${range}: ${st.planet}`, () => {
+        // a saved run moves to the floor picked: a second press confirms it
+        if (loadRun(game) && !b.armed) { b.armed = true; b.firstChild.textContent = `${i + 1}. ${range}: replace the saved run? Press again`; return; }
+        clearRun(game);
+        location.search = palaceUrl(game, st.from);
+      }, sel, parts.join(' · '));
+      withInfo(b, { map: st.areas[0]?.map || st.bossMap, title: `${range}: ${st.planet}`, where: 'Bloody Palace · stage select', text: parts.join(' · '),
+        meta: saved ? 'starts a run here: the saved run is replaced' : 'starts a run here' });
+    });
+    btn('Back', () => { sel.style.display = 'none'; pal.style.display = 'flex'; focus(pal); }, sel);
+    btn('Stage select', () => { pal.style.display = 'none'; sel.style.display = 'flex'; focus(sel); }, pal, 'start from any ten floors, to see the areas');
+    btn('Back', () => { pal.style.display = 'none'; main.style.display = 'flex'; focus(main); }, pal);
+    btn('Bloody Palace', () => { main.style.display = 'none'; pal.style.display = 'flex'; focus(pal); }, main,
+      (ri.run ? 'saved at ' + ri.run : `${LAST_FLOOR} floors of fights, a rest area every 10`) + (ri.best ? ' · ' + ri.best : ''));
     if (game === 'k1') btn('Arena stages', () => { main.style.display = 'none'; list.style.display = 'flex'; focus(list); }, main, 'KOTOR story fights in waves, with preset loadouts');
     // Campaigns are grouped by planet (the name before ':'). A planet with one campaign is a
     // single entry; a planet with several (Taris, Manaan) opens a sub-list of its parts.
@@ -2671,6 +2946,7 @@ function startMenu() {
   cycler('Soldier weapon', Object.fromEntries(Object.entries(WEAPONS).map(([k, w]) => [k, w.name])), SOLDIER_WEAPON_KEY, 'vibro', 'soldier');
   cycler('Jedi weapon', Object.fromEntries(Object.entries(WEAPONS).map(([k, w]) => [k, w.name])), JEDI_WEAPON_KEY, 'saber', 'jedi');
   cycler('Lightsaber colour', Object.fromEntries(Object.keys(SABER_COLORS).map((c) => [c, c])), SABER_KEY, 'blue', 'jedi');
+  { const vb = vambraceBtns(lo); for (const b of vb) { const c = b.cycle; b.cycle = (d) => { c(d); for (const o of vb) if (o !== b) o.show(); }; b.onclick = () => b.cycle(1); } }
   cycler('Force Edge saber, right hand', Object.fromEntries(Object.keys(SABER_COLORS).map((c) => [c, c])), FE_RIGHT_KEY, 'purple', 'jedi');
   cycler('Force Edge saber, left hand', Object.fromEntries(Object.keys(SABER_COLORS).map((c) => [c, c])), FE_LEFT_KEY, 'blue', 'jedi');
   btn('Back', () => { lo.style.display = 'none'; main.style.display = 'flex'; focus(main); preview.show(false); }, lo);
@@ -2723,6 +2999,6 @@ function startMenu() {
 
 const _q = new URLSearchParams(location.search);
 // in a game: its Options and results screens take that game's menu colours (css: body.k1 / body.k2)
-const _k2 = _q.has('campaign') ? gameOf(_q.get('campaign')) === 'k2' : (_q.get('map') || '').startsWith('k2/');
-if (['stage', 'campaign', 'map', 'arena', 'test'].some((k) => _q.has(k))) { document.body.classList.add(_k2 ? 'k2' : 'k1'); (window.game = new Game()).init(); } // window.game: for the console and tests
+const _k2 = _q.has('campaign') ? gameOf(_q.get('campaign')) === 'k2' : _q.get('palace') === 'k2' || (_q.get('map') || '').startsWith('k2/');
+if (['stage', 'campaign', 'palace', 'map', 'arena', 'test'].some((k) => _q.has(k))) { document.body.classList.add(_k2 ? 'k2' : 'k1'); (window.game = new Game()).init(); } // window.game: for the console and tests
 else startMenu();

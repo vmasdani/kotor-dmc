@@ -341,10 +341,13 @@ export const K2B_CAMPAIGNS = {
         // meanwhile Atton waits in the cantina (306nar attwarn.dlg, "{fade in from 303}{atton walks in first door of cantina}"):
         // the Twin Suns sit down with him to keep him there as bait for the Exile; he draws on them and they get away
         // (they meet him again on Goto's yacht: "Next time, strike to kill, not to wound")
-        map: 'k2/306nar', title: 'Nar Shaddaa: The Twin Suns', at: [28.4, -0.3], face: [1, 0], allies: [], play: PLAY_ATTON, people: true,
-        cast: [TWIN(1, [41.4, -6.9], [1, -0.4]), TWIN(2, [40.3, -6.8], [1, -0.4])],
+        // (user) Atton starts at the bar: from the first door the Twin Suns stood in his way there and he got stuck
+        // on the walk. They are left out of the cantina until the scene, then come in from the room behind him
+        map: 'k2/306nar', title: 'Nar Shaddaa: The Twin Suns', at: [57.5, -14], face: [0.3, 1], allies: [], play: PLAY_ATTON, people: true,
+        skip: ['twinsun1', 'twinsun2'],
+        cast: [TWIN(1, [55, -20], [0.6, 0.8]), TWIN(2, [53.5, -20.5], [0.6, 0.8])],
         steps: [
-          { type: 'scene', obj: 'Find a seat at the bar', trigger: [57.5, -14, 3.5],
+          { type: 'scene', obj: 'Wait at the bar', trigger: [57.5, -14, 3.5],
             actions: [['say', [{ d: 'k2/306nar.attwarn', e: [33, 34, 36] }]], ['spawn', 'twinsun1'], ['spawn', 'twinsun2'],
               ['walk', 'twinsun1', 60.9, -12.9, 1.4, false], ['walk', 'twinsun2', 59.2, -13.7, 1.4], ['face', 'twinsun1', 'player'], ['face', 'twinsun2', 'player'],
               ['say', [{ d: 'k2/306nar.attwarn', e: [38, 40, 42, 43, 44, 45, 46, 47, 48, 55, 56, 57, 58, 61, 62, 63, 64, 66, 67, 68, 69] }]]] },
