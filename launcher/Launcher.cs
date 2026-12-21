@@ -656,7 +656,8 @@ class GameForm : Form
         c.Settings.AreDefaultContextMenusEnabled = false;
         c.Settings.IsPinchZoomEnabled = false;
         c.Settings.IsSwipeNavigationEnabled = false;
-        c.DocumentTitleChanged += delegate { if (c.DocumentTitle != "") Text = c.DocumentTitle; };
+        // the title bar says F11, since nothing in the game does (only the window has it)
+        c.DocumentTitleChanged += delegate { if (c.DocumentTitle != "") Text = c.DocumentTitle + "   (F11: fullscreen)"; };
         c.ContainsFullScreenElementChanged += delegate { SetFull(c.ContainsFullScreenElement); };
         // links that open a new window (docs, downloads) go to the player's browser
         c.NewWindowRequested += (s, e) => { e.Handled = true; try { Process.Start(e.Uri); } catch { } };
@@ -665,6 +666,16 @@ class GameForm : Form
         await c.AddScriptToExecuteOnDocumentCreatedAsync(
             "addEventListener('keydown', e => { if (e.key !== 'F11') return; e.preventDefault();" +
             " if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }, true);");
+        // and a notice on the first page of each window, gone after 6 s or on going fullscreen
+        await c.AddScriptToExecuteOnDocumentCreatedAsync(
+            "addEventListener('DOMContentLoaded', () => {" +
+            " if (sessionStorage.getItem('kdmcF11') || document.fullscreenElement) return; sessionStorage.setItem('kdmcF11', '1');" +
+            " const n = document.createElement('div'); n.textContent = 'Press F11 for fullscreen';" +
+            " n.style.cssText = 'position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:99999;padding:8px 18px;border-radius:6px;" +
+            "background:rgba(8,16,32,.88);border:1px solid #3a8fd8;color:#cfe6ff;font:15px Segoe UI,sans-serif;pointer-events:none;transition:opacity .8s';" +
+            " document.body.appendChild(n);" +
+            " const hide = () => { n.style.opacity = '0'; setTimeout(() => n.remove(), 900); };" +
+            " setTimeout(hide, 6000); document.addEventListener('fullscreenchange', hide, { once: true }); });");
         c.Navigate(url);
     }
 
