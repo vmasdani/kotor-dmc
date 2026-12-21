@@ -113,8 +113,12 @@ Python, the conversion tools and everything else are inside the download.
    many of the required game files it found in each folder.
 4. Press **Build game files**. This takes a while and needs about 6 GB of free space. It works
    **offline**: nothing is downloaded, everything is converted from your own games.
-5. When the build finishes, the game opens in your browser. Next time, just press **Play**.
-   Keep the launcher window open while you play.
+5. When the build finishes, the game opens in a window of its own. Next time, just press **Play**
+   (or start `KotorDMC.exe --play`, for example from a shortcut, to go straight to the game).
+   **F11** toggles fullscreen. Closing the game window brings the launcher back.
+   The window uses Microsoft Edge WebView2, which comes with Windows 10 and 11. Without it the
+   game opens in your browser instead.
+   Saves from playing in the browser (0.8.1 and earlier) don't carry over to the window.
 
 Windows may say the publisher is unknown (the exe isn't signed): click **More info → Run anyway**.
 

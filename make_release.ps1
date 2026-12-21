@@ -2,8 +2,9 @@
 # it so nothing derived from the games or from this machine slips in. Nothing outside the
 # allowlist is ever copied, whatever lies around the project folder.
 # Usage: powershell -ExecutionPolicy Bypass -File make_release.ps1 [-Version 0.1.0] [-Zip] [-Exe]
-# -Exe compiles launcher\Launcher.cs into the release as KotorDMC.exe and adds the bundled Python and
-# vgmstream in runtime\ (tools\build_runtime.ps1): the only binaries allowed. Players then need nothing else.
+# -Exe compiles launcher\Launcher.cs into the release as KotorDMC.exe with the WebView2 SDK DLLs in
+# runtime\webview2 (tools\build_launcher.ps1), and adds the bundled Python and vgmstream in runtime\
+# (tools\build_runtime.ps1): the only binaries allowed. Players then need nothing else.
 param([string]$Version = 'dev', [switch]$Zip, [switch]$Exe)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot

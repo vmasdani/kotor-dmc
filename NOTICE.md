@@ -31,6 +31,13 @@ it during setup instead). Used to decode the DMC5 voice and sound banks; licence
 
 These are separate DLLs that you may replace with your own builds.
 
+Bundled in `runtime/webview2/` by `tools/build_launcher.ps1`, from the official NuGet package, unmodified,
+with its `LICENSE.txt` and `NOTICE.txt`. Used by the launcher's game window:
+
+- **Microsoft Edge WebView2 SDK** (`Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.WinForms.dll`,
+  `WebView2Loader.dll`): Copyright Microsoft Corporation, BSD 3-Clause-style licence.
+  https://www.nuget.org/packages/Microsoft.Web.WebView2
+
 ## Format references (no code copied)
 
 - RE Engine (DMC5) mesh / motion layouts: alphaZomega's *fmt_RE_MESH* Noesis plugin,

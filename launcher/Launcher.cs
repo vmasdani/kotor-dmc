@@ -2,7 +2,9 @@
 //   1. finds (or lets the player browse to) their own KOTOR and DMC5 installs and counts the
 //      game files the converters need (found / required),
 //   2. runs setup.ps1 to build game\assets from those installs (log shown in the window),
-//   3. serves game\ on localhost and opens the browser.
+//   3. serves game\ on localhost and shows it in a window of its own (GameForm: Edge WebView2, the
+//      Chromium that ships with Windows 10/11); without WebView2 it opens the browser instead.
+// KotorDMC.exe --play skips straight to the game when the game files are built.
 // No game content is inside this exe. Build it with tools\build_launcher.ps1 (uses the C#
 // compiler that ships with Windows' .NET Framework 4.x, so C# 5 syntax only).
 using System;
@@ -12,11 +14,16 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 
 static class Program
 {
@@ -31,7 +38,13 @@ static class Program
                 "KOTOR x DMC", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
-        Application.Run(new LauncherForm(root));
+        // the WebView2 SDK DLLs sit in runtime\webview2 (tools\build_launcher.ps1), not next to the exe
+        AppDomain.CurrentDomain.AssemblyResolve += (s, e) => {
+            string f = Path.Combine(root, @"runtime\webview2\" + new AssemblyName(e.Name).Name + ".dll");
+            return File.Exists(f) ? Assembly.LoadFrom(f) : null;
+        };
+        bool play = Environment.GetCommandLineArgs().Skip(1).Any(a => a.Equals("--play", StringComparison.OrdinalIgnoreCase));
+        Application.Run(new LauncherForm(root, play));
     }
 }
 
@@ -73,10 +86,14 @@ class LauncherForm : Form
     Process build;
     HttpListener server;
     int port;
+    Form game;          // the open game window (a GameForm; typed Form so this class loads without WebView2)
+    readonly bool playOnly; // --play: straight into the game, and quit when its window closes
+    static bool loaderSet;
 
-    public LauncherForm(string root)
+    public LauncherForm(string root, bool playOnly)
     {
         this.root = root;
+        this.playOnly = playOnly;
         Text = baseTitle;
         ClientSize = new Size(760, 660);
         MinimumSize = new Size(640, 480);
@@ -137,6 +154,7 @@ class LauncherForm : Form
         Recheck();
         Log(AssetsReady() ? "Game files found. Press Play." : "Check both folders, then press \"Build game files\" (takes a while, about 6 GB).");
         FormClosing += OnClosing;
+        if (playOnly) Shown += delegate { if (AssetsReady()) Play(); };
     }
 
     void AddFolderRow(int y, string caption, out TextBox box, out Label status)
@@ -450,11 +468,83 @@ class LauncherForm : Form
         log.AppendText(s + "\r\n");
     }
 
-    // ------------------------------------------------------------------ play: local server + browser
+    // ------------------------------------------------------------------ play: local server + game window
     void Play()
     {
         if (server == null && !StartServer()) return;
-        Process.Start("http://localhost:" + port + "/");
+        string url = "http://localhost:" + port + "/";
+        if (game != null)
+        {
+            var g = game;
+            try { g.BeginInvoke(new Action(() => { if (g.WindowState == FormWindowState.Minimized) g.WindowState = FormWindowState.Normal; g.Activate(); })); } catch { }
+            return;
+        }
+        string why = WebViewMissing();
+        if (why == null)
+        {
+            try { game = OpenGameWindow(url); Hide(); return; }
+            catch (Exception e) { why = e.Message; }
+        }
+        Log("No game window (" + why + "): opening the game in your browser. Keep this window open while you play.");
+        Log("The game window needs the Microsoft Edge WebView2 Runtime: https://go.microsoft.com/fwlink/p/?LinkId=2124703");
+        Process.Start(url);
+    }
+
+    // null when the game window can open, else why not
+    string WebViewMissing()
+    {
+        string dir = Path.Combine(root, @"runtime\webview2");
+        if (!File.Exists(Path.Combine(dir, "WebView2Loader.dll"))) return @"runtime\webview2 is missing";
+        try { WebViewVersion(dir); return null; }
+        catch (Exception e) { return "WebView2 Runtime not found: " + e.Message; }
+    }
+
+    // apart from the callers so that a missing SDK DLL throws inside their try
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string WebViewVersion(string dir)
+    {
+        if (!loaderSet) { CoreWebView2Environment.SetLoaderDllFolderPath(dir); loaderSet = true; }
+        return CoreWebView2Environment.GetAvailableBrowserVersionString();
+    }
+
+    // The game window runs on a UI thread of its own that is per-monitor DPI aware, so the game renders
+    // sharp on a scaled display; this launcher's fixed pixel layout stays DPI-unaware (Windows scales it).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    Form OpenGameWindow(string url)
+    {
+        GameForm g = null;
+        Exception err = null;
+        var made = new ManualResetEvent(false);
+        var t = new Thread(() => {
+            try { SetThreadDpiAwarenessContext((IntPtr)(-4)); } catch { } // PER_MONITOR_AWARE_V2; Windows 10 1703+
+            try
+            {
+                g = new GameForm(url, baseTitle);
+                g.FormClosed += delegate { BeginInvoke(new Action(GameClosed)); };
+                var h = g.Handle; // BeginInvoke from the launcher works from here on
+            }
+            catch (Exception e) { err = e; }
+            made.Set();
+            if (err == null) Application.Run(g);
+        });
+        t.IsBackground = true;
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        made.WaitOne();
+        if (err != null) throw err;
+        Log("Game window open. Close it to come back here.");
+        return g;
+    }
+
+    [DllImport("user32.dll")]
+    static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
+    void GameClosed()
+    {
+        game = null;
+        if (playOnly) { Close(); return; }
+        Show();
+        Activate();
     }
 
     bool StartServer()
@@ -481,7 +571,7 @@ class LauncherForm : Form
                 ThreadPool.QueueUserWorkItem(_ => Serve(ctx, gameDir));
             }
         }) { IsBackground = true }.Start();
-        Log("Game running at http://localhost:" + port + "/  (keep this window open while you play)");
+        Log("Game served at http://localhost:" + port + "/");
         return true;
     }
 
@@ -517,5 +607,82 @@ class LauncherForm : Form
             try { Process.Start(new ProcessStartInfo("taskkill", "/T /F /PID " + build.Id) { CreateNoWindow = true, UseShellExecute = false }).WaitForExit(5000); } catch { }
         }
         if (server != null) { try { server.Stop(); server.Close(); } catch { } }
+    }
+}
+
+// The game in a window of its own: Edge WebView2 showing the local server. Its profile (where the game's
+// saves live) sits in the user's local app data, not in the mod's folder, so saves survive unzipping a
+// new version somewhere else. F11 or the page's own fullscreen request: borderless fullscreen.
+class GameForm : Form
+{
+    readonly WebView2 web;
+    readonly string url;
+    bool full;
+    FormWindowState before;
+
+    public GameForm(string url, string title)
+    {
+        this.url = url;
+        Text = title;
+        BackColor = Color.Black;
+        ClientSize = new Size(1280, 720);
+        StartPosition = FormStartPosition.CenterScreen;
+        WindowState = FormWindowState.Maximized;
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black };
+        Controls.Add(web);
+        Load += async (s, e) => {
+            try { await Init(); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "The game window could not start (" + ex.Message + "). Opening the game in your browser instead.",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                try { Process.Start(url); } catch { }
+                Close();
+            }
+        };
+    }
+
+    async System.Threading.Tasks.Task Init()
+    {
+        string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"KotorDMC\WebView2");
+        // voices and music may start before the first click, as in a game (a browser tab waits for one)
+        var opts = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+        var env = await CoreWebView2Environment.CreateAsync(null, data, opts);
+        await web.EnsureCoreWebView2Async(env);
+        var c = web.CoreWebView2;
+        c.Settings.IsStatusBarEnabled = false;
+        c.Settings.IsZoomControlEnabled = false;          // Ctrl + wheel must not zoom the game
+        c.Settings.AreDefaultContextMenusEnabled = false;
+        c.Settings.IsPinchZoomEnabled = false;
+        c.Settings.IsSwipeNavigationEnabled = false;
+        c.DocumentTitleChanged += delegate { if (c.DocumentTitle != "") Text = c.DocumentTitle; };
+        c.ContainsFullScreenElementChanged += delegate { SetFull(c.ContainsFullScreenElement); };
+        // links that open a new window (docs, downloads) go to the player's browser
+        c.NewWindowRequested += (s, e) => { e.Handled = true; try { Process.Start(e.Uri); } catch { } };
+        c.ProcessFailed += (s, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) c.Reload(); };
+        // F11 toggles fullscreen; the page asks, so Esc leaves it as in any browser
+        await c.AddScriptToExecuteOnDocumentCreatedAsync(
+            "addEventListener('keydown', e => { if (e.key !== 'F11') return; e.preventDefault();" +
+            " if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }, true);");
+        c.Navigate(url);
+    }
+
+    void SetFull(bool on)
+    {
+        if (on == full) return;
+        full = on;
+        if (on)
+        {
+            before = WindowState;
+            FormBorderStyle = FormBorderStyle.None;
+            WindowState = FormWindowState.Normal; // maximizing again without the border covers the taskbar
+            WindowState = FormWindowState.Maximized;
+        }
+        else
+        {
+            FormBorderStyle = FormBorderStyle.Sizable;
+            WindowState = before;
+        }
     }
 }
