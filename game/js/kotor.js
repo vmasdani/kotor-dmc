@@ -295,6 +295,7 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.
 // Each mapped KOTOR bone takes the source bone's rotation since rest, after a one-off swing that
 // lines up the two rest-pose bone directions. Everything else keeps its rest local rotation.
 // src: { restQ(b, out), restP(b, out), q(b, out), p(b, out) } in character space (meters).
+const COLLAR_CAP = 0.2; // rad (~11 degrees): Retarget.collarK's limit on a collar bone's upward slope from level
 export class Retarget {
   constructor(model, map, src, hips) {
     this.model = model;
@@ -329,6 +330,21 @@ export class Retarget {
       this.mapped[i] = { sb, A: off.multiply(this.restWQ[i]), srcRestInv };
     }
     this.wq = Array.from({ length: N }, () => new THREE.Quaternion());
+    // collarK (0..1): how much the collar cap (COLLAR_CAP) applies. DMC5's weapon-ready runs hunch the sword-side
+    // shoulder ~40 degrees up (user: shoulder too high on Revan), the chest rolled ~22 degrees that way and the collar
+    // raised on top: a collar may slope up at most COLLAR_CAP from level, so the hunched side comes down and the other
+    // stays as it was (a cap on the whole turn counted the bone's twist too and pulled the other side down; one on the
+    // rise from the chest missed the chest's roll). The upper arm keeps its own direction (mapped in world space), only
+    // the shoulder joint moves
+    this.collarK = 0;
+    this.collars = new Map();
+    for (const s of ['l', 'r']) {
+      const i = model.byName.get(s + 'collar_g'), c = model.byName.get(s + 'bicep_g');
+      if (i === undefined || c === undefined) continue;
+      // collar -> upper arm, in the collar's own frame
+      const d = new THREE.Vector3().subVectors(this.restWP[c], this.restWP[i]).applyQuaternion(this.restWQ[i].clone().invert()).normalize();
+      this.collars.set(i, d);
+    }
     // hips translation
     this.hips = null;
     if (hips) {
@@ -346,6 +362,16 @@ export class Retarget {
       if (mp) {
         src.q(mp.sb, _q);
         this.wq[i].copy(_q).multiply(mp.srcRestInv).multiply(mp.A);
+        const cd = this.collarK > 0 && this.collars.get(i);
+        if (cd) {
+          const d = _v.copy(cd).applyQuaternion(this.wq[i]);                                // the collar now
+          const r = Math.asin(Math.max(-1, Math.min(1, d.y))), over = r - COLLAR_CAP;
+          if (over > 0) {
+            const h = Math.hypot(d.x, d.z) || 1, y = Math.sin(r - over * this.collarK), k = Math.sqrt(1 - y * y) / h;
+            _w.set(d.x * k, y, d.z * k);
+            this.wq[i].premultiply(_q2.setFromUnitVectors(d, _w));
+          }
+        }
         n.obj.quaternion.copy(_q2.copy(pq).invert().multiply(this.wq[i]));
       } else {
         this.wq[i].copy(pq).multiply(n.obj.quaternion);

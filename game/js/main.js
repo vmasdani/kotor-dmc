@@ -15,7 +15,7 @@ import { padDiagram } from './paddiagram.js';
 import { fxMat, fxSprite, fxTex, makeBoltVisual } from './kfx.js';
 import { Player, CHARGE_STEP, STYLE_FORM, GADGETS, GADGET_NAMES, GADGET_ICONS, GADGET_KEY, defaultGadget, equippedGadgets, toggleGadget } from './player.js';
 import { Trooper, Bolt } from './enemy.js';
-import { SHIICHO_ACTIONS, STAFF_BINDINGS, STAFF_ACTIONS, DEFAULT_BINDINGS, ACTIONS, STYLE_RANKS, TUNING, DMC5_BINDINGS, DMC5_ACTIONS, LANDINGS, DANTE_BINDINGS, DANTE_ACTIONS,
+import { SHIICHO_ACTIONS, STAFF_BINDINGS, STAFF_ACTIONS, DEFAULT_BINDINGS, ACTIONS, STYLE_RANKS, TUNING, DMC5_BINDINGS, DMC5_ACTIONS, LANDINGS, DANTE_BINDINGS, DANTE_ACTIONS, KALINA_BINDINGS, KALINA_ACTIONS,
   VERGIL_BINDINGS, YAMATO_BINDINGS, FORCEEDGE_BINDINGS, VERGIL_ACTIONS, YAMATO_ACTIONS, FORCEEDGE_ACTIONS, V_BINDINGS, NIMAN_ACTIONS,
   BALROG_BINDINGS, BALROG_ACTIONS, BALROG_KICK_BINDINGS, BALROG_KICK_ACTIONS } from './moves.js';
 import { ClipBrowser } from './browser.js';
@@ -213,7 +213,8 @@ const ENEMY_KINDS = {
   trandoGun: { ranged: { body: 'n_trandoshan', tex: 'p_trndoshan', gun: 'w_hvrptbltr_001', hp: 150 } },
   trandoBlade: { melee: 'trandoBlade' },
   // in his armour (tar08_davik082 wears g_a_class6007: PMBEM, texture variation 7; user)
-  davik: { ranged: { body: 'pmbem', tex: 'pmbe07', head: 'n_davikh', gun: 'w_hvyblstr_001', hp: 220 } },
+  // name: who he is in a scene's lines (campaign _speakerEnt; user: his line showed one of his Twi'lek slaves, tags davikslave*)
+  davik: { ranged: { name: 'Davik Kang', body: 'pmbem', tex: 'pmbe07', head: 'n_davikh', gun: 'w_hvyblstr_001', hp: 220 } },
   // Dantooine
   kathHound: { melee: 'kathHound' },
   kathHoundB: { melee: 'kathHoundB' },
@@ -413,6 +414,94 @@ class PlayerBolt {
     g.fx.impact(p.clone(), this.color, this.level ? 1.5 : 0.9);
     if (this.level) { g.audio.sfx('hitBlast', 0.7); g.shake(0.1 + 0.05 * this.level); }
     this.kill();
+  }
+  kill() {
+    this.dead = true;
+    this.g.scene.remove(this.group);
+    this.group.traverse((o) => { if (!o.isSprite) o.geometry?.dispose(); o.material?.dispose(); });
+  }
+}
+
+// Ataru's Kalina Ann (user: like a grenade launcher): a rocket that flies straight, a flame at its tail and a smoke trail,
+// and blows up on the first enemy or wall in its way, or at its range: everyone within def.blastR is thrown (full damage near
+// the middle, 0.7 at the edge). The charged one (def.big, High Explosive) slower, bigger and with a bigger blast
+const ROCKET_SMOKE = 0.03;
+class Rocket {
+  constructor(g, from, dir, target, def) {
+    this.g = g; this.def = def; this.target = target; this.dead = false;
+    this.speed = def.big ? 30 : 38;
+    const aim = target && target.hittable ? target.chestPos(new THREE.Vector3()).sub(from) : dir.clone().setY(0);
+    this.vel = aim.normalize().multiplyScalar(this.speed);
+    const s = def.big ? 1.5 : 1;
+    this.group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s, 0.045 * s, 0.34 * s, 8).rotateX(Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x5a5e62, metalness: 0.5, roughness: 0.5 }));
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.035 * s, 0.1 * s, 8).rotateX(Math.PI / 2).translate(0, 0, 0.22 * s),
+      new THREE.MeshStandardMaterial({ color: 0xb03020, metalness: 0.3, roughness: 0.5 }));
+    this.flame = fxSprite('fx_flare02', 0xffa040, 0.55 * s);
+    this.flame.position.z = -0.24 * s;
+    const glow = fxSprite('fx_flare01', 0xff7020, 1.1 * s, 0.6);
+    glow.position.z = -0.3 * s;
+    this.group.add(body, tip, this.flame, glow);
+    this.group.position.copy(from);
+    this.group.lookAt(from.clone().add(this.vel));
+    g.scene.add(this.group);
+    this.left = Math.min(50, g.world.wallDist?.(from, this.vel.clone().normalize(), 50) ?? 50); // metres to the wall
+    this.smokeT = 0;
+  }
+  update(dt) {
+    const g = this.g, p = this.group.position, d = this.vel.clone().normalize();
+    const step = Math.min(this.left, this.speed * dt);
+    let hit = null, at = step;
+    for (const e of g.enemies) {
+      if (!e.hittable) continue;
+      const c = e.chestPos(new THREE.Vector3()).sub(p), along = Math.max(0, Math.min(step, c.dot(d)));
+      if (along <= at && c.addScaledVector(d, -along).length() < 0.7) { hit = e; at = along; }
+    }
+    p.addScaledVector(d, at);
+    this.left -= at;
+    this.flame.material.rotation = Math.random() * Math.PI * 2;
+    this.flame.scale.setScalar((this.def.big ? 0.8 : 0.55) * (0.8 + 0.4 * Math.random()));
+    // smoke: soft grey puffs left behind, swelling and fading
+    for (this.smokeT -= dt; this.smokeT <= 0; this.smokeT += ROCKET_SMOKE) {
+      const puff = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x9a948c, alphaMap: fxTex('fx_flare02'), transparent: true, opacity: 0.5, depthWrite: false }));
+      puff.position.copy(p).addScaledVector(d, -0.3);
+      const big = this.def.big ? 1.4 : 1;
+      g.fx.add(puff, 0.7, (it, k) => { puff.scale.setScalar(big * (0.25 + 0.9 * k)); puff.material.opacity = 0.45 * (1 - k); puff.position.y += 0.004; });
+    }
+    if (hit || this.left <= 0.01) this.explode(hit);
+  }
+  explode(hit) {
+    const g = this.g, at = this.group.position.clone(), def = this.def, R = def.blastR || 2.4;
+    this.kill();
+    for (const e of g.enemies) {
+      if (!e.hittable) continue;
+      const c = e.chestPos(new THREE.Vector3()), dist = c.distanceTo(at);
+      if (e !== hit && dist > R) continue;
+      const dir = new THREE.Vector3(c.x - at.x, 0, c.z - at.z);
+      if (dir.lengthSq() < 0.01) dir.copy(this.vel).setY(0);
+      e.takeHit({ dmg: def.dmg * (e === hit || dist < 1 ? 1 : 0.7), dir: dir.normalize(), push: def.push || 6, launch: def.big ? 7 : 4, juggle: def.juggle, stun: def.big ? 1.2 : 0.8, gun: true, heavy: true,
+        sap: def.big ? SHOT_SAP : undefined }); // High Explosive breaks shields, as a full Charge Shot
+      g.onHit(e, def, false);
+    }
+    const s = R / 2.4;
+    const ball = fxSprite('fx_flare02', 0xff6a28, 1), wave = fxSprite('fx_lensring', 0xffa070, 1);
+    ball.position.copy(at); wave.position.copy(at);
+    g.fx.add(ball, 0.5, (it, k) => { ball.scale.setScalar(R * (1 + 2 * Math.sqrt(k))); ball.material.opacity = 1 - k * k; });
+    g.fx.add(wave, 0.45, (it, k) => { wave.scale.setScalar(R * 2 * (0.2 + 0.8 * Math.sqrt(k))); wave.material.opacity = 0.9 * (1 - k); });
+    for (let i = 0; i < (def.big ? 10 : 6); i++) { // the smoke the blast leaves
+      const puff = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x5c5650, alphaMap: fxTex('fx_flare02'), transparent: true, opacity: 0.6, depthWrite: false }));
+      const o = new THREE.Vector3((Math.random() - 0.5) * R, Math.random() * R * 0.4, (Math.random() - 0.5) * R);
+      puff.position.copy(at).add(o);
+      g.fx.add(puff, 1.2, (it, k) => { puff.scale.setScalar(R * (0.6 + 0.9 * k)); puff.material.opacity = 0.55 * (1 - k); puff.position.y += 0.01; });
+    }
+    g.fx.flash(at.clone(), 0xfff0d0, 0.6 * s);
+    g.fx.sparks(at.clone(), 0xff9a50, Math.round(24 * s), 8, 0.16, 0.5);
+    const floor = g.world.floorAt(at.x, at.z, at.y);
+    if (floor !== null && at.y - floor < 2.5) g.fx.groundQuake(new THREE.Vector3(at.x, floor, at.z), 0xff6a28, R, 0.6);
+    g.audio.sfx('grenade', 1, def.big ? 0.8 : 1);
+    g.hitstop = Math.max(g.hitstop, def.big ? 0.07 : 0.04);
+    g.shake(def.big ? 0.45 : 0.25);
   }
   kill() {
     this.dead = true;
@@ -987,7 +1076,10 @@ class Game {
           Object.assign(animData.banks, (await rd.json()).banks);
           const A = { ...ACTIONS };
           for (const [k, o] of Object.entries(DANTE_ACTIONS)) A[k] = A[k] ? { ...A[k], ...o } : o;
-          this.movesets.dante = { B: swapLR({ ...structuredClone(DEFAULT_BINDINGS), ...structuredClone(DANTE_BINDINGS) }), A };
+          // Ataru (user): Kalina Ann with the blaster rifle's clips instead of Ebony & Ivory (the staff and Echani below keep those)
+          const AK = { ...A };
+          for (const [k, o] of Object.entries(KALINA_ACTIONS)) AK[k] = { ...A[k], ...o };
+          this.movesets.dante = { B: swapLR({ ...structuredClone(DEFAULT_BINDINGS), ...structuredClone(DANTE_BINDINGS), ...structuredClone(KALINA_BINDINGS) }), A: AK };
           // Echani (double-tap down) = Balrog, two modes = two movesets on Dante's body: Nero's
           // base table (not Rebellion's sword moves), Ebony & Ivory, then the Balrog moves
           const mkTk = (BB, BA) => {
@@ -1195,9 +1287,9 @@ class Game {
       const blade = (!wdef.saber && K[this.stage?.sword]) || K[wdef.model];
       // a forced body (the Sith uniform disguise) keeps the player's head unless it has its own helmet (NO_HEAD)
       this.player.fig.attachKotor({ body: K[this.outfit] || K.pmbbm, head: NO_HEAD.has(this.outfit) ? null : K[this.headId] || K.pmhc01, sword: blade, gun: K[this.gun.pistol] || K.w_blstrpstl_001,
-        saber: wdef.saber ? this.saberColor : null, dualGuns: this.moveset === 'dante' || this.moveset === 'staff' || this.moveset === 'balrog' || this.moveset === 'balrogKick',
+        saber: wdef.saber ? this.saberColor : null, dualGuns: this.moveset === 'staff' || this.moveset === 'balrog' || this.moveset === 'balrogKick', // (Ataru: Kalina Ann)
         // Vergil: Yamato double blade, Force Edge main + off-hand blade; sabers only as a Jedi
-        gunY: K[this.gun.rifle] || K.w_blstrrfl_001, gunFE: K.w_rptnblstr_001, // Vergil: Force Edge carries the rifle (gunY); Yamato has no gun (summoned swords); gunFE unused
+        gunY: K[this.gun.rifle] || K.w_blstrrfl_001, gunFE: K.w_rptnblstr_001, // Vergil: Force Edge carries the rifle (gunY); Yamato has no gun (summoned swords); gunFE: Ataru's Kalina Ann
         // soldier Yamato (user): the quarterstaff, collapsed like a hilt until the cut extends it
         vSaber: !!wdef.saber, yamato: wdef.saber ? K.w_dblsbr_001 : (K.w_qtrstaff_001 || K.w_vbrdblswd_001),
         // Niman's finisher (user: a single hilt, backhanded): a spectral saber on the player's lightsaber model, or on
@@ -1225,9 +1317,10 @@ class Game {
       (this.stage.allies || []).forEach((id, i) => {
         const cfg = FIGHTERS[id];
         if (!this.kotor[cfg.body]) return;
-        const pp = this.player.pos, s = i % 2 ? 1 : -1;
-        const a = new Fighter(this, this.kotor, pp.x + 1.6 * s, pp.y, pp.z - 1.2, 0, cfg);
+        const pp = this.player.pos;
+        const a = new Fighter(this, this.kotor, pp.x, pp.y, pp.z, 0, cfg);
         this.allies.push(a);
+        a.placeBeside(this.player, i); // the third one used to share the first one's spot
         this.scene.add(a.group);
       });
       // a teammate's battle cry as the stage starts (KOTOR party voice set)
@@ -1362,6 +1455,11 @@ class Game {
     this.clock = new THREE.Clock();
     if (location.search.includes('test')) { this.runTest(); return; }
     this.renderer.setAnimationLoop(() => this.frame());
+    // every entrance (user): the level comes up out of black, once its first frames are drawn
+    const fade = document.createElement('div');
+    fade.id = 'enterFade';
+    document.body.appendChild(fade);
+    requestAnimationFrame(() => requestAnimationFrame(() => { fade.classList.add('out'); setTimeout(() => fade.remove(), 1400); }));
     document.body.dataset.ready = '1';
   }
 
@@ -1658,6 +1756,10 @@ class Game {
   fireBlob(from, dir, target, def, level) {
     (this.blobs ||= []).push(new PlayerBolt(this, from, dir, target, def, level));
   }
+  // Ataru's Kalina Ann (player.js fireGun)
+  fireRocket(from, dir, target, def) {
+    (this.blobs ||= []).push(new Rocket(this, from, dir, target, def));
+  }
 
   fireBolt(from, to) {
     this.bolts.push(new Bolt(this.scene, from, to, this.world));
@@ -1800,6 +1902,18 @@ class Game {
     el.innerHTML = (this.chargeName || (this.force ? 'Force Charge' : 'Overcharge')).toUpperCase() + ' ' + [1, 2, 3].map((i) => i <= lv ? '<i class="on"></i>'
       : i === lv + 1 && part > 0 ? `<i class="part" style="--p:${Math.round(part / 3 * 100)}%"></i>` : '<i></i>').join('');
     el.classList.toggle('max', lv >= 3);
+  }
+
+  // Vergil's Focus gauge (player.js FOCUS), where Nero's Force Charge is: a bar with a mark at the first level
+  hudFocus(on, v, lv) {
+    const el = this._focusEl || (this._focusEl = $('focus'));
+    if (!el) return;
+    const w = Math.round(v * 100), key = on ? w + ':' + lv + this.force : '';
+    if (key === this._focusKey) return;
+    this._focusKey = key;
+    el.style.display = on ? '' : 'none';
+    el.className = 'lv' + lv + (this.force ? '' : ' red'); // the soldier's is red, as his Overcharge
+    el.querySelector('b').style.width = w + '%';
   }
 
   // ---------- loop ----------
@@ -2547,8 +2661,9 @@ const FORM_CARDS = [
     soul: 'A hot-headed outcast with a borrowed arm and something to prove. He takes the hit, revs the blade, and answers twice as hard: the wall that hits back.',
     stats: ['Damage taken −25%', 'Guard stops bolts from every side'],
     abilities: [['Red Queen combos', 'Y chains, pause combos B, C and D'], ['Force Charge', 'LT / E revs the blade: the next move becomes a Force move (Force Streak, Force High Roller, Force Split)', 'any Force move'],
-      ['Charge Shot', 'hold X: the gun hand glows; release fires a big bolt, straight and fast, that bursts where it lands. From level 2 a charge sticks to the target, blinks red and blows up after a few seconds', 'the level 3 charge, as it blows up'], ['Vambraces', 'LB (layout B: X) changes the vambrace on the arm, B uses it. Seeker Remote: a remote circles the enemy and lunges into it; hold B: it rams and blows up. Gerbera: a laser that bounces off walls, with the stick a jump up and away; hold B: a long beam'], ['Overture (Force Lightning)', 'B: arcs into up to 3 enemies (soldier, before Dantooine: a drone throws the electric strike); hold B, then let go: three charge levels (1.2 s each) for a bigger bomb; he lunges, plants an explosive charge on an enemy within arm\'s reach and kicks off; too far away and it misses'],
+      ['Charge Shot', 'hold X: the gun hand glows; release fires a big bolt, straight and fast, that bursts where it lands. From level 2 a charge sticks to the target, blinks red and blows up after a few seconds', 'the level 3 charge, as it blows up'], ['Vambraces', 'LB (layout B: X) changes the vambrace on the arm, B uses it. Seeker Remote: a remote circles the enemy and lunges into it; hold B: it rams and blows up. Gerbera: a laser that bounces off walls, with the stick a jump up and away; hold B: a long beam, in the air Petal Ray, a burst of ricocheting lasers'], ['Overture (Force Lightning)', 'B: arcs into up to 3 enemies (soldier, before Dantooine: a drone throws the electric strike); hold B, then let go: three charge levels (1.2 s each) for a bigger bomb; he lunges, plants an explosive charge on an enemy within arm\'s reach and kicks off; too far away and it misses'],
       ['Streak · High Roller · Split', 'lock-on + direction + Y'], ['Shuffle', 'lock-on, back then forward + Y: step back, lunge; charged = EX Shuffle for that level'],
+      ['Calibur', 'in the air, lock-on, back then forward + Y: fly at the enemy and cut it away; charged = EX Calibur'],
       ['Snatch', 'lock-on + B: grappling hook, or a Force pull as a Jedi']] },
   { key: 'D-pad ◀ ◀ / 1 1 (double tap)', title: 'Nero · Tomboy', form: 'Form V · Djem So', color: '#ff8a30',
     lore: 'The brute-strength form. Djem So meets every blow head-on and answers with raw power: heavy, committed strikes that batter through a guard instead of slipping past it. Its masters held the ground and made the enemy break on them.',
@@ -2562,10 +2677,10 @@ const FORM_CARDS = [
   { key: 'D-pad ▶ / 2', title: 'Dante', form: 'Form IV · Ataru', color: '#ff5a4a',
     lore: 'The aggressive form. Ataru draws on the Force to fuel acrobatics: leaps, flips and spinning strikes from every angle, overwhelming the foe before they can answer. Strong in the open, it leaves little room for defence.',
     soul: 'A grinning demon hunter who never stops moving and never takes anything seriously, least of all the fight. Hits harder, takes harder, and enjoys every second.',
-    stats: ['Damage +25%', 'Air damage +25%', 'Speed +15%', 'Jump +10%', 'Damage taken +15%'],
-    abilities: [['Rebellion combos', 'Y chains with their own pause branches'], ['Ebony & Ivory', 'X: twin blasters, one shot per press, as fast as you can press; hold and release: a charged volley of 2, 4 or 8 bolts'],
+    stats: ['Damage +38%', 'Air damage +25%', 'Speed +30%', 'Jump +10%', 'Damage taken +15%'],
+    abilities: [['Rebellion combos', 'Y chains with their own pause branches'], ['Kalina Ann', 'X: a rocket that blows up where it hits; hold and release: High Explosive, one big charged rocket'],
       ['Swordmaster (Devil Sword Dante)', 'B (ground or air): summoned swords strike from behind Dante, like DSD; lock-on + back + B = Round Trip'],
-      ['Spiral Swords', 'hold B: spinning Force swords for 10 s (attack drones as a soldier)'],
+      ['Spiral Swords', 'hold B: spinning Force swords for 10 s (blade droids as a soldier)'],
       ['Sword Lunge', 'lock-on + forward + B: six summoned swords fan out behind Dante and lunge into the target (a drone volley as a soldier)'],
       ['Dance Macabre', 'lock-on, back then forward + B'], ['Stinger · High Time · Helm Breaker', 'lock-on + direction + Y', 'Helm Breaker'],
       ['Drive · Over Drive', 'lock-on, back then forward + Y: wind up and cut a ground wave (keep Y held to ready it: bigger waves); Y again = Over Drive, two more', 'Over Drive, cuts and waves'],
@@ -2579,15 +2694,15 @@ const FORM_CARDS = [
       ['Pole Spin', 'Y (pause) Y: plants the staff and swings round it; mash Y to stay up, then the finisher'],
       ['Whirlwind', 'lock-on, back then forward + Y: the staff spins all around you; mash Y to keep it going', 'the finisher'],
       ['Rush Vault', 'lock-on + forward + Y: charge in and vault through the enemy'],
-      ['Revolver', 'in the air, Y Y: spin with the staff, then slam into the ground; mash Y to stay up longer', 'the slam'],
+      ['Revolver', 'in the air, Y Y: spin with the staff all the way down, then slam into the ground', 'the slam'],
       ['Disarm', 'a trooper cut by any Shii-Cho swing drops his aim and can\'t shoot for 3 s'],
       ['Auto-block', 'bolts are stopped from every side without lock-on: a saber sends them back; without one a small droid floats beside you and stops them'],
-      ['Trickster', 'B (tap): dash in any direction; hold B = Spiral Swords (soldier: attack drones); air B = Sky Star (air dash, once per jump); lock-on + forward + B = Air Trick; lock-on, back then forward + B = Ground Trick (in the air: Air Trick). Shii-Cho is the Trickster form: no summoned swords'],
-      ['Ebony & Ivory', 'as Ataru']] },
+      ['Trickster', 'B (tap): dash in any direction; hold B = Spiral Swords (soldier: blade droids); air B = Sky Star (air dash, once per jump); lock-on + forward + B = Air Trick; lock-on, back then forward + B = Ground Trick (in the air: Air Trick). Shii-Cho is the Trickster form: no summoned swords'],
+      ['Ebony & Ivory', 'X: twin blasters, one shot per press, as fast as you can press; hold and release: a charged volley of 2, 4 or 8 bolts']] },
   { key: 'D-pad ▲ / 3', title: 'Vergil · Yamato', form: 'Form II · Makashi', color: '#8fd0ff',
     lore: 'The duellist\'s form, made for blade against blade. Makashi is elegant and exact: economy of motion, perfect footwork, and a single precise cut where a wild swing would fail. A favourite of proud masters who walked close to the dark.',
     soul: 'A cold swordsman who craves power above all, drawing his blade only for the instant it cuts. Precise, patient, deadly.',
-    stats: ['Damage +15%', 'Speed +10%', 'Lightsaber guard stops bolts from every side with a quick spin'],
+    stats: ['Damage +65%', 'Speed +10%', 'Focus: up to +20% damage and a spectral saber', 'Lightsaber guard stops bolts from every side with a quick spin'],
     abilities: [['Iaido', 'double-bladed saber that ignites only on the cut (as a soldier, a telescoping quarterstaff: a short hilt until the cut extends it); the opening hilt strikes stay dark'],
       ['Rapid Slash', 'lock-on + forward + Y: dash straight through the enemy, leaving a streak; keep Y held and, if the dash reaches the enemy, it becomes Rising Star: Vergil stops at it, launches it and rises after it'], ['Combo C', 'Y Y Y, pause, then keep pressing Y: a flurry of cuts for as long as Y keeps coming, then the finisher'], ['Summoned Swords', 'tap X: three spectral blades fly at the target (Force powers off: three-round rifle burst)'],
       ['Sword Shield', 'tap X = Summoned Swords; hold X: a turning ring of flat swords guards you for 5 s: stops bolts, blunts blows, cuts whoever comes close (soldier: drone shots and a spinning drone ring)'],
@@ -2607,7 +2722,7 @@ const FORM_CARDS = [
   { key: 'D-pad ▼ / 4', title: 'Vergil · Force Edge', form: 'Form VII · Juyo', color: '#ff3a6a',
     lore: 'The most demanding form, often called the most vicious. Juyo channels raw emotion through strict discipline into unpredictable, relentless attacks. Few Jedi were permitted to learn it; it walks the edge of the dark side.',
     soul: 'A fallen son with his father\'s sword and nothing left to lose. Fury with discipline: two blades, no mercy.',
-    stats: ['Damage +40%', 'Air damage +10%', 'Damage taken +25%', 'Lightsaber guard stops bolts from every side with a quick spin'],
+    stats: ['Damage +131%', 'Air damage +10%', 'Focus: up to +20% damage and a spectral saber', 'Damage taken +25%', 'Lightsaber guard stops bolts from every side with a quick spin'],
     abilities: [['Dual blades', 'red saber + short blue saber (vibrosword + short sword as a soldier); opening swings hit twice'],
       ['Force Push', 'B, from Dantooine on: a cone that blasts enemies off their feet'], ['Summoned Swords', 'tap X; hold X = Sword Shield (soldier: drone shots and a spinning drone ring)'], ['Trick', 'lock-on + B: to the ground in front of the target; in the air, B = Trick Down (teleport to the ground)'], ['Combo B', 'Y Y, pause, Y, then keep pressing Y: rapid forward thrusts, then a rising spin that lifts enemies, and its finisher'],
       ['Drive', 'lock-on, back then forward + Y: two quick swings with two waves, then the slow horizontal Over Drive cut: one wide wave, then a long recovery. Keep Y held through its wind-up to charge it', 'Over Drive'],

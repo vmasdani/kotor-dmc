@@ -23,6 +23,11 @@ const HEAVY = 'g1z1';               // knocked down, gets up
 const RESPAWN = 8;                  // seconds after death until he stands again
 const WALK_SPEED = 1.2;             // m/s, slow menacing walk
 const REACH = 2.3;                  // starts a swing inside this distance
+// teammates keep this far from each other and from the player (user: two stood fused in one body, and while
+// fighting they walked into the player): _spread steps them apart. ALLY_SLOTS: where the i-th one is put beside the
+// player (a part's start, a checkpoint), right / left / behind, a step further out after that
+const ALLY_GAP = 1.4, ALLY_PLAYER_GAP = 1.3, ALLY_SPREAD_SPEED = 4;
+const ALLY_SLOTS = [[1.6, -0.8], [-1.6, -0.8], [0, -2], [2.6, -2], [-2.6, -2]];
 // attacks: hit time (s, from the right-hand speed peak, measured offline), damage, playback speed
 const ATTACKS = [
   // damage halved after playtest ("too high"); all below the player's 15-damage knockdown
@@ -347,6 +352,16 @@ export class Fighter {
     }
   }
 
+  // Overture's current (player.js holdZapped): held reeling until game time `until`, recoil after recoil (update). One in
+  // the air, down, or bolted to the floor is left as he is
+  shock(until) {
+    if (this.dead || this.cfg.fixed || this.cfg.ally) return;
+    this.shockT = until;
+    if (this.state === 'idle' || this.state === 'walk') this._recoil();
+  }
+  get shocked() { return !this.dead && (this.shockT || 0) > this.game.time; }
+  _recoil() { this._set('light', this.light[(Math.random() * this.light.length) | 0], { loop: false, speed: 1.7, blend: 0.08, restart: true }); }
+
   _say(cat, chance) { this.game.audio.bark?.(this.voice, cat, chance, this, this.cfg.ally ? 0.75 : 0.85); }
   _set(state, clip, opts) {
     // out of a DMC move: the KOTOR clips take over, easing out of the pose it left (no clip = a fresh blend)
@@ -483,6 +498,41 @@ export class Fighter {
     } else if (this.state === 'walk') this._idle();
   }
 
+  // out of the other teammates' and the player's space, a few metres a second, held to the walkmesh. Two on the very
+  // same spot part sideways, each its own way (the order in game.allies)
+  _spread(dt, player) {
+    const g = this.game, me = g.allies.indexOf(this);
+    let px = 0, pz = 0;
+    const push = (o, r, side) => {
+      const dx = this.pos.x - o.x, dz = this.pos.z - o.z, d = Math.hypot(dx, dz);
+      if (d >= r || Math.abs(o.y - this.pos.y) > 1.8) return;
+      if (d < 1e-3) { px += Math.cos(this.yaw) * side * r; pz -= Math.sin(this.yaw) * side * r; return; }
+      px += (dx / d) * (r - d); pz += (dz / d) * (r - d);
+    };
+    g.allies.forEach((a, i) => { if (a !== this && !a.removed && !a.dead) push(a.pos, ALLY_GAP, i < me ? 1 : -1); });
+    if (!player.dead) push(player.pos, ALLY_PLAYER_GAP, 1);
+    const len = Math.hypot(px, pz);
+    if (len < 0.02) return;
+    const k = Math.min(len, ALLY_SPREAD_SPEED * dt) / len;
+    this.prev = this.prev || new THREE.Vector3();
+    this.prev.copy(this.pos);
+    this.pos.x += px * k;
+    this.pos.z += pz * k;
+    g.world.constrain(this.pos, this.prev);
+  }
+
+  // the i-th teammate's place beside the player (ALLY_SLOTS, turned with him), held to the walkmesh
+  placeBeside(player, i) {
+    const [sx, sz] = ALLY_SLOTS[i % ALLY_SLOTS.length], c = Math.cos(player.yaw), s = Math.sin(player.yaw);
+    this.prev = this.prev || new THREE.Vector3();
+    this.pos.copy(player.pos);
+    this.prev.copy(this.pos);
+    this.pos.x += sx * c + sz * s;
+    this.pos.z += -sx * s + sz * c;
+    this.game.world.constrain(this.pos, this.prev);
+    this.pos.y = this.game.world.floorAt(this.pos.x, this.pos.z, player.pos.y) ?? player.pos.y;
+  }
+
   // dialogue: idle where he stands (no AI)
   idle(dt) {
     if (this.dead || this.removed) return;
@@ -505,8 +555,11 @@ export class Fighter {
       if (Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) > 30 || (player.onGround && Math.abs(player.groundY - this.pos.y) > 4)) {
         const x = player.pos.x - Math.sin(player.yaw) * 2, z = player.pos.z - Math.cos(player.yaw) * 2;
         this.pos.set(x, this.game.world.groundAt(x, z, player.groundY) ?? player.groundY, z);
+        // each teammate a spot of its own (all behind him, two caught up into one body), on the floor below it
+        if (player.onGround) this.placeBeside(player, Math.max(0, this.game.allies.indexOf(this)));
       }
       this._allyAI(dt, player);
+      if (this.state !== 'attack') this._spread(dt, player); // a swing keeps its footing
       this.group.rotation.y = this.yaw;
       this._animUpdate(dt);
       this._trails();
@@ -584,8 +637,8 @@ export class Fighter {
 
     switch (this.state) {
       case 'air': break;
-      case 'light': if (this.stateT > 0.55) this._idle(); break;
-      case 'heavy': if (this.anim.finished || (this.stateT > 0.8 && !this.anim.has(this.heavyClip))) this._idle(); break;
+      case 'light': if (this.stateT > (this.shocked ? 0.4 : 0.55)) { if (this.shocked) this._recoil(); else this._idle(); } break;
+      case 'heavy': if (this.anim.finished || (this.stateT > 0.8 && !this.anim.has(this.heavyClip))) { if (this.shocked) this._recoil(); else this._idle(); } break;
       case 'kneel': if (this.anim.finished) this._set('dead', 'die', { loop: false, speed: 1, blend: 0.2 }); break;
       case 'dead':
         if (!this.cfg.respawn) {
@@ -716,6 +769,7 @@ export class Fighter {
     const dy = Math.abs(_v.y); _v.y = 0;
     const d = _v.length();
     const front = d < 0.01 || (_v.x * Math.sin(this.yaw) + _v.z * Math.cos(this.yaw)) / d > 0.3;
+    if (d < this.reach + 0.6 && dy < (this.cfg.chest ? 3 : 1.6) && front && player.iframes > 0) player.dodged?.(); // Vergil's Focus
     if (!player.dead && d < this.reach + 0.6 && dy < (this.cfg.chest ? 3 : 1.6) && front && player.iframes <= 0) {
       if (player.hurt(Math.round(dmg * (this.cfg.dmgMul ?? 1)), _v.normalize().clone())) {
         this.game.audio.sfx('sabHitHeavy', 0.9);

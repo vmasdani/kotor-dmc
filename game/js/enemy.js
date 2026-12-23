@@ -18,6 +18,7 @@ export class Trooper {
   // kind (stages): { body, gun, hp } model names; default = Sith trooper with a blaster rifle
   constructor(game, x, z, kind = {}) {
     this.game = game;
+    this.name = kind.name || null; // a named one (Davik): a scene's speaker by that name (campaign _speakerEnt)
     this.fig = new TrooperFigure();
     const K = game.kotor;
     if (K) this.fig.attachKotor({ body: K[kind.body || 'n_sithsoldier'] || K.n_sithsoldier, head: kind.head ? K[kind.head] : null, tex: kind.tex, rifle: K[kind.gun || 'w_blstrrfl_001'] || K.w_blstrrfl_001, anims: K.anim_trooper });
@@ -120,6 +121,9 @@ export class Trooper {
     this.grabbedBy = null;
     this.air = true;
   }
+
+  // Overture's current (player.js holdZapped): kept stunned until game time `until`
+  shock(until) { this.stun = Math.max(this.stun, until - this.game.time); }
 
   dropAim() {
     if (this.hasToken) { this.game.releaseToken(this); this.hasToken = false; }

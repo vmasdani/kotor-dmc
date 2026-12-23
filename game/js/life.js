@@ -148,7 +148,17 @@ export class Npc {
         _v.set(wp.x - this.pos.x, 0, wp.z - this.pos.z);
         const d = _v.length();
         const gd = Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z);
-        if (gd < 0.4) { this.goal = null; this.play('pause1'); }
+        // stuck (user: a scene hung while someone ran on the spot against a wall): no nearer for 1.5 s, or well past the
+        // time the walk should take. A scene actor is put on the spot so the scene goes on; anyone else gives up
+        const W = this._walk?.goal === this.goal ? this._walk : (this._walk = { goal: this.goal, t: 0, stall: 0, best: gd, cap: gd / Math.max(0.5, this.speed) * 1.6 + 2 });
+        W.t += dt;
+        if (gd < W.best - 0.25) { W.best = gd; W.stall = 0; } else W.stall += dt;
+        if (gd >= 0.4 && (W.stall > 1.5 || W.t > W.cap)) {
+          if (this.mode === 'scripted') {
+            this.pos.set(this.goal.x, g.world.groundAt(this.goal.x, this.goal.z, this.goal.y + 0.8) ?? this.goal.y, this.goal.z);
+          }
+          this.goal = null; this.play('pause1');
+        } else if (gd < 0.4) { this.goal = null; this.play('pause1'); }
         else {
           const want = Math.atan2(_v.x, _v.z);
           this.yaw += Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * Math.min(1, dt * 5);

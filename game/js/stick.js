@@ -29,6 +29,7 @@ function segMatrix(out, p, c, width) {
 // (wp001, blade along mount +Z) and Blue Rose (wp000, barrel along mount +X).
 // backMount: joint id152 on the upper back, where Red Queen is carried out of combat.
 // gunMount: Blue Rose clips aim with the sword arm (32-35) and hold the gun on mount 55 too.
+const DRAWN_COLLAR = 1; // _updateKotor: the weapon-ready run's collar cap (kotor.js COLLAR_CAP), fully on
 export const NERO_BONES = { hips: 0, spine: 2, neck: 3, head: 4, rHand: 8, lHand: 35, rForearm: 7, lForearm: 34, swordMount: 55, gunMount: 55, offMount: 28, backMount: 57, rClavicle: 5 };
 
 // With the mirrored moveset the sides swap: 32-35 becomes the right arm (Red Queen), 5-8 the left.
@@ -127,6 +128,7 @@ export class StickFigure {
       if (p >= 0) this.world[i].multiplyMatrices(this.world[p], _m);
       else this.world[i].copy(_m);
     }
+    this._aimArms();
     for (const s of this.segs) {
       _a.setFromMatrixPosition(this.world[s.p]);
       _b.setFromMatrixPosition(this.world[s.i]);
@@ -138,6 +140,24 @@ export class StickFigure {
     if (this.swordOnBack) attach(this.sword, this.world[NERO_BONES.backMount], this.backGrip);
     else attach(this.sword, this.world[NERO_BONES.swordMount], this.swordGrip);
     attach(this.gun, this.world[NERO_BONES.gunMount], this.gunGrip);
+  }
+
+  // the drawn gun points at the enemy (user), above, below or a little to the side: the aim clips all aim level and straight
+  // ahead, so the gun arm (both for Ebony & Ivory) turns about its shoulder by what is missing. aimAt: world point,
+  // aimW: 0-1 (player.js updateGunAim)
+  _aimArms() {
+    if (!(this.aimW > 0.01) || !this.aimAt) return;
+    const g = this.group, ry = g.rotation.y, cy = Math.cos(ry), sy = Math.sin(ry);
+    for (const root of this.aimBoth ? [5, 32] : [32]) {
+      const S = _aimS.setFromMatrixPosition(this.world[root]);           // cm, character space
+      const dx = this.aimAt.x - g.position.x, dz = this.aimAt.z - g.position.z;
+      const x = (dx * cy - dz * sy) * 100 - S.x, z = (dx * sy + dz * cy) * 100 - S.z, y = (this.aimAt.y - g.position.y) * 100 - S.y;
+      const yaw = Math.max(-AIM_YAW, Math.min(AIM_YAW, Math.atan2(x, z))) * this.aimW;
+      const pitch = Math.max(-AIM_PITCH, Math.min(AIM_PITCH, Math.atan2(y, Math.hypot(x, z)))) * this.aimW;
+      _aimM.makeRotationFromEuler(_aimE.set(-pitch, yaw, 0, 'YXZ'));
+      _aimM.setPosition(_aimP.copy(S).applyMatrix4(_aimM).negate().add(S)); // about the shoulder
+      for (let i = root; i < root + 24; i++) if (this.world[i]) this.world[i].premultiply(_aimM);
+    }
   }
 
   // Replace the stick visuals with KOTOR models driven by Nero's skeleton.
@@ -173,7 +193,7 @@ export class StickFigure {
     if (gun2) { gun2.visible = false; this.group.add(gun2); }
     // Vergil's gun: Force Edge = blaster rifle (gunY), Yamato none (swapped in by setWeaponSet)
     const gunProp = (data) => { if (!data) return null; const p = makeProp(data); p.visible = false; this.group.add(p); return p; };
-    const gunY = gunProp(m.gunY), gunFE = gunProp(m.gunFE);
+    const gunY = gunProp(m.gunY), gunFE = gunProp(m.gunFE); // gunFE: Ataru's Kalina Ann (setWeaponSet)
     // Vergil's weapons, swapped in by setWeaponSet. Jedi (m.vSaber): Yamato = double-bladed saber,
     // Force Edge = red saber + shorter blue saber in the off hand. Soldier: Yamato = double
     // vibrosword, Force Edge = vibrosword + short sword. Non-sabers get pale white trails.
@@ -292,7 +312,7 @@ export class StickFigure {
     }
     const tk = style === 'balrog' || style === 'balrogKick'; // Echani: bare hands, no weapon of any kind (user)
     this.fists = tk;
-    this.dualGuns = style === 'dante' || style === 'staff';
+    this.dualGuns = style === 'staff'; // (user) Ataru carries Kalina Ann instead of Ebony & Ivory
     // (user) Yamato with Force powers: no blaster, the gun button summons swords; Yamato without
     // powers and Force Edge: the blaster rifle (three-round burst)
     this.noGun = ((style === 'yamato' || style === 'niman') && powers) || tk; // V with powers: the gun button casts lightning; soldier V shoots the blaster
@@ -314,8 +334,9 @@ export class StickFigure {
       k.sword = use;
       k.swordMats = use.userData.kmodel.materials;
     }
-    // Force Edge carries the rifle (gunY) for its three-round burst
-    const g = ((style === 'forceedge' || style === 'yamato') && (k.gunY || k.gunFE)) || k.gunMain;
+    // Force Edge carries the rifle (gunY) for its three-round burst; Ataru's Kalina Ann is KOTOR's heavy repeating blaster
+    // (gunFE: the bulkiest long gun there is, the launcher's stand-in)
+    const g = ((style === 'forceedge' || style === 'yamato') && (k.gunY || k.gunFE)) || (style === 'dante' && (k.gunFE || k.gunY)) || k.gunMain;
     if (k.gun !== g) { k.gun.visible = false; k.gun = g; }
   }
 
@@ -336,6 +357,12 @@ export class StickFigure {
 
   _updateKotor() {
     const k = this.k;
+    // weapon-ready walk / run (locoDrawn, player.js): the hunched sword shoulder comes down (kotor.js collarK, a cap on
+    // the collar's turn), eased in and out with the clip change
+    const now = performance.now(), dt = Math.min(0.1, (now - (this._ckT ?? now)) / 1000);
+    this._ckT = now;
+    const ck = this.locoDrawn ? DRAWN_COLLAR : 0;
+    k.rt.collarK += (ck - k.rt.collarK) * Math.min(1, dt * 8);
     k.rt.update();
     if (this._kg) { const now = performance.now(); this._ka.update(Math.min(0.1, (now - this._kg.t) / 1000)); this._kg.t = now; }
     // weapons: held at Revan's hand hooks, oriented by DMC4's animated weapon-mount joints
@@ -692,6 +719,33 @@ export class StickFigure {
     if (p === 0) this.setExceed(lv); // back to the steady per-bar glow
   }
   // Tomboy on (Djem So form): see _stepTomboy
+  // Vergil in Focus (player.js updateFocus; user: a slight glow on the character, blue, a soldier's red): his outline lights
+  // up softly, more at the second level, easing in and out. One pair of uniforms for all of the body's materials
+  stepFocus(on, lv, red, dt) {
+    const F = this._focusGlow || (this._focusGlow = { k: 0, t: 0, u: { value: new THREE.Color(0, 0, 0) } });
+    F.t += dt;
+    const model = this.k?.model;
+    if (on && model && F.model !== model) { // a new body too (setBody). Done as he takes up the style, not at the level-up: it recompiles
+      F.model = model;
+      for (const m of model.materials) {
+        if (m.userData.focusGlow || !m.isMeshStandardMaterial) continue;
+        m.userData.focusGlow = true;
+        const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+        m.onBeforeCompile = (sh, r) => {
+          before.call(m, sh, r);
+          sh.uniforms.focusGlow = F.u;
+          sh.fragmentShader = 'uniform vec3 focusGlow;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+            outgoingLight += focusGlow * (0.012 + 0.45 * pow(1.0 - abs(dot(normalize(vViewPosition), normalize(normal))), 3.0));
+            #include <opaque_fragment>`);
+        };
+        m.customProgramCacheKey = () => key + '|focus';
+        m.needsUpdate = true;
+      }
+    }
+    F.k += ((on ? [0, 0.45, 0.8][lv] || 0 : 0) - F.k) * Math.min(1, dt * 5);
+    if (F.k < 0.004) F.k = 0;
+    F.u.value.setHex(red ? 0xff3a20 : 0x3f9bff).multiplyScalar(F.k * (1 + 0.12 * Math.sin(F.t * 5)));
+  }
   setTomboy(on) {
     const was = !!this.tomboy;
     this.tomboy = !!on;
@@ -803,6 +857,7 @@ function glowTexture() {
   _glowTex = new THREE.CanvasTexture(c);
   return _glowTex;
 }
+const _aimS = new THREE.Vector3(), _aimP = new THREE.Vector3(), _aimM = new THREE.Matrix4(), _aimE = new THREE.Euler(), AIM_YAW = 0.9, AIM_PITCH = 1.25; // rad
 const _gInv = new THREE.Matrix4(), _hm = new THREE.Matrix4(), _wq = new THREE.Quaternion(), _gq = new THREE.Quaternion();
 
 // weapon in character space, held at the KOTOR hand hook. Rotation: w = 0 -> the hook itself

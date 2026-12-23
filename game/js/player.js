@@ -9,19 +9,23 @@ import { StickFigure, NERO_BONES } from './stick.js';
 import { ACTIONS, TUNING, gunStagger, TOMBOY_ACTIONS, TB_ZIG_MAX } from './moves.js';
 import { SABER_COLORS, SaberTrail } from './kotor.js';
 import { phantomCuts, lightningVolley, griffonThunder, griffonStrike, royalFork, CUTS, crackle, shockBurst, AssistDroid, blasterBurst, chargedBolt, piercingBolt } from './familiars.js';
-import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone, SeekerRemote, gerberaLaser, gerberaBeam, gerberaRing, gadgetTarget } from './specials.js';
+import { DriveWave, SpiralSwords, ThrownSaber, SwordShield, makeForceBlade, SHIELD_MELEE, voidSlashFx, yamatoFinishFx, danceSwingFx, makeDrone, SeekerRemote, gerberaLaser, gerberaBeam, gerberaRing, gadgetTarget, PetalRay, petalDir } from './specials.js';
 
 // Blue Rose arm = the weapon arm (32-35 clavicle..hand, fingers 36-51, mount/helper joints
 // 52-55), for shooting on the move
 // Yamato gun button (user): a tap (released before SHIELD_HOLD s) = Summoned Swords, held =
 // the spinning sword shield (specials.js SwordShield) until released
-const PLANT_COOL = [5, 7, 30]; // seconds before the next one can be charged, by the level planted (user: it was too strong)
+// seconds before a vambrace's held B can be charged again, by the level used (user: it was too strong). Each vambrace has
+// its own wait (user: the Seeker Remote's held Overture and Gerbera up too): player.js spendCharge
+const PLANT_COOL = { overture: [5, 7, 30], punchline: [5, 7, 30], gerbera: [5, 7, 30] };
 const PLANT_HOLD = 1.2; // Nero, hold B: the claw that plants a charge; levels at 1.2 / 2.4 / 3.6 s
 const SHIELD_HOLD = 0.28;
 // Djem So's spinning split bounce, one after another (user: "cannot exploit ground bounce forever"): each bounce goes
 // this much of the first one's height, Nero's and the slammed enemies' alike; past the last he lands as usual. The
 // count starts again once he stands on the floor
 const TB_BOUNCES = [1, 0.75, 0.55, 0.4];
+// the Buster's slam on the enemies around the one slammed (slamFx): a sixth of its own damage, out to the ring's edge
+const BUSTER_QUAKE = { r: 3.2, dmg: 15, stun: 1.5 };
 // Nero's vambraces (user: DMC5's Devil Breakers, renamed; in code "gadgets"): B uses the one on his arm, the gadget button
 // (input.js) changes it, in this order. Options > Player has the one he starts with (GADGET_KEY). Punch Line is the
 // Seeker Remote (user). GADGET_ICONS: KOTOR 1's own pictures (setup.ps1, game/assets/kotor/ui): the Force Lightning
@@ -57,7 +61,8 @@ const LOWER_BODY = [0, 58, 59, 60, 61, 62, 67, 68, 69, 70];
 // A Jedi's guard (user: no force field on lock-on, a saber block): DMC5's own guard clips on
 // everything above the hips, so the legs keep strafing. `hold`: the pose while lock-on is held.
 // `all` (Vergil, user): stops bolts from every side (blocks()). `spin` (him too): a quick spin of the blade
-// as each one is stopped, instead of the parry. `hit`: the parry
+// as each one is stopped, instead of the parry; until a bolt comes he just walks, no guard pose (user), GUARD_SHOW s of it
+// per bolt. `hit`: the parry
 // for a bolt from the front; the sides and the back have their own.
 const UPPER_BODY = Array.from({ length: 57 }, (_, i) => i + 1);
 const YG = (clip, endAt) => ({ bank: 'vergil_damage', clip, endAt }), RG = (clip, endAt) => ({ bank: 'dante_royalguard', clip, endAt });
@@ -65,7 +70,7 @@ const PARRY_SIDE = { left: RG(7, 20), right: RG(6, 20), behind: RG(8, 18) }; // 
 // (user: head-banging) YMT_Guard_A is a 0.4 s loop that jumps back at its end, so the hold only sways in its
 // first frames, and the hits throw head and back by 40 degrees, so those stay near the hold pose (parry)
 const BLADE_GUARD = { hold: { ...YG(34), sway: 8 }, hit: [YG(35, 13), YG(39, 18)] };         // YMT_Guard_A loop / end, B end
-const VERGIL_GUARD = { ...BLADE_GUARD, all: true, spin: true };
+const VERGIL_GUARD = { ...BLADE_GUARD, all: true, spin: true }, GUARD_SHOW = 0.45;
 const GUARDS = {
   nero: BLADE_GUARD, dante: BLADE_GUARD, staff: BLADE_GUARD,
   yamato: VERGIL_GUARD, forceedge: VERGIL_GUARD,
@@ -77,8 +82,8 @@ const GUARDS = {
 //                 stops bolts from every side (guardAll)
 //   left twice (double tap) Nero = Form V Djem So (brute strength) = DMC5's Tomboy moveset at its
 //                 own speed: x2.4 damage, orange-hot blade, heavy hit pause, guard only in front
-//   right Dante = Form IV Ataru (max offense): +50% damage, faster swings, higher jumps, air
-//                 hits +50%, but +15% damage taken
+//   right Dante = Form IV Ataru (max offense): +38% damage, faster swings, higher jumps, air
+//                 hits +25%, but +15% damage taken
 //   right twice (double tap) Dante = Form I Shii-Cho (crowds): -10% damage, wider / longer swings
 //                 (wide), cuts disarm troopers, Prop / Shredder spins, Round Trip saber throw
 export const FORMS = {
@@ -94,15 +99,20 @@ export const FORMS = {
   tkPunch: { name: 'Dante · Echani (punch)', color: '#ff9a5a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'punch' },
   tkKick: { name: 'Dante · Echani (kick)', color: '#ffc05a', dealt: 1.1, air: 1.1, taken: 1, speed: 1, jump: 1, tk: 'kick' },
   // speed 1.3, dealt / air 1.5 (user: faster and harder hitting, Dante took longer to kill; were 1.15 and 1.25)
-  ataru: { name: 'Dante · Form IV: Ataru (max offense)', color: '#ff6a4a', dealt: 1.5, air: 1.5, taken: 1.15, speed: 1.3, jump: 1.1 },
-  makashi: { name: 'Vergil · Yamato · Form II: Makashi (precision)', color: '#7fa8ff', dealt: 1.15, air: 1, taken: 1, speed: 1.1, jump: 1 },
+  // (user, later: 10% above DMC5's damage, not 20%) the bases are DMC5's for x1.25 dealt and x1.25 air: x1.375 is +10% on the
+  // ground and in the air (x1.5 for both had put the air moves 44% up)
+  ataru: { name: 'Dante · Form IV: Ataru (max offense)', color: '#ff6a4a', dealt: 1.375, air: 1.25, taken: 1.15, speed: 1.3, jump: 1.1 },
+  // Makashi 1.15 -> 1.5, Juyo 1.4 -> 2.1 (user: Vergil too low next to Nero and Dante). Their moves matched DMC5's table one by
+  // one, but Dante has his x1.2 and the follower saber's 25% on top, and Juyo's slow clips did the least per second of all
+  // (user, later: all Vergil's moves 10% more, as Dante's) 1.5 -> 1.65, 2.1 -> 2.31: the ones kept at DMC5's numbers are 10% above them
+  makashi: { name: 'Vergil · Yamato · Form II: Makashi (precision)', color: '#7fa8ff', dealt: 1.65, air: 1, taken: 1, speed: 1.1, jump: 1 },
   // Niman (Vergil, double-tap up) = DMC5's V animations: unseen Force attacks cast on the move,
   // ordinary toughness (user: not frail like V), the lock-on guard always up and all-round
   niman: { name: 'V · Form VI: Niman (Force)', color: '#9a7cff', dealt: 1, air: 1, taken: 1, speed: 1, jump: 1, guardAll: true, alwaysGuard: true },
-  juyo: { name: 'Vergil · Force Edge · Form VII: Juyo (max power)', color: '#c040ff', dealt: 1.4, air: 1.1, taken: 1.25, speed: 1, jump: 1 },
+  juyo: { name: 'Vergil · Force Edge · Form VII: Juyo (max power)', color: '#c040ff', dealt: 2.31, air: 1.1, taken: 1.25, speed: 1, jump: 1 },
 };
-//   up    Vergil Yamato     = Form II Makashi (precision): +15% damage, 10% faster swings
-//   down  Vergil Force Edge = Form VII Juyo (max power): +40% damage, +25% damage taken
+//   up    Vergil Yamato     = Form II Makashi (precision): +65% damage, 10% faster swings
+//   down  Vergil Force Edge = Form VII Juyo (max power): +131% damage, +25% damage taken
 // Vergil's gun button = Summoned Swords (Force blades), his Force button = Trick (teleport dash)
 const STYLE_BUTTONS = [['formLeft', 'left'], ['formRight', 'right'], ['formUp', 'up'], ['formDown', 'down']];
 export const STYLE_FORM = { nero: 'soresu', dante: 'ataru', staff: 'shiicho', yamato: 'makashi', forceedge: 'juyo', niman: 'niman', balrog: 'tkPunch', balrogKick: 'tkKick' };
@@ -117,6 +127,16 @@ const HELPER_SIDES = { 1: [0.6], 2: [-0.75, 0.75], 3: [-0.9, 0.2, 0.9] }; // the
 // up; Stinger's pyramid: three blades from a ring DRILL_R wide to an apex DRILL_A ahead, spinning DRILL_SPIN rad/s
 // HELPER_AUTO (user: a spectral saber augmenting each hit): a move with no DMC5 helper number of its own gets this share of
 // each hit as the follower's cut (DMC5: Four Handed 25 on DSD's Combo A of 120)
+// Vergil's Focus (user; DMC5's Concentration), one gauge for Makashi and Juyo, 0 to 1. Landing hits, standing his ground and
+// dodging through an attack fill it; running and being hit drain it. Level 1 at half, level 2 when full: his damage goes up
+// (mul), and Ataru's spectral follower saber joins every cut, for `ghost` of the hit's damage
+const FOCUS = { at: [0.5, 1], mul: [1, 1.1, 1.2], ghost: 0.1, hit: 0.05, hitGap: 0.12, still: 0.06, dodge: 0.2, run: 0.05, hurt: 0.35, bolt: 0.15 };
+// Dante's spectral sabers as a Jedi: the colour of the lightsaber in his hand (user; were always red). HELPER_COL: the soldier's drones
+// the colour of the blade in the hand, not just the menu's: Juyo's sabers have colours of their own
+const saberCol = (g) => {
+  const c = g.player?.fig?.k?.sword?.userData?.blades?.[0]?.userData?.color;
+  return c?.isColor ? c.getHex() : SABER_COLORS[g.saberColor] || SABER_COLORS.blue;
+};
 const HELPER_COL = 0xff4a30, GHOST_DELAY = 0.09, GHOST_SIDE = 0.42, DRILL_R = 0.38, DRILL_A = 1.5, DRILL_SPIN = 16, HELPER_AUTO = 0.25;
 const _gb = new THREE.Vector3(), _gt = new THREE.Vector3(), _go = new THREE.Vector3(), _gz = new THREE.Vector3(0, 0, 1);
 const SUMMON = { name: 'Summoned Swords', dmg: 1.8, push: 0.2, juggle: 1.2, kind: 'gun', hitSfx: ['hitBlade', 'hitBladeArmor'] };
@@ -136,6 +156,7 @@ export const CHARGE_STEP = 1.6;   // was 0.7 (user: much slower to charge, like 
 const CHARGE_MUL = [0, 1, 1.6, 2.4];
 const VOLLEY_STEP = 0.9;          // Ebony & Ivory charge faster
 const chargeLevel = (held, step = CHARGE_STEP) => Math.min(3, Math.floor(held / step));
+const SLIDE_DECAY = 5; // def.slam's knock-back along the floor: speed lost per second (exponential)
 
 // Without a lightsaber only: the saber itself is the guard (updateGuard).
 // Wrist energy shield, KOTOR force-field style: a rounded square of light with scrolling TV
@@ -406,13 +427,14 @@ export class Player {
     }
     this.updateTkFlare(dt, input);
     this.updateBarrages(dt);
+    this.updateSlides(dt);
     this.updateZapDrone();
     this.updateSwords();
     this.updateGhost();
     this.updateSpecials(dt);
 
     // buffered inputs (direction captured at press time)
-    // lock-on, back then forward (within 0.45 s) = the 'backFwd' command (Shuffle, Drive, Void Slash)
+    // lock-on, back then forward (within 0.45 s) = the 'backFwd' command (Shuffle, Calibur, Drive, Void Slash)
     const lockCmd = this.lockHeld ? this.command() : null;
     // a move started with back (Helm Breaker / Split, High Roller, back jump) uses the back press
     // up (_backUsed) until back is let go and pushed again: holding back through Helm Breaker,
@@ -460,7 +482,7 @@ export class Player {
     if (neroB && input.down('devil')) {
       const before = this.devilHeld || 0;
       // still recovering from the last charge: the hold doesn't build up, and letting go is a plain tap
-      this.devilHeld = g.time < (this._plantReady || 0) ? Math.min(before + dt, 0.1) : before + dt;
+      this.devilHeld = g.time < (this._cool?.[this.gadget]?.ready || 0) ? Math.min(before + dt, 0.1) : before + dt;
       const lv = chargeLevel(this.devilHeld, PLANT_HOLD);
       if (lv > chargeLevel(before, PLANT_HOLD)) g.audio.sfx('mineBeep', 0.6, 1 + 0.2 * lv, 0); // a level ready: let go to use it
     }
@@ -497,8 +519,8 @@ export class Player {
       }
       // the blaster fires as the button is let go (user): a tap = a shot, a hold = the charge shot only,
       // with no shot first, so the guard stays up while charging. Ebony & Ivory: one shot per tap
-      if (n === 'gun' && (g.moveset === 'nero' || this.rapidGuns)) {
-        if (input.released(n) && chargeLevel(this.gunHeld, this.rapidGuns ? VOLLEY_STEP : CHARGE_STEP) === 0
+      if (n === 'gun' && (g.moveset === 'nero' || this.rapidGuns || this.kalina)) {
+        if (input.released(n) && chargeLevel(this.gunHeld, this.gunStep) === 0
           && !(this.rapidGuns && this.rapidShot())) this.buffer = mk();
         continue;
       }
@@ -514,8 +536,8 @@ export class Player {
     if (!input.down('gun')) this.gunHold = 0;
     // Blue Rose charge shot: hold gun; levels at 1.6 / 3.2 / 4.8 s, fire on release
     // Dante's Ebony & Ivory (user): the same, sooner
-    const step = this.rapidGuns ? VOLLEY_STEP : CHARGE_STEP;
-    if (input.down('gun') && (g.moveset === 'nero' || this.rapidGuns) && !swordOnly) {
+    const step = this.gunStep;
+    if (input.down('gun') && (g.moveset === 'nero' || this.rapidGuns || this.kalina) && !swordOnly) {
       const before = chargeLevel(this.gunHeld, step);
       this.gunHeld += dt;
       if (chargeLevel(this.gunHeld, step) > before) g.audio.sfx('parryBlast', 0.35, 1.3 + 0.2 * before, 0); // level-up ping
@@ -531,13 +553,13 @@ export class Player {
       this.buffer = { n: 'devil', t: g.time, cmd: null, lock: this.lockHeld, plant: true, act: this.action, pr: this.action ? this.anim.progress : -1 };
     }
     // the bomb has recharged: a blip, in any style (user: sound only)
-    if (this._plantWait && g.time >= this._plantReady) { this._plantWait = false; if (!this.dead) g.audio.sfx('mineBeep', 0.7, 1.7, 0); }
+    for (const c of Object.values(this._cool || {})) if (c.wait && g.time >= c.ready) { c.wait = false; if (!this.dead) g.audio.sfx('mineBeep', 0.7, 1.7, 0); }
     // Niman (user: an indicator for the charge): the X ring shows Griffon Thunder's three levels as X is held
     const nim = g.moveset === 'niman';
-    const cool = Math.max(0, (this._plantReady || 0) - g.time), coolOf = this._plantCool;
+    const cd = this._cool?.[this.gadget], cool = Math.max(0, (cd?.ready || 0) - g.time), coolOf = cd?.of; // the one on the arm
     const nimX = nim && this.vHold?.gun != null ? g.time - this.vHold.gun : 0;
     // Djem So (user): neither the shot nor the bomb indicator, its X and B do nothing
-    g.chargeHud(swordOnly ? null : g.moveset === 'nero' || this.rapidGuns ? this.gunHeld : nim ? nimX : null, nim ? X_STEP : step, g.moveset === 'nero' && !swordOnly ? this.devilHeld || 0 : null,
+    g.chargeHud(swordOnly ? null : g.moveset === 'nero' || this.rapidGuns || this.kalina ? this.gunHeld : nim ? nimX : null, nim ? X_STEP : step, g.moveset === 'nero' && !swordOnly ? this.devilHeld || 0 : null,
       PLANT_HOLD, cool, coolOf, GADGET_NAMES[this.gadget], this.gadget);
     // charging: the gun hand glows, brighter per charge level
     // charge shot hand glow: blue while charging to level 1, then purple at 2, red at 3 (user)
@@ -559,6 +581,7 @@ export class Player {
     this.fig.forceMove = !!(this.action && this.def && this.def.exceed);
     // passThrough (Djem So's Tomboy Streak, user): Nero goes through the enemy, who must not be shoved ahead of him
     if (this.action && this.def && this.def.kind === 'melee' && !this.def.through && !this.def.passThrough) this.keepInFront(dt);
+    this.updateFocus(dt);
     this.updateDash(dt);
     this.updateLunge(dt);
     this.updateTbBounce(dt);
@@ -611,6 +634,7 @@ export class Player {
     // walkable area (arena circle or KOTOR walkmesh)
     g.world.constrain(this.pos, this.prev);
 
+    this.updateGunAim(dt);
     this.fig.group.rotation.y = this.yaw;
     this.fig.update(this.anim);
     this.updateDrill(dt); // after the move: the Stinger dash covers metres a frame at its start, and the pyramid leads it
@@ -667,10 +691,54 @@ export class Player {
   dmgMul(def) {
     const F = this.formDef;
     const flare = def && def.tk && (this.tkFlareT || 0) > this.game.time ? TK_FLARE_MUL : 1; // Echani flared up
-    return F.dealt * (def && def.air ? F.air : 1) * flare;
+    return F.dealt * (def && def.air ? F.air : 1) * flare * FOCUS.mul[this.focusLv];
+  }
+  get vergil() { const m = this.game.moveset; return m === 'yamato' || m === 'forceedge'; }
+  // the Focus level in effect: 0 in any other style (the gauge waits there as it was left)
+  get focusLv() { return this.vergil ? this._focusLv || 0 : 0; }
+  addFocus(d) {
+    if (!this.vergil) return;
+    const g = this.game, was = this._focusLv || 0;
+    this.focus = Math.min(1, Math.max(0, (this.focus || 0) + d));
+    if (this.focus > 0.999) this.focus = 1;
+    // a level once reached holds until the gauge is a little below its mark, so it does not flicker there
+    let lv = 0;
+    FOCUS.at.forEach((a, i) => { if (this.focus >= a - (was > i ? 0.08 : 0)) lv = i + 1; });
+    this._focusLv = lv;
+    if (lv > was) {
+      const c = this.pos.clone().setY(this.pos.y + 1.2), col = g.force ? saberCol(g) : HELPER_COL;
+      g.fx.flash?.(c, col, 0.3 + 0.2 * lv);
+      g.fx.sparks?.(c, col, 8 * lv, 4, 0.12);
+      g.audio.sfx('parryBlast', 0.4, 1.2 + 0.25 * lv, 0);
+    }
+  }
+  // an attack went through his dodge (the dodge's own untouchable time, not the one after a hit): Focus. Also called by
+  // the melee enemies, whose blows never reach hurt() then (boss.js)
+  dodged() {
+    if (this.dead || this.iframes <= 0 || this.def?.kind !== 'evade' || this.game.time - (this._focusDodge ?? -9) < 0.5) return;
+    this._focusDodge = this.game.time;
+    this.addFocus(FOCUS.dodge);
+  }
+  updateFocus(dt) {
+    const g = this.game;
+    if (this.vergil && !this.dead) {
+      const m = this.moveDir.length();
+      if (!this.action && this.onGround) {
+        if (m < 0.15) this.addFocus(FOCUS.still * dt);
+        else if (this.lockHeld || m < 0.55) this.addFocus(FOCUS.still * 0.5 * dt); // walking, eyes on the enemy
+        else this.addFocus(-FOCUS.run * dt);
+      }
+    }
+    this.game.hudFocus?.(this.vergil, this.focus || 0, this.focusLv);
+    this.fig.stepFocus?.(this.vergil && !this.dead, this.focusLv, !g.force, dt);
   }
   // Dante's body with Ebony & Ivory: Rebellion and Echani
-  get rapidGuns() { const m = this.game.moveset; return (m === 'dante' || m === 'staff') && !this.fig.noGun; }
+  // (user) Ataru carries Kalina Ann instead (kalina): the other Dante styles keep Ebony & Ivory
+  get rapidGuns() { return this.game.moveset === 'staff' && !this.fig.noGun; }
+  // Ataru's Kalina Ann (user): DMC5's rocket launcher on Nero's Blue Rose clips; a rocket per press, standing (user: no
+  // walking shots), hold for the charged rocket, three levels as Blue Rose's (High Explosive)
+  get kalina() { return this.game.moveset === 'dante' && !this.fig.noGun; }
+  get gunStep() { return this.rapidGuns ? VOLLEY_STEP : CHARGE_STEP; }
   get fists() { const m = this.game.moveset; return m === 'balrog' || m === 'balrogKick'; } // Echani: bare hands
 
   // the blade guard and its parries need a lightsaber (user): Revan has one from Dantooine on, Meetra from
@@ -731,7 +799,13 @@ export class Player {
 
   updateShield(dt) {
     // alwaysGuard (Niman, user): the force field stays up the whole time lock-on is held, even mid-move
-    this.shielding = !!this.lockHeld && !this.dead && !this.game.story?.fists /* a bare-handed duel */ && (this.formDef.alwaysGuard || (!this.action && !this.ovShot));
+    // in the air (user, every style): the guard is always up, lock-on or not, mid-move too, and stops bolts from every
+    // side (blocks). The remote / drone shield as on the ground; a lightsaber stops them at the blade with no pose of
+    // its own (user: not to disrupt the air moves): parry only animates with no move playing, and the held guard pose is
+    // the ground's (updateGuard). On the ground it stays as it was
+    const airShield = !this.onGround;
+    this.shielding = !this.dead && !this.game.story?.fists /* a bare-handed duel */ &&
+      (airShield || (!!this.lockHeld && (this.formDef.alwaysGuard || (!this.action && !this.ovShot))));
     this.shieldW += ((this.shielding ? 1 : 0) - this.shieldW) * Math.min(1, dt * 14);
     // with a lightsaber the blade is the guard (updateGuard), without one a panel of light in front.
     // Niman: the ring of sabers or drones
@@ -779,7 +853,7 @@ export class Player {
     const front = dir.x * f.x + dir.z * f.z <= -0.3; // bolt coming at the player's front
     const guard = this.shielding && this.shieldW >= 0.5;
     let ok = false;
-    if (guard && (front || this.formDef.guardAll || (this.saberGuard && GUARDS[this.game.moveset]?.all))) ok = true;
+    if (guard && (front || !this.onGround || this.formDef.guardAll || (this.saberGuard && GUARDS[this.game.moveset]?.all))) ok = true;
     // Shii-Cho (user): bolts are blocked from every side, lock-on or not, unless he is reeling
     else if (this.formDef.autoBlock && !this.dead && this.action !== 'hurt' && this.action !== 'knockdown' && !(this.fig.swordThrown && this.game.saber)) {
       const hp = this.fig.handPos?.('sword') || this.pos.clone().setY(this.pos.y + 1.2);
@@ -816,7 +890,8 @@ export class Player {
     }
     const G = GUARDS[g.moveset];
     if (!G || this.action || this.ovShot) return; // mid-move: the move goes on
-    if (G.spin) { // Vergil: one quick turn of the blade out of the guard, whichever side the bolt came from
+    if (G.spin) { // Vergil: the blade comes up for one quick turn, whichever side the bolt came from
+      this._guardShow = g.time + GUARD_SHOW; // (updateGuard)
       if ((this._spinLeft || 0) < Math.PI) { this._spinLeft = (this._spinLeft || 0) + Math.PI * 2; g.audio.sfx('sabSwing', 0.4, 1.5); }
       return;
     }
@@ -837,12 +912,12 @@ export class Player {
     const g = this.game, a = this.anim, ov = a.ov;
     if (!this.saberGuard) return null;
     const free = !this.action && !this.ovShot && !this.dead && !this.fig.bare;
-    const c = GUARDS[g.moveset]?.hold;
+    const G = GUARDS[g.moveset], c = G?.spin && (this._guardShow || 0) <= g.time ? null : G?.hold;
     if (ov?.guard === 'hit' && !ov.ending && !ov.done) { if (!free) a.releaseOverlay(); }
     else if (free && c && this.lockHeld && this.onGround && !this.aimStance && !(this.thrown && !this.thrown.dead)) {
       if (ov?.guard !== 'hold' || ov.ending) {
         const clip = g.lib.get(c.bank, c.clip);
-        if (clip && a.crossOverlay(clip, UPPER_BODY, 0.12, true)) { a.ov.guard = 'hold'; a.ov.sway = c.sway; }
+        if (clip && a.crossOverlay(clip, UPPER_BODY, G.spin ? 0.06 : 0.12, true)) { a.ov.guard = 'hold'; a.ov.sway = c.sway; }
       }
     } else if (ov?.guard && !ov.ending) a.releaseOverlay();
     return a.ov?.guard && !this.action ? a.ov.guard : null;
@@ -880,6 +955,13 @@ export class Player {
       return;
     }
 
+    // a shot on the move at someone off to the side or behind: he turns to them and strafes for as long as it lasts
+    if (this.ovShot && mag > 0.15 && this._gunT?.targetable && this.gunTurn(this._gunT)) {
+      this.faceToward(this._gunT.pos, TUNING.turnRate * dt);
+      this.pos.addScaledVector(dir, TUNING.strafeSpeed * dt);
+      this.playLoco({ fwd: 'strafeF', back: 'strafeB', left: 'strafeL', right: 'strafeR' }[this.command() || 'fwd'], 0.6 + 0.6 * mag);
+      return;
+    }
     if (mag > 0.1) {
       this.yaw = turnToward(this.yaw, Math.atan2(dir.x, dir.z), TUNING.turnRate * dt);
       const run = mag > 0.65;
@@ -946,6 +1028,8 @@ export class Player {
             if (cmd === 'fwd') return this.startAction('highRoller');
           }
         }
+        // Soresu in the air, lock-on, back-forward + Y: Calibur (DMC5). The other styles read it as forward there
+        if (air && b.cmd === 'backFwd' && g.moveset === 'nero' && this.startAction('calibur')) return true;
         // lock-on, back-forward + Y: Shuffle / Drive (+ Over Drive) / Void Slash / FE Drive
         if (cmd === 'backFwd') return this.startAction('backFwd') || this.startAction('streak');
         if (air) {
@@ -960,8 +1044,8 @@ export class Player {
       case 'gun':
         if (this.fig.noGun) return this.summonSwords();
         if (this.rapidGuns) return this.rapidShot(true);
-        // on the ground and moving: shoot with the arm only, keep running / strafing
-        if (!air && !this.action && this.moveDir.length() > 0.15) return this.startOverlayShot();
+        // on the ground and moving: shoot with the arm only, keep running / strafing (not Kalina Ann: he stops to fire it)
+        if (!air && !this.action && this.moveDir.length() > 0.15 && !this.kalina) return this.startOverlayShot();
         return this.startAction(air ? 'shootAir' : 'shoot');
       case 'charge': {
         if (!((air && this.startAction('chargeShotAir')) || this.startAction('chargeShot'))) return false;
@@ -972,7 +1056,8 @@ export class Player {
         // in the battle idle stance on the ground
         if (!air) this.plantLegs();
         const n = this.def.volley?.[lv - 1]; // Dante: so many bolts, spread over the clip
-        this.def = n ? { ...this.def, dmg: this.def.volleyDmg[lv - 1], shots: Array.from({ length: n }, (_, i) => 0.1 + 0.65 * i / n), name: 'Charged Volley ' + 'I'.repeat(lv) }
+        const R = this.def.rocket; // Kalina Ann: damage and blast by level (moves.js)
+        this.def = R ? { ...this.def, dmg: R.dmg[lv - 1], blastR: R.blast[lv - 1], big: lv >= 2, name: 'High Explosive ' + 'I'.repeat(lv) } : n ? { ...this.def, dmg: this.def.volleyDmg[lv - 1], shots: Array.from({ length: n }, (_, i) => 0.1 + 0.65 * i / n), name: 'Charged Volley ' + 'I'.repeat(lv) }
           : { ...this.def, dmg: this.def.dmgByLv ? this.def.dmgByLv[lv - 1] : this.def.dmg * CHARGE_MUL[lv], push: this.def.push * (0.8 + 0.2 * lv), name: 'Charge Shot ' + 'I'.repeat(lv) };
         g.onPlayerAction(this.action, this.def);
         return true;
@@ -1040,6 +1125,9 @@ export class Player {
           if (b.lock && b.cmd === 'backFwd' && !air && this.startAction('danceM1')) return true;
           if (b.lock && cmd === 'fwd') return this.summonLunge();
           if (b.lock && b.cmd === 'back' && !air) return this.startAction('smRoundTrip');
+          // a soldier (no Force, user: a regular B, no drones): the Swordmaster B, Prop (B again: Shredder), in the air
+          // Aerial Rave (B again: the next swing)
+          if (!g.force) return this.startAction(air ? 'smAir1' : 'smProp');
           // plain B, ground or air (user: like DSD, not Prop / Shredder): the summoned-sword strike from
           // behind Dante; neutral lock-on + B too
           return this.summonLunge();
@@ -1084,11 +1172,17 @@ export class Player {
           }
           if (gd === 'punchline' || gd === 'gerbera') {
             const n = gd === 'punchline' ? (b.plant ? 'punchMax' : 'punchLine') : b.plant ? 'gerberaBeam' : 'gerbera';
+            // Petal Ray (held in the air): the arm points down at enemies below him, or with nobody there
+            if (gd === 'gerbera' && b.plant && air) {
+              const t = gadgetTarget(g, this, 26);
+              if ((!t || this.pos.y - t.pos.y > 1.2) && this.startAction('gerberaPetalDown')) { this._plantT = g.time; return true; }
+            }
             const ok = !!((air && this.startAction(n + 'Air')) || this.startAction(n));
             if (ok && b.plant) this._plantT = g.time;
             // the Seeker Remote's launch (user: the clip's legs looked wrong): the legs keep the battle stance and he
-            // stays where he is, as for the charge shot
-            if (ok && !air && gd === 'punchline') this.plantLegs();
+            // stays where he is, as for the charge shot. In the air (user: he fell flat on his back, legs straight) the
+            // hips and legs keep the falling pose
+            if (ok && gd === 'punchline') { if (air) this.airLegs(); else this.plantLegs(); }
             return ok;
           }
           if (b.plant) { // held: the claw (devilUpdate)
@@ -1195,8 +1289,10 @@ export class Player {
     const b = this.game.bindings.shoot;
     const clip = b && this.game.lib.get(b.bank, b.clip);
     if (!clip || !this.anim.playOverlay(clip, this.rapidGuns ? BOTH_ARMS : GUN_ARM)) return false;
-    this.anim.ov.steady = this.lockHeld;
+    this.anim.ov.steady = true; // running twists the torso as much as strafing: the arm must not swing with it
     this.ovShot = { def, fired: 0 };
+    const gt = this.gunTarget(def.rocket ? 40 : 30);
+    if (gt && this.gunTurn(gt)) this.gunFace(gt);
     if (def.cooldown) this.gunReadyT = this.game.time + def.cooldown;
     if (def === ACTIONS.shoot) this.game.onPlayerAction('shoot', ACTIONS.shoot);
     return true;
@@ -1207,7 +1303,7 @@ export class Player {
     if (!s) return;
     if (!this.anim.ov || (this.anim.ov.ending && s.fired >= s.def.shots.length)) { this.ovShot = null; return; } // (ending: the aim pose takes over from the shot's, the arm never drops)
     const pr = this.anim.overlayProgress;
-    while (s.fired < s.def.shots.length && pr >= s.def.shots[s.fired]) { this.fireGun(s.def, !!this.locked); s.fired++; }
+    while (s.fired < s.def.shots.length && pr >= s.def.shots[s.fired]) { this.fireGun(s.def, !!this.locked || this.gunTurn(this.gunTarget())); s.fired++; }
     // another shot can be queued once the first two are out
     if (pr >= s.def.cancel && this.buffer && this.buffer.n === 'gun' && !this.action) {
       this.buffer = null;
@@ -1302,7 +1398,7 @@ export class Player {
     this._flareDone = false; // def.flareAt fired
     this._pauseNext = null; // def.pauseAfter window (a new move closes it)
     this.hitSet.clear();
-    this.hitWindow = -1;
+    this.hitWindow = -1; this._loopPr = 0;
     this.firedShots = 0;
     this._rmT = def.stopAt ? (this.locked || this._finT || g.pickTarget(this.pos, this.facing(), 14, 0.3)) : null; // stopAt's target
     this._lungeDone = false; // def.lunge (Tomboy Streak): aim at the lock-on or the enemy ahead
@@ -1311,7 +1407,7 @@ export class Player {
     this.fxDone = false;   // def.fx (Void Slash) played
     this.thrownDone = false; // def.throwAt (Shii-Cho saber throw) done
     this._helped = null; // def.helper: who this move's helper sword has cut
-    if (g.moveset === 'dante' && g.force) { // Ataru's helper sabers (helperStrike): the follower and Stinger's pyramid start with the move
+    if ((g.moveset === 'dante' || this.focusLv) && g.force) { // Ataru's helper sabers (helperStrike): the follower and Stinger's pyramid start with the move. Vergil in Focus: the follower
       if (def.kind === 'melee' && def.hits?.length && def.helper?.kind !== 'pyramid') this.startGhost(name);
       if (def.helperDrill && !(this._drill && !this._drill.out)) this.startDrill();
     }
@@ -1383,6 +1479,7 @@ export class Player {
       const t = this.locked || g.pickTarget(this.pos, this.facing(), def.magnet, -0.2);
       if (t) this.faceToward(t.pos);
     } else if ((def.kind === 'gun' || def.kind === 'devil') && this.locked) this.faceToward(this.locked.pos);
+    else if (def.kind === 'gun') { const gt = this.gunTarget(def.rocket ? 40 : 30); if (gt) this.gunFace(gt); }
 
     if (def.air) {
       this.vel.x = this.vel.z = 0;
@@ -1454,28 +1551,12 @@ export class Player {
       this.vel.set(0, -45, 0);
       g.audio.sfx('swingBig', 0.35, 1.3);
     }
+    this._diveHang = false;
     if (def.dive) {
-      const [h, v] = def.diveVel || [9, -26];
       this.diveTarget = null;
-      if (def.homing) {
-        // home in: pick the target, then choose a horizontal speed that lands on it
-        const t = this.locked || g.pickTarget(this.pos, this.facing(), 14, 0.3);
-        if (t) {
-          this.diveTarget = t;
-          this.faceToward(t.pos);
-          const ff = this.facing(), dist = Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
-          const drop = Math.max(0.2, this.pos.y - t.pos.y), G = TUNING.gravity;
-          const flight = (v + Math.sqrt(v * v + 2 * G * drop)) / G;
-          const hs = Math.min(h * 1.3, Math.max(1, (dist - 0.7) / flight));
-          this.vel.set(ff.x * hs, v, ff.z * hs);
-        } else {
-          const f = this.facing();
-          this.vel.set(f.x * h * 0.5, v, f.z * h * 0.5); // no target: short dive, stays in the area
-        }
-      } else {
-        const f = this.facing();
-        this.vel.set(f.x * h, v, f.z * h);
-      }
+      // def.dropAt (moves.js split): hangs where he is until the cut comes down, then drops (updateAction)
+      if (def.dropAt) { this._diveHang = true; this.vel.set(0, 1.2, 0); }
+      else this.startDive(def);
     }
     if (def.kind === 'gun' && !this.onGround) this.vel.y = Math.max(this.vel.y, 1.2);
     if (def.launchSelf) {
@@ -1538,9 +1619,39 @@ export class Player {
     this.anim.speed = this.actSpeed * k;
   }
 
+  // the drop of a dive: straight down, or homing in on the target (def.homing)
+  startDive(def) {
+    const g = this.game;
+    this._diveHang = false;
+    const [h, v] = def.diveVel || [9, -26];
+    this.diveTarget = null;
+    if (def.homing) {
+      // home in: pick the target, then choose a horizontal speed that lands on it
+      const t = this.locked || g.pickTarget(this.pos, this.facing(), 14, 0.3);
+      if (t) {
+        this.diveTarget = t;
+        this.faceToward(t.pos);
+        const ff = this.facing(), dist = Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z);
+        const drop = Math.max(0.2, this.pos.y - t.pos.y), G = TUNING.gravity;
+        const flight = (v + Math.sqrt(v * v + 2 * G * drop)) / G;
+        const hs = Math.min(h * 1.3, Math.max(1, (dist - 0.7) / flight));
+        this.vel.set(ff.x * hs, v, ff.z * hs);
+      } else {
+        const f = this.facing();
+        this.vel.set(f.x * h * 0.5, v, f.z * h * 0.5); // no target: short dive, stays in the area
+      }
+    } else {
+      const f = this.facing();
+      this.vel.set(f.x * h, v, f.z * h);
+    }
+  }
+
   updateAction() {
     this.rampSwing();
     const g = this.game, def = this.def, pr = this.anim.progress;
+    // a looping clip (def.loopClip) starts its hit windows over on every pass: with one window a loop (Shii-Cho's Revolver
+    // dive, user: hit on every turn like Djem So's spin) the same enemy was hit once for the whole dive
+    if (def?.loopClip) { if (pr < (this._loopPr ?? 0)) this.hitWindow = -1; this._loopPr = pr; }
     // Gerbera on Nero's arm cuts off whatever is playing (user: "able to cancel ALL moves"): a B press doesn't wait for
     // the move's cancel window, even an uncancellable one
     const gb = this.buffer && g.time - this.buffer.t <= TUNING.bufferTime ? this.buffer : null;
@@ -1557,8 +1668,9 @@ export class Player {
       if (lv > (this.driveLv || 0) && !def.noChargeFx) {
         this.driveLv = lv;
         const hp = this.fig.handPos?.('sword') || this.pos.clone().setY(this.pos.y + 1.3);
-        g.fx.flash(hp, 0xff4a30, 0.25 + 0.12 * lv);
-        g.fx.sparks?.(hp, 0xff6a40, 6 + 4 * lv, 3, 0.14);
+        const cc = g.force ? saberCol(g) : 0xff4a30; // as the wave it charges
+        g.fx.flash(hp, cc, 0.25 + 0.12 * lv);
+        g.fx.sparks?.(hp, g.force ? cc : 0xff6a40, 6 + 4 * lv, 3, 0.14);
         g.audio.sfx('parryBlast', 0.35, 1.2 + 0.2 * lv, 0);
       }
       if (!(this.input && this.input.down('melee')) || held > (def.holdMax || 1.6)) { // holdMax: Beast Uppercut fires by itself, held on = Rising Dragon
@@ -1604,6 +1716,7 @@ export class Player {
         danceSwingFx(g, this.pos, this.facing(), def.fx === 'danceFinale');
       }
     }
+    if (this._diveHang && def.dive && pr >= def.dropAt) this.startDive(def);
     // homing dive (Payline): steer the horizontal velocity at the target, stop over it
     if (def.dive && def.homing && this.diveTarget && this.diveTarget.targetable && !this.onGround) {
       const t = this.diveTarget;
@@ -1734,6 +1847,17 @@ export class Player {
     g.fx.flash(at.clone().setY(at.y + 0.6), col, 1.1);
     g.audio.sfx('blastPower', 0.7, 0.8);
     g.shake(0.6);
+    // the shaking floor hurts whoever stands within the ring a little and stuns them (user); not those up in the air
+    for (const o of g.enemies) {
+      if (o === e || !o.hittable || o.dead || o.cfg?.ally) continue;
+      const op = nearOf(o, at);
+      _h.subVectors(op, at).setY(0);
+      const d = _h.length();
+      if (d > BUSTER_QUAKE.r || Math.abs(op.y - at.y) > 1.2) continue;
+      const dir = d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone();
+      o.takeHit({ dmg: BUSTER_QUAKE.dmg * this.dmgMul(), dir, push: 2, stun: BUSTER_QUAKE.stun });
+      g.onHit(o, { kind: 'gun', name: 'Buster Quake', dmg: BUSTER_QUAKE.dmg, noStop: true }, false);
+    }
   }
   // the air Buster's enemy on his way down: the slam when he touches the floor (or dies, or after 1.5 s at most)
   updateSlamFx(dt) {
@@ -1768,6 +1892,13 @@ export class Player {
       return;
     }
     if (t && !t.dead) this.faceToward(t.pos);
+    // an air lunge (Calibur) flies at the target's height too, arriving level with it as it gets in reach
+    // (flying level, it passed over anyone below it)
+    if (def.air && t && !t.dead) {
+      const left = Math.max(0.05, (Math.hypot(t.pos.x - this.pos.x, t.pos.z - this.pos.z) - (def.lungeStop ?? 2.2)) / def.lunge);
+      const vy = THREE.MathUtils.clamp((t.pos.y + 0.2 - this.pos.y) / left, -14, 14);
+      this.pos.y = Math.max(this.groundY, this.pos.y + vy * dt);
+    }
     const f = this.facing(), s = def.lunge * dt;
     this.pos.x += f.x * s; this.pos.z += f.z * s;
   }
@@ -1841,8 +1972,9 @@ export class Player {
     if (d < 1e-3 || d > minD + 2.6) return;
     this.faceToward(t.pos, dt * 14);
     // in reach: stay; a little further: step in; inside: step out. The step is along the line to him
+    // def.noClose (the Drives, user: no lunging at the enemy): they cut from where he stands, the wave does the reaching
     let step = 0;
-    if (d > minD + 0.25) step = Math.min(d - minD - 0.15, dt * 7);
+    if (d > minD + 0.25) step = this.def?.noClose ? 0 : Math.min(d - minD - 0.15, dt * 7);
     else if (d < minD - 0.1) step = -Math.min(minD - d, dt * 6);
     if (!step) return;
     const px = this.pos.x, pz = this.pos.z;
@@ -1857,6 +1989,7 @@ export class Player {
     const only = def.tbSingle && this._tbT && !this._tbT.dead ? this._tbT : null;
     for (const e of g.enemies) {
       if (!e.hittable || this.hitSet.has(e) || (only && e !== only)) continue;
+      if (def.air && (e._slamDown || 0) > g.time) continue; // slammed down (def.slam): out of reach of air moves till it is up
       const ep = nearOf(e, this.pos);
       _v.subVectors(ep, this.pos);
       const dy = ep.y - this.pos.y;
@@ -1883,8 +2016,8 @@ export class Player {
         g.shake(0.35);
       } // the first hit: the usual heavy hit (onHit: hit stop, slash, shake), as on any enemy
       const launchV = (last && def.lastLaunch) || def.launch || 0;
-      e.takeHit({ dmg, dir, push: (last && def.lastPush) || def.push || 0, launch: launchV, juggle: def.juggle, stun: def.grand || def.stagger ? 1.6 : 0.7, // stagger: a heavy hit (Djem So's ground swings)
-        sap: breakerSap(this.form, def), finish: fin }); // sap: a shield breaker (eshield.js)
+      e.takeHit({ dmg, dir, push: (last && def.lastPush) || def.push || 0, launch: launchV, juggle: last ? def.lastJuggle ?? def.juggle : def.juggle, stun: def.grand || def.stagger ? 1.6 : 0.7, // stagger: a heavy hit (Djem So's ground swings)
+        sap: breakerSap(this.form, def), djem: !!def.tomboyFx, finish: fin }); // sap: a shield breaker (eshield.js)
       // syncLaunch (Rising Star): rise with the launched enemy to the same height. Enemies fall at
       // 0.8 gravity (enemy.js), so the same peak needs launchV * sqrt(1 / 0.8) under full gravity
       if (def.syncLaunch && launchV) {
@@ -1895,6 +2028,7 @@ export class Player {
       this._landed = true;
       g.onHit(e, last && def.lastHeavy ? { ...def, heavyFx: true } : def, !!def.exceed);
       this.disarm(e);
+      if (def.slam && last) this.slamOff(e, dir); // the last cut only (Aerial Rave B's finisher has two)
       if (def.tk) this.tkHit(e);
       if (def.grand && (!def.grand.last || last)) this.grandHit(e, def.grand);
       if (def.exceed) g.fx.exceedBurst?.(e.chestPos(new THREE.Vector3()), 1 + 0.35 * (def.exLv || 1), def.exLv || 1); // Force move hit: shock of light
@@ -1902,6 +2036,11 @@ export class Player {
       if (g.moveset === 'dante') {
         if (!def.helper) this.helperStrike(e, def, dmg * HELPER_AUTO);
         else if (!(this._helped ||= new Set()).has(e)) { this._helped.add(e); this.helperStrike(e, def); }
+      }
+      if (this.vergil) {
+        // the hilt strikes (offhand) have no blade to follow
+        if (this.focusLv && !def.offhand) this.helperStrike(e, def, dmg * FOCUS.ghost);
+        if (g.time - (this._focusHit ?? -1) >= FOCUS.hitGap) { this._focusHit = g.time; this.addFocus(FOCUS.hit); } // a sweep through a crowd counts once
       }
       if (def.air) this.vel.y = Math.max(this.vel.y, def.hover || 0);
     }
@@ -1920,7 +2059,7 @@ export class Player {
     if (gh) { gh.hits.push({ e, at: g.time + GHOST_DELAY, dmg, name }); return; }
     if (g.force && h.kind === 'pyramid' && this._drill && !this._drill.out) { this._drill.strike(e, dmg, name, h.n || 3); return; }
     const n = h.n || 1, sides = HELPER_SIDES[n] || HELPER_SIDES[1];
-    for (let i = 0; i < n; i++) (this.swordQ ||= []).push({ at: g.time + i * 0.06, side: sides[i % sides.length], drone: !g.force, helper: { e, dmg: dmg / n, name, color: HELPER_COL } });
+    for (let i = 0; i < n; i++) (this.swordQ ||= []).push({ at: g.time + i * 0.06, side: sides[i % sides.length], drone: !g.force, helper: { e, dmg: dmg / n, name, color: g.force ? saberCol(g) : HELPER_COL } });
     this.swordQ.sort((p, q) => p.at - q.at);
   }
   // one helper saber's cut (no hit stop: it comes on top of the move's own hit)
@@ -1928,9 +2067,10 @@ export class Player {
     if (!e.hittable || e.dead) return;
     const g = this.game, c = at ? at.clone() : e.chestPos(new THREE.Vector3()), dir = _w.subVectors(e.pos, this.pos).setY(0);
     if (dir.lengthSq() < 1e-4) dir.copy(this.facing()); else dir.normalize();
-    e.takeHit({ dmg, dir: dir.clone(), push: 0.6, stun: 0.5 });
+    const down = (e._slamDown || 0) > g.time && e.vel.y < 0; // slammed (AIR_SLAM): this cut, a beat later, must not lift it again
+    e.takeHit({ dmg, dir: dir.clone(), push: 0.6, stun: 0.5, juggle: down ? e.vel.y : undefined });
     g.onHit(e, { kind: 'melee', name, dmg, noStop: true, hitVol: 0.5 }, false);
-    g.fx.sparks?.(c, HELPER_COL, 5, 2.5, 0.09);
+    g.fx.sparks?.(c, g.force ? saberCol(g) : HELPER_COL, 5, 2.5, 0.09);
   }
   // the blade in the hand, world base and tip: a saber's lit blade, else the weapon's trail anchor (vibroblade)
   handBlade(base, tip) {
@@ -1942,29 +2082,31 @@ export class Player {
     return tip.distanceToSquared(base) > 0.04;
   }
   // the follower (every Ataru slash, with the Force): records the hand's blade while the move lasts and plays it back
-  // GHOST_DELAY s later as a red spectral saber beside him, with its own swing trail; the cuts it owes land on time
+  // GHOST_DELAY s later as a spectral saber beside him, with its own swing trail; the cuts it owes land on time
   // (helperStrike). One per move: the last one still plays out while the next move's starts
   startGhost(action) {
     const g = this.game, list = (this._ghosts ||= []);
     for (const x of list) if (!x.out) x.cut = true; // the move it followed is over
     while (list.length > 3) this.endGhost(list[0]);
-    const blade = makeForceBlade(HELPER_COL);
+    const blade = makeForceBlade(saberCol(g));
     blade.visible = false;
     g.scene.add(blade);
-    list.push({ action, hist: [], hits: [], blade, trail: new SaberTrail(g.scene, new THREE.Color(HELPER_COL)), stop: null, out: false, cut: false });
+    list.push({ action, hist: [], hits: [], blade, trail: new SaberTrail(g.scene, new THREE.Color(saberCol(g))), stop: null, out: false, cut: false });
   }
   updateGhost() {
     for (const gh of [...(this._ghosts || [])]) this.stepGhost(gh);
   }
   stepGhost(gh) {
     const g = this.game, now = g.time, H = gh.hist;
-    if (!gh.out && !gh.cut && this.action === gh.action && this.handBlade(_gb, _gt)) H.push({ t: now, b: _gb.clone(), p: _gt.clone() });
+    const on = !gh.out && !gh.cut && this.action === gh.action, seen = on && this.handBlade(_gb, _gt);
+    if (seen) H.push({ t: now, b: _gb.clone(), p: _gt.clone() });
+    else if (on && this.vergil) { /* Yamato's blade is only lit for the cut: wait for it */ }
     else if (!gh.out) { gh.out = true; gh.stop = (H.length ? H[H.length - 1].t : now) + GHOST_DELAY; }
     for (const h of gh.hits) if (!h.done && now >= h.at) { h.done = true; this.helperHit(h.e, h.dmg, h.name); }
     const t = now - GHOST_DELAY;
     let i = H.length - 1;
     while (i > 0 && H[i].t > t) i--;
-    const shown = H.length && H[0].t <= t && (!gh.out || now <= gh.stop);
+    const shown = H.length && H[0].t <= t && (!gh.out || now <= gh.stop) && t - H[i].t < 0.12; // (not while the blade it follows was out)
     if (shown) {
       const A = H[i], B = H[Math.min(i + 1, H.length - 1)], k = B.t > A.t ? Math.min(1, (t - A.t) / (B.t - A.t)) : 0;
       const f = this.facing();
@@ -1989,7 +2131,7 @@ export class Player {
     const list = this._ghosts, i = list.indexOf(gh);
     if (i >= 0) list.splice(i, 1);
   }
-  // Stinger's pyramid (def.helperDrill on Dante's Stinger dash, user): three red spectral sabers from a ring around the
+  // Stinger's pyramid (def.helperDrill on Dante's Stinger dash, user): three spectral sabers from a ring around the
   // charge's line to an apex ahead of him, spinning like a drill in front of the thrust through the dash and the
   // thrust; the thrust's hit (helperStrike) has it drill that enemy, n ticks, spinning faster
   startDrill() {
@@ -1999,7 +2141,7 @@ export class Player {
     grp.add(spin);
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2, base = new THREE.Vector3(Math.cos(a) * DRILL_R, Math.sin(a) * DRILL_R, 0);
-      const d = new THREE.Vector3().subVectors(apex, base), b = makeForceBlade(HELPER_COL);
+      const d = new THREE.Vector3().subVectors(apex, base), b = makeForceBlade(saberCol(g));
       b.traverse((m) => { if (m.material) m.material.userData.op = m.material.opacity; }); // (its own materials: fade them)
       b.position.addVectors(apex, base).multiplyScalar(0.5);
       b.scale.set(d.length() / 1.1, 1.5, 1.5);
@@ -2007,7 +2149,7 @@ export class Player {
       spin.add(b);
     }
     g.scene.add(grp);
-    g.fx.flash?.(this.pos.clone().setY(this.pos.y + 1.2), HELPER_COL, 0.3);
+    g.fx.flash?.(this.pos.clone().setY(this.pos.y + 1.2), saberCol(g), 0.3);
     this._drill = { grp, spin, t: 0, out: false, fade: 1, ticks: [], boost: 0,
       strike(e, dmg, name, n) { for (let k = 0; k < n; k++) this.ticks.push({ e, at: g.time + k * 0.08, dmg: dmg / n, name }); this.boost = 0.35; } };
   }
@@ -2058,11 +2200,11 @@ export class Player {
     return true;
   }
 
-  // Drive / Over Drive wave (specials.js): Dante's red, Force Edge's blue
+  // Drive / Over Drive wave (specials.js), Dante's and Force Edge's: the lightsaber's colour (user); the soldier's red / blue
   fireWave(def, size = 1, flat = false) {
     const g = this.game, f = this.facing();
     const from = new THREE.Vector3(this.pos.x + f.x * 0.8, this.pos.y, this.pos.z + f.z * 0.8);
-    const color = g.moveset === 'dante' || g.moveset === 'staff' ? 0xff4a30 : 0x6fb0ff;
+    const color = g.force ? saberCol(g) : g.moveset === 'dante' || g.moveset === 'staff' ? 0xff4a30 : 0x6fb0ff;
     const s0 = size, lv = this.driveLv || 0;
     if (g.moveset === 'dante' || def.chargeWave) size *= 1 + 0.3 * lv; // (Shii-Cho's Drive has no readied charge) // readied Drive: bigger waves
     // waveDmgByLv (moves.js): DMC5's damage for each charge level, per unit of the wave's own size (the charge's growth is only its look)
@@ -2073,12 +2215,12 @@ export class Player {
     g.shake?.(0.08 * size);
   }
   // Dante, hold B: Spiral Swords for 10 s. A Jedi gets spinning Force swords; a soldier (no Force
-  // powers yet) gets attack drones instead
+  // powers yet) gets blade droids that do the same (user: same damage)
   summonSpiral() {
     const g = this.game;
     if (this.spiral && !this.spiral.dead) return;
     this.spiral = new SpiralSwords(g, this, g.force ? 'force' : 'drone');
-    g.onPlayerAction('spiral', { name: g.force ? 'Spiral Swords' : 'Attack Drones' });
+    g.onPlayerAction('spiral', { name: g.force ? 'Spiral Swords' : 'Blade Droids' });
     g.audio.sfx(g.force ? 'sabSwing' : 'blastPower', 0.6, 0.9);
   }
   // Ataru, lock-on + forward + B (user: DSD's Swordmaster is mostly summoned swords): a fan of six
@@ -2091,7 +2233,7 @@ export class Player {
     this.lungeCd = g.time + 0.9;
     const t = this.locked;
     if (t) this.faceToward(t.pos);
-    const color = g.force ? HELPER_COL : 0xff6040; // Jedi: red spectral swords like his helper sabers (user; were blue)
+    const color = g.force ? saberCol(g) : 0xff6040; // Jedi: spectral swords like his helper sabers, in the lightsaber's colour (user)
     for (let i = 0; i < 6; i++) {
       const side = (i % 2 ? 1 : -1) * (0.5 + 0.35 * Math.floor(i / 2));
       (this.swordQ ||= []).push({ at: g.time + 0.12 + i * 0.07, side, dmg: i === 5 ? 9 : 4.5, push: i === 5 ? 6 : 1.2, color, lunge: true });
@@ -2118,7 +2260,7 @@ export class Player {
       // on the move: arm overlay, re-armed while firing
       if (!this.ovShot || this.anim.overlayProgress > 0.3) this.startOverlayShot(def);
     } else if (this.action !== name || this.anim.progress > 0.2) this.startAction(name);
-    this.fireGun(def, true);
+    this.fireGun(def, !this.ovShot || !!this.locked || this.gunTurn(this.gunTarget()));
     if (air) this.vel.y = Math.max(this.vel.y, 1.2); // DMC: the shots keep him up a little
     return true;
   }
@@ -2149,6 +2291,27 @@ export class Player {
     g.audio.sfx('blastPower', Math.min(1, 0.6 + 0.3 * s), 0.6);
     g.audio.sfx('swingBig', 1, 0.7);
     g.shake?.(0.35 + 0.3 * s);
+  }
+  // def.slam (Ataru's air Y Y Y Y finisher, user: the enemy stayed up, exploitable): besides the drop (juggle), the enemy
+  // is knocked back along the floor, slowing to a stop (about push / SLIDE_DECAY m), and no air move reaches it for
+  // def.slam.down s, so a second air combo can't pick it up again. The slide is moved here, for any kind of enemy
+  slamOff(e, dir) {
+    const S = this.def.slam;
+    e._slamDown = this.game.time + (S.down ?? 1.2);
+    (this.slides ||= []).push({ e, vx: dir.x * S.push, vz: dir.z * S.push });
+  }
+  updateSlides(dt) {
+    const L = this.slides;
+    if (!L || !L.length) return;
+    const k = Math.exp(-SLIDE_DECAY * dt);
+    for (let i = L.length - 1; i >= 0; i--) {
+      const s = L[i], e = s.e;
+      if (e.removed || Math.hypot(s.vx, s.vz) < 0.3) { L.splice(i, 1); continue; }
+      _h.copy(e.pos);
+      e.pos.x += s.vx * dt; e.pos.z += s.vz * dt;
+      this.game.world.constrain(e.pos, _h);
+      s.vx *= k; s.vz *= k;
+    }
   }
   // Middle Break's barrage: every B.every s an unseen blow lands on each enemy within B.r of the
   // target (it follows the target; with none, the spot ahead), a flash of light across it like
@@ -2286,7 +2449,7 @@ export class Player {
     // (one deep) and goes as soon as the current one is done. Lightning has a short gap too.
     const busyKey = n === 'melee' ? 'vBusyT' : 'vGunBusyT';
     if (g.time < (this[busyKey] || 0)) { (this.vPend ||= {})[n] = { charged, cmd, lock: this.lockHeld }; return; }
-    const t = this.locked && this.locked.hittable ? this.locked : g.pickTarget(this.pos, this.facing(), 18, 0.3);
+    const t = this.gunTarget(18); // all round: he casts as he walks, whichever way
     // soldier Y (user): a passive drone: the player doesn't turn, hop or animate; only the drone goes
     const droneOnly = n === 'melee' && !g.force;
     if (t && this.moveDir.length() < 0.15 && !this.action && !droneOnly) this.faceToward(t.pos); // standing: turn to it
@@ -2367,6 +2530,10 @@ export class Player {
       if (!this.thrown.dead) this.thrown.update(dt);
       if (this.thrown.dead) { this.thrown = null; this.fig.swordThrown = false; }
     }
+    if (this.petals && this.petals.length) {
+      for (const r of this.petals) r.update(dt);
+      this.petals = this.petals.filter((r) => !r.dead);
+    }
     if (this.waves && this.waves.length) {
       for (const w of this.waves) w.update(dt);
       this.waves = this.waves.filter((w) => !w.dead);
@@ -2383,7 +2550,7 @@ export class Player {
       const s = q.shift(), f = this.facing();
       const hp = s.helper; // Ataru's helper swords (helperStrike): their own enemy, gone if it is
       if (hp && (!hp.e.hittable || hp.e.dead)) continue;
-      const t = hp ? hp.e : this.locked || g.pickTarget(this.pos, f, 25, 0.6);
+      const t = hp ? hp.e : this.gunTarget(25); // all round, as the blasters (user: shots did not connect: running past or away from an enemy, the swords flew off ahead)
       const from = new THREE.Vector3(this.pos.x - f.z * s.side, this.pos.y + 2.1 + Math.abs(s.side) * 0.3, this.pos.z + f.x * s.side);
       if (hp && !s.drone) { from.addScaledVector(f, -0.4); this.launchSword(from, t, hp); continue; }
       if (!s.drone && !s.lunge) { this.launchSword(from, t && t.hittable ? t : null); continue; } // the visible blade
@@ -2426,6 +2593,7 @@ export class Player {
       const now = g.time, dt = Math.min(0.05, now - last);
       last = now;
       if (g.campaign?.modal) { it.life = 0; return; }
+      if (!o && !(t && t.hittable && !t.dead)) t = this.gunTarget(25); // its enemy died on the way: the next one
       const live = t && t.hittable && !t.dead;
       if (live) { t.chestPos(aim); dir.subVectors(aim, pos); }
       const d = live ? dir.length() : Infinity;
@@ -2456,12 +2624,59 @@ export class Player {
     });
   }
 
+  // who a shot goes at (user: shots sometimes did not point at the enemy): the locked one, else the best in front, else the
+  // best all round. One behind a wall only counts straight ahead, with nobody in sight
+  gunTarget(range = 30) {
+    const g = this.game, f = this.facing();
+    if (this.locked && this.locked.targetable) return (this._gunT = this.locked);
+    if (this._gunT?.targetable && !this._gunT.dead && g.time - (this._gunTT ?? -9) < 0.12) return this._gunT;
+    const eye = this.pos.clone().setY(this.pos.y + 1.4), c = new THREE.Vector3();
+    let best = null, bs = Infinity;
+    for (const e of g.enemies) {
+      if (!e.targetable || e.dead) continue;
+      const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz), dot = d > 0.01 ? (dx * f.x + dz * f.z) / d : 1;
+      if (d > (dot >= 0.75 ? range : Math.min(range, 20))) continue;
+      const score = d * (1.6 - dot) + (dot >= 0.75 ? 0 : 8);
+      if (score < bs && (!g.world.clearLine || g.world.clearLine(eye, e.chestPos(c)))) { bs = score; best = e; }
+    }
+    this._gunTT = g.time;
+    return (this._gunT = best || g.pickTarget(this.pos, f, range, 0.75));
+  }
+  gunFace(t) { this.faceToward(t.pos); this.fig.group.rotation.y = this.yaw; } // (the body at once too: the shot leaves the turned muzzle)
+  // the target is too far round for the arm alone: the body turns to it too, on the move as well (updateFree)
+  gunTurn(t) {
+    if (!t) return false;
+    const f = this.facing(), m = this.moveDir, l = m.length(), dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
+    return (l > 0.15 ? (dx * m.x + dz * m.z) / (d * l) : (dx * f.x + dz * f.z) / d) < 0.72;
+  }
+  // every frame: the gun arm follows the target while a shot or the lock-on aim is up (stick.js _aimArms)
+  updateGunAim(dt) {
+    const F = this.fig, act = this.def?.kind === 'gun' && !!this.action, on = act || !!this.ovShot || (this.aimStance && !!this.locked);
+    const t = on ? this.locked || this._gunT : null, ok = !!t && t.targetable && !t.dead && F.gunActive && !F.gunLoose;
+    if (ok) {
+      if (act) this.faceToward(t.pos, TUNING.turnRate * dt);
+      F.aimAt = t.chestPos(F.aimAt || new THREE.Vector3());
+      F.aimBoth = this.rapidGuns;
+    }
+    F.aimW = Math.max(0, Math.min(1, (F.aimW || 0) + (ok ? dt * 14 : -dt * 8)));
+  }
+
   fireGun(def, face = true) {
     const g = this.game, f = this.facing();
+    // Kalina Ann: a rocket that flies and blows up where it hits (main.js Rocket); the charged one bigger
+    if (def.rocket && g.fireRocket) {
+      const t = this.gunTarget(40);
+      if (t && face) this.gunFace(t);
+      const muzzle = this.fig.bonePos(NERO_BONES.gunMount, new THREE.Vector3());
+      g.fireRocket(muzzle, this.facing().clone(), t, { ...def, dmg: def.dmg * this.dmgMul(def) });
+      g.fx.muzzle(muzzle, 0xffa040);
+      g.audio.sfx('blastPower', def.big ? 0.9 : 0.7, def.big ? 0.55 : 0.75);
+      return;
+    }
     // Nero's charge shot: a big straight bolt that bursts (main.js PlayerBolt)
     if ((this.action === 'chargeShot' || this.action === 'chargeShotAir') && g.fireBlob) {
-      const t = this.locked || g.pickTarget(this.pos, f, 30, 0.75);
-      if (t && face) this.faceToward(t.pos);
+      const t = this.gunTarget();
+      if (t && face) this.gunFace(t);
       const muzzle = this.fig.bonePos(def.volley && this.firedShots % 2 ? NERO_BONES.offMount : NERO_BONES.gunMount, new THREE.Vector3());
       const m = this.dmgMul(def); // plantMul: the planted charge's plantByLv gets the same multiplier (main.js)
       g.fireBlob(muzzle, this.facing().clone(), t, { ...def, dmg: def.dmg * m, plantMul: m }, def.volley ? 1 : this.chargeLv || 1);
@@ -2471,20 +2686,20 @@ export class Player {
     }
     // Nero's regular Blue Rose shot: a fast straight bolt (charge shot = the big one)
     if (g.moveset === 'nero' && def.name === 'Blue Rose' && g.fireBlob) {
-      const t = this.locked || g.pickTarget(this.pos, f, 30, 0.75);
-      if (t && face) this.faceToward(t.pos);
+      const t = this.gunTarget();
+      if (t && face) this.gunFace(t);
       const muzzle = this.fig.bonePos(NERO_BONES.gunMount, new THREE.Vector3());
       g.fireBlob(muzzle, this.facing().clone(), t, { ...def, dmg: def.dmg * this.dmgMul(def) }, 0);
       g.audio.sfx('blastPower', 0.6, 1.2);
       g.fx.muzzle(muzzle, g.gun.color);
       return;
     }
-    const t = this.locked || g.pickTarget(this.pos, f, 30, 0.75);
+    const t = this.gunTarget();
+    if (t && face) this.gunFace(t);
     const muzzle = this.fig.bonePos(NERO_BONES.gunMount, new THREE.Vector3());
     const end = new THREE.Vector3();
     g.audio.sfx((def.dmg || 0) >= 10 ? 'blastPower' : 'blast', 0.7);
     if (t) {
-      if (face) this.faceToward(t.pos);
       t.chestPos(end);
       _v.subVectors(t.pos, this.pos).setY(0).normalize();
       t.takeHit({ dmg: def.dmg * this.dmgMul(def), dir: _v, push: def.push || 0.2, juggle: def.juggle, stun: 0.25, gun: true });
@@ -2594,9 +2809,7 @@ export class Player {
       const cd = ACTIONS.chargeShot, at = t.chestPos(new THREE.Vector3());
       t.takeHit({ dmg: def.dmg, dir: f.clone(), push: 0, stun: 1, sap: SAP.grab }); // no style bonus on any of it, as for the tap (user)
       g.plantCharge(t, { ...cd, blast: def.bomb }, this._plantLv || 1);
-      this._plantCool = PLANT_COOL[(this._plantLv || 1) - 1];
-      this._plantReady = g.time + this._plantCool;
-      this._plantWait = true;
+      this.spendCharge('overture');
       g.fx.flash(at, 0xff5a3a, 0.5);
       g.audio.sfx('slam', 0.5, 1.4);
       g.hitstop = Math.max(g.hitstop, 0.08);
@@ -2633,6 +2846,17 @@ export class Player {
     if (ic && this.anim.playOverlay(ic, LOWER_BODY, 0.06, true, true)) this.anim.ov.legs = true;
   }
 
+  // the same in the air: the hips and legs hold the jump clip's last pose (the fall) under an upper-body move
+  airLegs() {
+    const g = this.game, jb = g.bindings.jump;
+    const jc = jb && g.lib.get(jb.bank, jb.clip);
+    if (!jc || !this.anim.playOverlay(jc, LOWER_BODY, 0.06, false, true)) return;
+    const ov = this.anim.ov;
+    ov.time = Math.max(0, jc.last - 2);
+    ov.stay = true;
+    ov.legs = true;
+  }
+
   // the Seeker Remote is back on his arm (specials.js SeekerRemote): a blip, as when the Overture has recharged, and the
   // B ring flashes (user: an indicator)
   remoteBack() {
@@ -2643,12 +2867,19 @@ export class Player {
     g.fx.flash(this.gadgetHand(), 0xff7a40, 0.3);
   }
 
+  // a vambrace's held B used: that one alone has to recharge
+  spendCharge(id) {
+    const of = PLANT_COOL[id][(this._plantLv || 1) - 1];
+    (this._cool ||= {})[id] = { of, ready: this.game.time + of, wait: true };
+  }
+
   // the gadget button (user: X in layout B): the next gadget on the arm
   cycleGadget() {
     const g = this.game;
     const on = equippedGadgets();
     if (on.length < 2 && on[0] === this.gadget) return; // only one carried: nothing to switch to
     this.gadget = on[(on.indexOf(this.gadget) + 1) % on.length];
+    this._plantWant = 0; // a charge let go for the last one isn't this one's
     g.audio.sfx('mineBeep', 0.5, 1.25, 0);
     g.gadgetSwap?.();
   }
@@ -2697,11 +2928,7 @@ export class Player {
   gadgetUpdate(def, pr) {
     const g = this.game, k = def.gadget;
     const lv = this._plantLv || 1;
-    const spend = () => { // a Break Age: the same wait as Overture's claw before the next charge
-      this._plantCool = PLANT_COOL[lv - 1];
-      this._plantReady = g.time + this._plantCool;
-      this._plantWait = true;
-    };
+    const spend = () => this.spendCharge(k === 'ram' ? 'punchline' : 'gerbera'); // a Break Age: its own wait (by the move: the arm may have changed since)
     if (k === 'beam') {
       const [a, b] = def.beam;
       if (this.devilStage === 0 && pr >= a) {
@@ -2724,6 +2951,23 @@ export class Player {
       if (tick) { g.audio.sfx('blast', 0.2, 2.2, 0); g.shake(0.05); }
       return;
     }
+    if (k === 'petal') { // Petal Ray: def.rays lasers spread over the def.beam span
+      const [a, b] = def.beam;
+      if (this.devilStage === 0 && pr >= a) {
+        this.devilStage = 1; this._petalN = 0; spend(); g.audio.sfx('blastPower', 0.8, 1.3); g.shake(0.3);
+        const t = gadgetTarget(g, this, 26);
+        if (t) this.faceToward(t.pos);
+      }
+      if (this.devilStage !== 1) return;
+      const due = Math.min(def.rays, Math.floor(((pr - a) / (b - a)) * def.rays) + 1);
+      while (this._petalN < due) {
+        const hand = this.gadgetHand(), i = this._petalN++;
+        (this.petals ||= []).push(new PetalRay(g, this, hand, petalDir(g, this, hand, i), def.dmg[lv - 1]));
+        if (i % 2 === 0) { g.fx.flash(hand, 0xff5ac8, 0.35); g.audio.sfx('blast', 0.3, 1.8 + 0.3 * Math.random(), 0); }
+      }
+      if (this._petalN >= def.rays) this.devilStage = 2;
+      return;
+    }
     if (this.devilStage !== 0 || pr < (def.fireAt || 0)) return;
     this.devilStage = 1;
     const hand = this.gadgetHand();
@@ -2741,6 +2985,12 @@ export class Player {
       g.audio.sfx('blastPower', 0.5, 1.5);
       g.addStyle(k === 'ram' ? 10 : 6, def.name);
     }
+  }
+
+  // Overture (user: the enemies stay stunned while it runs): everyone the lightning struck is held for as long as the move
+  // goes on and a moment after, bosses and armoured ones too. Renewed every frame, so a cancel lets them go
+  holdZapped() {
+    for (const e of this._zapped || []) if (!e.dead && !e.removed) e.shock?.(this.game.time + 0.35);
   }
 
   devilUpdate(def, pr) {
@@ -2774,6 +3024,7 @@ export class Player {
           if (d < def.range && (d < 1 || _v.dot(f) / d > 0.5)) list.push(e);
         }
         this.zap = { targets: list, start: g.time, t: 0, ticks: 0 };
+        this._zapped = list;
         if (list[0]) this.faceToward(list[0].pos);
         g.audio.sfx('blastPower', 0.8, 0.6);
         g.audio.sfx('sabClash', 0.6, 0.7);
@@ -2784,6 +3035,7 @@ export class Player {
           for (const e of list) g.fx.flash?.(e.chestPos(new THREE.Vector3()), 0x9fd8ff, 0.5); // a burst on each target
         }
       }
+      if (this.devilStage >= 1) this.holdZapped();
       // keep the lightning crackling for ~0.5 s, two more small jolts
       const z = this.zap;
       if (this.devilStage === 1 && z) {
@@ -2892,6 +3144,7 @@ export class Player {
       if (def && def.kind === 'gun') grav *= 0.5;
       if (this.grabbed) grav *= 0.25;
       if (this.game.time < (this._hangUntil || 0)) grav *= 0.15; // air Snatch: hangs while the enemy is reeled in
+      if (this._diveHang && def && def.dive) grav *= 0.15; // def.dropAt: hangs through the raise of the blade
       // def.fallSpeed (Djem So's spinning split, user: the spin fast but the descent slow): a steady
       // sink at that many m/s instead of falling
       if (def && def.fallSpeed) { grav = 0; this.vel.y = -def.fallSpeed; }
@@ -2944,7 +3197,7 @@ export class Player {
         if (d > def.range || ep.y - this.pos.y > (def.landVReach ?? 3)) continue; // wide landing blast: dives rarely land dead on
         // an enemy still up in the air (landVReach: Split) is slammed down instead of launched
         const up = def.landVReach && ep.y - this.pos.y > 1;
-        e.takeHit({ dmg: (def.landDmg ?? def.dmg) * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: def.push, launch: up ? 0 : def.launch, juggle: up ? -22 : undefined, stun: 1, sap: breakerSap(this.form, def),
+        e.takeHit({ dmg: (def.landDmg ?? def.dmg) * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: def.push, launch: up ? 0 : def.launch, juggle: up ? -22 : undefined, stun: 1, sap: breakerSap(this.form, def), djem: !!def.tomboyFx,
           bounce: up && def.tbBounce && (this._tbBounceN || 0) < TB_BOUNCES.length ? 8 * TB_BOUNCES[this._tbBounceN || 0] : 0 }); // landDmg: a dive whose own hits are light. bounce: the spinning split's slam bounces the airborne ones back up off the floor (user: to hit again)
         g.onHit(e, def, false);
       }
@@ -2959,7 +3212,7 @@ export class Player {
           _h.subVectors(ep, this.pos).setY(0);
           const d = _h.length();
           if (d <= def.range || d > 4 || Math.abs(ep.y - this.pos.y) > 2) continue;
-          e.takeHit({ dmg: (def.landDmg ?? def.dmg) * 0.5 * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: 6, launch: 4, stun: 1 });
+          e.takeHit({ dmg: (def.landDmg ?? def.dmg) * 0.5 * this.dmgMul(def), dir: d > 0.01 ? _h.divideScalar(d).clone() : this.facing().clone(), push: 6, launch: 4, stun: 1, djem: true });
           g.onHit(e, { ...def, name: 'Tomboy Quake', tomboyFx: false }, false);
         }
         this.fig.tomboyFlare?.(0.6);
@@ -3004,11 +3257,15 @@ export class Player {
 
   hurt(dmg, dir, gun = false) { // gun: a blaster bolt
     const g = this.game;
-    if (this.iframes > 0 || this.dead) return false;
+    if (this.iframes > 0 || this.dead) {
+      this.dodged();
+      return false;
+    }
     // Yamato sword shield up: blows mostly turned aside by the ring (still a hit, smaller)
     if (this.swordShield && this.swordShield.up) { dmg *= SHIELD_MELEE; this.swordShield.pulse(); }
     dmg = Math.round(dmg * this.formDef.taken);
     this.hp -= dmg;
+    this.addFocus(-(gun ? FOCUS.bolt : FOCUS.hurt));
     g.onPlayerHurt(dmg);
     if (gun && this.hp > 0 && !gunStagger(this, g.time)) { this.iframes = Math.max(this.iframes, 0.5); return true; } // hurt, not stopped
     if (this.grabbed) { this.grabbed.release(); this.grabbed = null; }

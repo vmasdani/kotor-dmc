@@ -19,8 +19,9 @@ const GUN_MUL = 0.5;                      // blasters and teammates are poorer s
 
 // Nero's Overture wears a shield down, in either of his forms, as the other breakers do (user: Djem So is the best
 // choice; it used to burn one out in two taps). The numbers in the old scale, times BRK: the tap's strike and its two
-// jolts (2.6 in all: about four taps for a soldier), the held one's grab, kick and blast by charge level
-export const SAP = { strike: 2.2 * BRK, jolt: 0.2 * BRK, grab: 0.5 * BRK, kick: 1 * BRK, blast: [4, 7, 11].map((v) => v * BRK) };
+// jolts, the held one's grab, kick and blast by charge level.
+// (user, later: two of them to break a shield, the same as Djem So) the tap's strike and jolts now come to one Djem So hit
+export const SAP = { strike: 0.85, jolt: 0.1, grab: 0.5 * BRK, kick: 1 * BRK, blast: [4, 7, 11].map((v) => v * BRK) };
 
 // Shield breakers (user): besides Djem So, every style has one or two committed moves of its own that take a
 // shield down as Djem So's blows do (the fist icon in the move lists, main.js FORM_CARDS). By the move's
@@ -48,7 +49,9 @@ export function breakerSap(form, def) {
 function wear(g, h) {
   if (h.sap) return h.sap;
   const c = THREE.MathUtils.clamp(h.dmg / SOLID, 0.4, 1.4);
-  if (!h.gun && !h.ally && g.player.form === 'djemso') return Math.max(1, c); // two hits, light or heavy (user)
+  // h.djem: a blow of the Tomboy moves themselves (player.js). Not whatever lands while the form is on (user: changing to
+  // Djem So broke shields): the Seeker Remote still out, or the Soresu swing the change came in the middle of
+  if (h.djem) return Math.max(1, c); // two hits, light or heavy (user)
   return c * OTHER * (h.gun || h.ally ? GUN_MUL : 1);
 }
 
@@ -142,7 +145,7 @@ export function giveShield(g, e, max) {
   const takeHit = e.takeHit.bind(e), update = e.update.bind(e), remove = e.remove.bind(e);
   e.takeHit = (h) => {
     if (!(e.shield > 0) || !(h.dmg > 0) || !e.hittable) return takeHit(h); // a Snatch's pull (no damage) still works
-    const djem = !!h.sap || (!h.gun && !h.ally && g.player.form === 'djemso'); // (Overture too)
+    const djem = !!h.sap || !!h.djem; // (Overture too)
     e.shield -= wear(g, h);
     if (h.dir) U.hit.value.set(-h.dir.x, 0.15, -h.dir.z).normalize();
     U.pulse.value = 1;

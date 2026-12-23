@@ -57,9 +57,20 @@ const LM_LIFT = { m12aa: 1, 'k2/003ebo': 1, '003ebo': 1, 'k2/610dan': 2.6, 'k2/6
 Object.assign(LM_GAIN, { 'k2/301nar': 2.2, 'k2/302nar': 3, 'k2/303nar': 3 });
 Object.assign(LM_LIFT, { 'k2/301nar': 2, 'k2/302nar': 2.5, 'k2/303nar': 2.5 });
 Object.assign(LM_FILL, { 'k2/301nar': 0.05, 'k2/302nar': 0.08, 'k2/303nar': 0.08 });
+// (user: Dxun was too dark) on screen the deep jungle 7, the tomb's outside 11, the landing 18, the camp 33
+// against Nar Shaddaa's 51. Its textures are nearly black themselves (the cliffs 16 of 255), so it takes a lot
+Object.assign(LM_GAIN, { 'k2/401dxn': 6, 'k2/402dxn': 20, 'k2/403dxn': 1.6, 'k2/410dxn': 9 });
+Object.assign(LM_LIFT, { 'k2/401dxn': 2, 'k2/402dxn': 1.5, 'k2/403dxn': 1, 'k2/410dxn': 2.5 });
+Object.assign(LM_FILL, { 'k2/401dxn': 0.2, 'k2/402dxn': 0.45, 'k2/403dxn': 0.04, 'k2/410dxn': 0.25 });
+// the room meshes without baked lighting (Dxun's plants, branches and some of its ground): times brighter
+const PLAIN_GAIN = { 'k2/401dxn': 4.5, 'k2/402dxn': 6, 'k2/403dxn': 1.6, 'k2/410dxn': 4 };
+// (user: the Ravager and the enclave sublevel were still dark) on screen 21-36 and 36-39, about 45 now
+Object.assign(LM_GAIN, { 'k2/851nih': 5.5, 'k2/852nih': 5.5, 'k2/610dan': 1.6 });
+Object.assign(LM_LIFT, { 'k2/851nih': 1.5, 'k2/852nih': 2 });
+Object.assign(LM_FILL, { 'k2/851nih': 0.12, 'k2/852nih': 0.14, 'k2/610dan': 0.09 });
 // the krayt dragon's cave at the east end of the Dune Sea: black inside, the desert outside bright
 Object.assign(LM_LIFT, { m18ac: 3.5 }); Object.assign(LM_FILL, { m18ac: 0.05 });
-Object.assign(LM_FILL, { 'k2/610dan': 0.06, m05aa: 0.05, m05ab: 0.05, 'k2/304nar': 0.05, m24aa: 0.04, m25aa: 0.07, 'k2/901mal': 0.07, 'k2/902mal': 0.06, 'k2/906mal': 0.04 });
+Object.assign(LM_FILL, { m05aa: 0.05, m05ab: 0.05, 'k2/304nar': 0.05, m24aa: 0.04, m25aa: 0.07, 'k2/901mal': 0.07, 'k2/902mal': 0.06, 'k2/906mal': 0.04 });
 
 function fillLight(mat, fill, lift) {
   mat.onBeforeCompile = (sh) => {
@@ -160,7 +171,8 @@ export class KotorWorld {
     this.nav = new NavGrid(this); // pathfinding grid (nav.js)
 
     const lmGain = LM_GAIN[map.module] ?? 1, lmFill = LM_FILL[map.module] || 0, lmLift = LM_LIFT[map.module] || 0;
-    this.lm = { gain: lmGain, fill: lmFill, lift: lmLift };
+    // (what props and doors follow, lightBoost. Dxun's gain makes up for its own dark textures, not theirs: a part of it)
+    this.lm = PLAIN_GAIN[map.module] ? { gain: Math.min(lmGain, 2), fill: Math.min(lmFill, 0.05), lift: 0 } : { gain: lmGain, fill: lmFill, lift: lmLift };
     for (const r of map.rooms) {
       const data = rooms[r.name];
       if (!data) continue;
@@ -192,6 +204,7 @@ export class KotorWorld {
           return;
         }
         if (o.material.lightMap) { o.material.lightMapIntensity *= lmGain; if (lmFill || lmLift) fillLight(o.material, lmFill, lmLift); }
+        else if (PLAIN_GAIN[map.module]) o.material.color.multiplyScalar(PLAIN_GAIN[map.module]);
         // see-through texels (KOTOR: a texture's alpha is transparency unless its TXI gives it an
         // environment / bump map, tools/kotor_txi.py): alpha cut-out. Lightmapped meshes too: the
         // Endar Spire's scorch-mark decals showed as black squares (user). Unlit ones without the

@@ -96,6 +96,9 @@ FIGHTERS.templeMaster = { ...FIGHTERS.sithAppren, name: 'SITH MASTER', weapon: '
 // she wears KOTOR's dark Jedi robe (unk44_evilbast's armour slot: the robe body of her appearance row, PFBIM / PFBI02); her
 // bare body p_bastilaba had her fight in her underwear on the Temple summit and the Star Forge (user)
 FIGHTERS.bastilaFallen = { ...FIGHTERS.bastilaBoss, body: 'pfbim', tex: 'pfbi02', saber: 'red' };
+// the swoop race prize (user): KOTOR's slave outfit on the platform (tar03_bastila: Party_NPC_Bastila_SLAVE, her bare
+// body with p_bastilabas01), in the cage and in the fight after
+FIGHTERS.bastilaSlave = { ...FIGHTERS.bastila, body: 'p_bastilaba', tex: 'p_bastilabas01' };
 
 // Dantooine: Sherruk, the Mandalorian raiders' leader (dan14_sherruk: two vibroswords, 156 hp in KOTOR)
 FIGHTERS.sherruk = { ...FIGHTERS.mandoBlade, name: 'SHERRUK', weapon: 'w_vbroswrd_001', hp: 500, boss: true, armor: true,
@@ -738,16 +741,18 @@ export const CAMPAIGNS = {
         // Brejik walks up in KOTOR (a script spawns him) and Bastila is in her cage: both there for the talk, so
         // their lines show their faces (user), not the announcer's. She joins from the same spot once it is over
         cast: [one('tar03_brejik031', 'n_commm', [225, 218.6], [-1, 0.3], { head: 'n_brejikh' }),
-          one('bastilla03', 'p_bastilabb', [219.75, 215.42], [-0.3, 1], { head: 'p_bastilah', female: true })],
+          one('bastilla03', 'p_bastilaba', [219.75, 215.42], [-0.3, 1], { head: 'p_bastilah', tex: 'p_bastilabas01', female: true })],
         doors: { S0: [254.05, 221.2, 1.57], S1: [199.7, 221.2, 1.57] },
         locked: ['S0', 'S1'],
         steps: [
           { type: 'scene', obj: 'Claim the prize', trigger: [214, 220, 4],
             actions: [['face', 'raceannoun031', 'player'], ['face', 'tar03_brejik031', 'player'],
               ['say', [{ d: 'tar03_brejik031', e: [0, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 19, 20, 21] }]],
+              // she breaks out (user: the cage open): its bars burst, the base stays
+              ['hideProp', 'tar03_bastcage', 'burst'],
               ['remove', 'bastilla03'], ['remove', 'tar03_brejik031']] },
           { type: 'clear', obj: 'Fight off the Black Vulkars',
-            join: [['bastila', 219.75, 215.42]],
+            join: [['bastilaSlave', 219.75, 215.42]],
             from: [['vulkar', 'tar03_bastguard']],
             spawn: [['vulkar', 225.16, 216.14], ['vulkarGun', 226.71, 214.9],
               ['vulkarGun', 241.29, 221.68], ['vulkar', 243.52, 221.47], ['twilekGunner', 237.29, 226]] },
@@ -3010,6 +3015,8 @@ const MOVED = [
   [6, { manRift: (p) => (p <= 1 ? 0 : p === 2 ? 1 : p) }],
   // Tatooine: the enclave before the Dune Sea (user: Sand People territory ends at the enclave gate)
   [7, { tatooine: (p) => (p === 0 ? 1 : p === 1 ? 0 : p) }],
+  // Nar Shaddaa: Mira breaks out through the tunnels in her own part, not across the docks (user)
+  [8, { narJekk: (p) => (p >= 8 ? p - 1 : p) }],
 ];
 const SAVE_V = MOVED[MOVED.length - 1][0];
 export const loadSave = (game = 'k1') => {
@@ -3219,7 +3226,7 @@ export class Campaign {
         g.player.pos.set(at[0], g.world.floorAt(at[0], at[2], at[1]) ?? at[1], at[2]);
         g.player.prev?.copy(g.player.pos);
         g.camTarget.set(at[0], at[1] + 1.3, at[2]);
-        for (const al of g.allies) al.pos.set(at[0] + 1, g.player.pos.y, at[2] + 1);
+        g.allies.forEach((al, i) => al.placeBeside(g.player, i)); // each its own spot (all on one, they stood fused)
       }
       if (this.resume.hp) g.player.hp = this.resume.hp;
     }
@@ -3807,6 +3814,13 @@ export class Campaign {
       case 'wait': st.t = (st.t || 0) + dt; return st.t >= act[1];
       case 'remove': npc(act[1])?.remove(); return true;
       case 'hideProp': // ['hideProp', tag]: a prop of the area goes away (a force cage switched off)
+        // 'burst' (Bastila's cage on the swoop platform): it breaks apart, a flash, sparks and a bang where it stood
+        if (act[2] === 'burst') for (const p of L?.props || []) {
+          if (p.rec.tag !== act[1]) continue;
+          const at = p.model.root.getWorldPosition(new THREE.Vector3()); at.y += 1.2;
+          g.fx.flash(at, 0xfff0c0, 1); g.fx.sparks?.(at, 0xd8d0c0, 28, 6, 0.12, 0.5);
+          g.audio.sfx('grenade', 0.6, 1.3); g.shake?.(0.25);
+        }
         if (L?.propOff(act[1])) g.audio.sfx('blastPower', 0.35, 1.5); // a cage: only its field
         return true;
       case 'die': npc(act[1])?.die(); return true;
@@ -4175,7 +4189,7 @@ export class Campaign {
     g.player.pos.copy(this.checkpoint);
     g.player.prev?.copy(this.checkpoint);
     g.camTarget.set(this.checkpoint.x, this.checkpoint.y + 1.3, this.checkpoint.z);
-    for (const al of g.allies) al.pos.set(this.checkpoint.x + 1, this.checkpoint.y, this.checkpoint.z + 1);
+    g.allies.forEach((al, i) => al.placeBeside(g.player, i));
     this.active = { started: false, enemies: [], hold: 0, said: true };
     if (this.step) this._placeDormant();
     if (this.step && !this.step.trigger && this.step.type !== 'reach' && this.step.type !== 'interact' && this.step.type !== 'exit' && this.step.type !== 'scene') this._begin();
@@ -4260,7 +4274,7 @@ export class Campaign {
     const own = !ln.tag && ln.d ? ln.d.split('.').pop() : null; // 'ebo40.lev40_carth': the area's prefix off
     const cand = ln.tag ? L?.get(ln.tag, false) : own ? L?.get(own, false) : null, tagged = live(cand) ? cand : null;
     const fighters = [...g.allies, g.boss, ...g.enemies].filter(live);
-    const fname = (f) => (f.cfg?.name || '').toLowerCase(), first = who.split(' ')[0];
+    const fname = (f) => (f.cfg?.name || f.name || '').toLowerCase(), first = who.split(' ')[0]; // f.name: a named trooper (enemy.js)
     const byName = nearest(fighters.filter((f) => fname(f) === who)) || nearest(fighters.filter((f) => f.cfg?.ally && first.length >= 3 && fname(f).split(' ')[0] === first))
       || (ln.tag && FIGHTERS[ln.tag] && nearest(g.allies.filter((a) => a.cfg === FIGHTERS[ln.tag]))) || null;
     // both: the nearer one (a scene's NPC left standing at the entrance while the same person fights you as a boss)
@@ -4313,12 +4327,14 @@ export class Campaign {
     // a speaker far from the player (the scene plays away from you, shots: true, or they call to you from
     // across a hall: user, Uthar from 27 m off as you leave the Star Map, no face shown): seen past whoever
     // stands nearest to them. (It used to be no close-up at all past 25 m unless the scene played away)
-    let to = ln.player ? (this._lastEnt || null) : this.game.player;
+    // (the one you play speaking a line of theirs, tag = part.play.tag: as your own line, past whoever they talk to)
+    const mine = ln.player || (ent && ent === this.game.player);
+    let to = mine ? (this._lastEnt || (this._facer && !this._facer.removed ? this._facer : null)) : this.game.player;
     if (ent && ent !== this.game.player && ent.pos.distanceTo(this.game.player.pos) > 25)
       to = [...(this.life?.npcs || []), ...this.game.enemies, ...this.game.allies].filter((n) => n !== ent && !n.removed && !n.dead && n.pos && n.pos.distanceTo(ent.pos) < 25)
         .sort((a, b) => a.pos.distanceTo(ent.pos) - b.pos.distanceTo(ent.pos))[0] || this.game.player;
     this.talkCam = ent ? { ent, to } : null;
-    if (!ln.player && ent) this._lastEnt = ent;
+    if (!mine && ent) this._lastEnt = ent;
     this._stage(ln, ent);
     this._faceUp(ent, to, ln);
     if (ln.blank && !this.cutCam) { this._advance(); return; }

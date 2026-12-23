@@ -2,11 +2,11 @@
 // - DriveWave: Dante's Drive / Over Drive and Force Edge's Drive (a blade of light runs along the
 //   ground, hits each enemy once, stops at walls)
 // - SpiralSwords: Dante's hold-B summon (DMC5 Devil Sword Dante's spiral swords). Jedi = spinning
-//   Force swords that cut whoever comes close; soldier (no Force yet) = attack drones that orbit
-//   and shoot the nearest enemy
+//   Force swords that latch onto enemies and cut them; soldier (no Force yet) = blade droids that do
+//   the same (user: a spinning blade droid, the Jedi's damage)
 // All sprites are KOTOR's (kfx.js).
 import * as THREE from 'three';
-import { makeProp, SaberTrail } from './kotor.js';
+import { makeProp, SaberTrail, SABER_COLORS } from './kotor.js';
 import { fxMat, fxSprite } from './kfx.js';
 import { NERO_BONES } from './stick.js';
 
@@ -121,7 +121,7 @@ function makeSpinTrail(color = 0x7cc0ff, inner = 0.12, outer = 0.56) {
 }
 
 // --- Yamato sword shield (user: hold the gun button = spinning swords as a shield) -------------
-// SHIELD_N spectral blades lie flat (horizontal), tip to tail around Vergil at chest height, and
+// SHIELD_N spectral blades lie flat (horizontal), pointing outward from Vergil at chest height, and
 // the whole ring turns (user: the blades themselves don't spin). Summoned by one hold, it stays
 // SHIELD_DUR s (user: not only while held; holding again renews it). Up: bolts are stopped from
 // every side (player.blocks), melee hits are cut to SHIELD_MELEE, and enemies that touch the ring
@@ -166,10 +166,9 @@ export class SwordShield {
       const a = spin + (i / SHIELD_N) * Math.PI * 2;
       const R = SHIELD_R * (0.4 + 0.6 * this.w);
       pivot.position.set(Math.cos(a) * R, 0, Math.sin(a) * R);
-      // along the circle (tangent): blade = local +X
-      pivot.rotation.set(0, -a - Math.PI / 2, 0);
+      // blade = local +X. Sabers: flat, pointing straight out from his body like spokes, hilts inward (user, Makashi and Juyo)
+      pivot.rotation.set(0, this.mode === 'drone' ? -a - Math.PI / 2 : -a, 0);
       b.scale.setScalar(this.base * this.w);
-      if (this.mode !== 'drone') b.rotation.z = Math.PI / 2 - 0.3; // standing up, leaning into the turn, like Niman's ring (user)
       if (this.mode === 'drone') b.rotation.y = this.t * 14 + i; // each drone spins too
     });
     // a soft whirr while up
@@ -245,32 +244,53 @@ export function makeDrone(shoulder = false) { // shoulder: the one that floats b
   return o;
 }
 // (user: 2 swords, spinning, each latching onto an enemy; the 6 chain-stabbing ones hit too hard)
-const SWORD_N = 2, DRONE_N = 4; // (user: tried 4, back to 2)
+const SWORD_N = 2; // (user: tried 4, back to 2). The soldier's blade droids: as many
+// the soldier's Spiral Swords (user): the small droid with two steel blades turning flat round it like a buzzsaw, a faint
+// blur behind them. The droid keeps its one size (DROID_D); the blades reach about as far as a spiral sword's
+const DROID_BLADE_COL = 0xff6040;
+function makeBladeDroid() {
+  const o = new THREE.Group(), spin = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xc4ccd4, metalness: 0.6, roughness: 0.3 });
+  for (const turn of [0, Math.PI]) {
+    // from the droid's rim out, narrowing to the point
+    const shape = new THREE.Shape([new THREE.Vector2(0.05, -0.022), new THREE.Vector2(0.3, -0.016), new THREE.Vector2(0.36, 0), new THREE.Vector2(0.3, 0.016), new THREE.Vector2(0.05, 0.022)]);
+    const blade = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), mat);
+    blade.material.side = THREE.DoubleSide;
+    blade.rotation.y = turn;
+    spin.add(blade);
+  }
+  spin.add(makeSpinTrail(0x9aa8b8, 0.08, 0.37));
+  o.add(makeDrone(), spin);
+  return { o, spin };
+}
 const SWORD_SIZE = 0.6; // the spiral swords' scale (user: smaller)
 const SWORD_TICK = 0.4, SWORD_DMG = 2; // each sword cuts its enemy every 0.4 s: 5 dmg / s per sword
 // Dante's spectral swords are red (user: like his helper sabers; Vergil's stay blue)
-const SPIRAL_COL = 0xff4a30;
 export class SpiralSwords {
   constructor(g, player, mode) {
-    this.g = g; this.p = player; this.mode = mode; // 'force' | 'drone'
+    this.g = g; this.p = player; this.mode = mode; // 'force' | 'drone' (the soldier's blade droids)
     this.t = 0; this.dur = 10; this.dead = false;
     this.root = new THREE.Group();
     this.items = [];
     this.cd = new Map();      // enemy -> next time it can be cut again
     this.fireT = 0.4;
-    const n = mode === 'force' ? SWORD_N : DRONE_N;
-    for (let i = 0; i < n; i++) {
-      const o = new THREE.Group();
+    this.col = mode === 'force' ? SABER_COLORS[g.saberColor] || SABER_COLORS.blue : DROID_BLADE_COL; // the lightsaber's colour (user; was always red)
+    this.name = mode === 'force' ? 'Spiral Swords' : 'Blade Droid';
+    for (let i = 0; i < SWORD_N; i++) {
+      let o;
       if (mode === 'force') {
-        o.add(makeForceBlade(SPIRAL_COL), makeSpinTrail(SPIRAL_COL));
+        o = new THREE.Group();
+        o.add(makeForceBlade(this.col), makeSpinTrail(this.col));
       } else {
-        o.add(makeDrone());
+        const d = makeBladeDroid();
+        o = d.o;
+        o.userData.spin = d.spin;
       }
       this.root.add(o);
       this.items.push(o);
     }
     g.scene.add(this.root);
-    g.fx.flash?.(player.pos.clone().setY(player.pos.y + 1.2), mode === 'force' ? SPIRAL_COL : 0xff6040, 0.5);
+    g.fx.flash?.(player.pos.clone().setY(player.pos.y + 1.2), this.col, 0.5);
   }
   update(dt) {
     const g = this.g, p = this.p;
@@ -279,17 +299,18 @@ export class SpiralSwords {
     const fade = Math.min(1, (this.dur - this.t) / 0.5, this.t / 0.3);
     this.root.position.set(p.pos.x, p.pos.y, p.pos.z);
     const n = this.items.length;
-    if (this.mode === 'force') {
+    {
       // DSD summoned swords (user: 2, spinning, they go to the enemies and stay on them):
       // each blade spins flat like a buzzsaw the whole time, flies to an enemy (the locked one
       // first, else the nearest within 25 m; they prefer enemies no other sword has), sticks to it
       // circling its chest and cuts it every SWORD_TICK, then moves on when it dies. With nobody
       // left they wait beside Dante's shoulders (more than two: stacked, two a side).
+      // The soldier's blade droids do all of it the same, the blades spinning round the droid
       const f = p.facing(), step = Math.PI * 2 / n;
       this.items.forEach((o, i) => {
         const u = o.userData;
-        o.scale.setScalar(fade * SWORD_SIZE);
-        o.rotation.set(0, this.t * 32 + i * step, 0.12); // the spin (user: faster) (blade = local X, flat)
+        if (u.spin) { o.scale.setScalar(fade); o.rotation.set(0, 0, 0.12); u.spin.rotation.y = this.t * 32 + i * step; }
+        else { o.scale.setScalar(fade * SWORD_SIZE); o.rotation.set(0, this.t * 32 + i * step, 0.12); } // the spin (user: faster) (blade = local X, flat)
         _w.copy(o.position).add(this.root.position); // blade in world space (root = player)
         // keep a live target; the other swords' targets are the last choice
         if (!u.tgt || !u.tgt.hittable || u.tgt.dead) {
@@ -313,8 +334,8 @@ export class SpiralSwords {
             _v.normalize();
             t.takeHit({ dmg: SWORD_DMG * p.dmgMul(), dir: _v.clone(), push: 0.1, stun: 0.12 });
             // (user: the hit sound was too loud) hitVol 0.3 instead of a full slash's 0.85
-            g.onHit(t, { kind: 'melee', name: 'Spiral Swords', dmg: SWORD_DMG, noStop: true, hitVol: 0.3 }, false);
-            g.fx.sparks?.(_w.clone(), SPIRAL_COL, 3, 3, 0.1);
+            g.onHit(t, { kind: 'melee', name: this.name, dmg: SWORD_DMG, noStop: true, hitVol: 0.3 }, false);
+            g.fx.sparks?.(_w.clone(), this.col, 3, 3, 0.1);
             g.audio.sfx('sabSwing', 0.1, 1.6, 0);
           }
         } else {
@@ -328,34 +349,6 @@ export class SpiralSwords {
         if (dist > 1e-4) _w.addScaledVector(_d, Math.min(dist, speed * dt) / dist);
         o.position.copy(_w).sub(this.root.position);
       });
-    } else {
-      // quick, slightly erratic orbits at different radii / heights, like they're darting about
-      const spin = this.t * 2.6;
-      this.items.forEach((o, i) => {
-        const a = spin * (1 + 0.15 * i) + (i / n) * Math.PI * 2;
-        const R = 0.95 + 0.25 * Math.sin(this.t * 1.7 + i * 2.1);
-        o.position.set(Math.cos(a) * R, 1.75 + 0.3 * Math.sin(this.t * 2.3 + i * 1.3), Math.sin(a) * R);
-        o.rotation.y = -a;
-        o.scale.setScalar(fade);
-      });
-      // one drone fires every 0.3 s (each about once a second) at the nearest enemy in 16 m
-      this.fireT -= dt;
-      if (this.fireT <= 0) {
-        this.fireT = 0.3;
-        const o = this.items[(this._k = ((this._k || 0) + 1) % n)];
-        const from = o.getWorldPosition(new THREE.Vector3());
-        const t = p.locked && p.locked.hittable ? p.locked : g.pickTarget(p.pos, p.facing(), 16, -1);
-        if (t && t.hittable) {
-          const to = t.chestPos(new THREE.Vector3());
-          if (!g.world?.clearLine || g.world.clearLine(from, to)) {
-            g.fx.tracer(from, to, 0xff5a30);
-            _v.subVectors(t.pos, p.pos).setY(0).normalize();
-            t.takeHit({ dmg: 3 * p.dmgMul(), dir: _v.clone(), push: 0.3, juggle: 1.2, stun: 0.2, gun: true });
-            g.onHit(t, { kind: 'gun', name: 'Attack Drone', dmg: 3, noStop: true }, false);
-            g.audio.sfx('blast', 0.25, 1.4);
-          }
-        }
-      }
     }
     return true;
   }
@@ -801,4 +794,99 @@ export function gerberaBeam(g, p, from, dir, dmg, tick, range = 26) {
     g.onHit(e, { kind: 'gun', name: 'Gerbera: Break', dmg, noStop: true, hitVol: 0.4 }, false);
   }
   g.fx.sparks(b.clone(), GERBERA, 4, 4, 0.1);
+}
+
+// Petal Ray, Gerbera's Break Age in the air (user; DMC5: several lasers that ricochet off floors and walls). petalDir: where
+// the i-th one goes. The even ones at the enemies around in turn, slightly off so they don't lie on one another, the odd
+// ones open round the aim like petals
+export function petalDir(g, p, from, i) {
+  const near = g.enemies.filter((e) => foe(e) && e.pos.distanceTo(p.pos) < 18).sort((x, y) => (y === p.locked) - (x === p.locked) || x.pos.distanceTo(p.pos) - y.pos.distanceTo(p.pos)).slice(0, 5);
+  const f = p.facing(), t = near.length ? near[(i >> 1) % near.length] : null;
+  const axis = t ? t.chestPos(new THREE.Vector3()).sub(from).normalize() : new THREE.Vector3(f.x, -1, f.z).normalize();
+  const side = new THREE.Vector3(-axis.z, 0, axis.x);
+  if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+  side.normalize();
+  const up = new THREE.Vector3().crossVectors(side, axis), a = i * 2.4, r = i % 2 ? 0.75 : t ? 0.03 : 0.3; // 2.4: the golden angle, an even spread
+  return axis.addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+}
+// one ray: a short bolt of laser in flight. It hits each enemy once between two bounces, passes through, and as it comes off
+// the floor or a wall it bends toward an enemy that is roughly on its way
+const PETAL = { speed: 30, range: 45, bounces: 6, len: 3.2, r: 0.45 };
+export class PetalRay {
+  constructor(g, p, from, dir, dmg) {
+    this.g = g; this.p = p; this.dmg = dmg; this.dead = false;
+    this.pos = from.clone(); this.dir = dir.clone(); this.left = PETAL.range; this.n = 0; this.hit = new Set();
+    this.floor = p.groundY ?? 0;
+    this.o = new THREE.Group();
+    for (const [r, c, op] of [[0.08, GERBERA, 0.6], [0.028, 0xffffff, 0.95]]) {
+      this.o.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5),
+        new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })));
+    }
+    g.scene.add(this.o);
+    this.leg();
+  }
+  // a new straight stretch: where it starts, and how far off the next wall is
+  leg() {
+    this.start = this.pos.clone();
+    this.gone = 0;
+    this.wall = this.g.world.wallDist ? this.g.world.wallDist(this.pos, this.dir, this.left) : Infinity;
+    this.hit.clear();
+  }
+  update(dt) {
+    if (this.dead) return;
+    const g = this.g;
+    let step = Math.min(PETAL.speed * dt, this.left);
+    while (step > 1e-4 && !this.dead) {
+      const d = Math.min(step, 0.5, Math.max(0.001, this.wall - this.gone));
+      const a = this.pos.clone();
+      this.pos.addScaledVector(this.dir, d);
+      this.gone += d; this.left -= d; step -= d;
+      for (const e of alongSegment(g, a, this.pos, PETAL.r, this.hit)) {
+        this.hit.add(e);
+        const dir = new THREE.Vector3(this.dir.x, 0, this.dir.z);
+        if (dir.lengthSq() < 1e-4) dir.copy(this.p.facing());
+        e.takeHit({ dmg: this.dmg * this.p.dmgMul(), dir: dir.normalize(), push: 0.8, stun: 0.7, juggle: 2.5, gun: true, heavy: true });
+        g.onHit(e, { kind: 'gun', name: 'Petal Ray', dmg: this.dmg, noStop: true, hitVol: 0.4 }, false);
+        g.fx.flash(e.chestPos(new THREE.Vector3()), GERBERA, 0.3);
+        g.addStyle(4, 'Petal Ray');
+      }
+      // off the floor (its height under the ray; past the walkmesh the last one known) and the ceiling
+      const fy = g.world.floorAt(this.pos.x, this.pos.z, this.pos.y + 0.5);
+      if (fy !== null) this.floor = fy;
+      const top = this.floor + (g.world.airCap?.(this.pos.x, this.pos.z, this.floor) ?? 7) + 2;
+      if (this.dir.y < 0 && this.pos.y <= this.floor + 0.06) { this.pos.y = this.floor + 0.07; this.bounce(new THREE.Vector3(0, 1, 0)); }
+      else if (this.dir.y > 0 && this.pos.y >= top) this.bounce(new THREE.Vector3(0, -1, 0));
+      else if (this.gone >= this.wall - 0.002) this.bounce(wallNormal(g, this.start, this.dir, this.wall) || this.dir.clone().negate());
+    }
+    if (this.dead) return;
+    if (this.left <= 1e-3) return this.kill();
+    const len = Math.max(0.05, Math.min(PETAL.len, this.gone));
+    this.o.position.copy(this.pos).addScaledVector(this.dir, -len);
+    this.o.lookAt(this.pos);
+    this.o.scale.set(1, 1, len);
+  }
+  bounce(n) {
+    const g = this.g, tail = Math.min(PETAL.len, this.gone);
+    laserFx(g, this.pos.clone().addScaledVector(this.dir, -tail), this.pos, GERBERA, 0.08, 0.16);
+    g.fx.flash(this.pos.clone(), GERBERA, 0.25);
+    if (++this.n > PETAL.bounces) return this.kill();
+    if (this.dir.dot(n) < 0) this.dir.addScaledVector(n, -2 * this.dir.dot(n));
+    this.pos.addScaledVector(n, 0.03);
+    let best = null, bd = 12;
+    for (const e of g.enemies) {
+      if (!foe(e)) continue;
+      const to = e.chestPos(new THREE.Vector3()).sub(this.pos), d = to.length();
+      if (d < 0.3 || d > bd || to.dot(this.dir) / d < 0.4) continue;
+      bd = d; best = to.divideScalar(d);
+    }
+    if (best) this.dir.lerp(best, 0.6);
+    this.dir.normalize();
+    this.leg();
+  }
+  kill() {
+    if (this.dead) return;
+    this.dead = true;
+    this.g.scene.remove(this.o);
+    disposeTree(this.o);
+  }
 }

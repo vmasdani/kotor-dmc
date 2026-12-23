@@ -123,7 +123,9 @@ export const K2B_SPEAKERS = {
 };
 
 const MIRA = (pos, face) => person('mira', 'p_mirabb', pos, face, { head: 'k2/p_mirah', female: true });
-const RATRIN = (pos, face) => person('ratrin', 'pmbam', pos, face, { tex: 'k2/pmbamc01', head: 'k2/pmhc03' }); // n_smuggler001: appearance 173, head 53
+// n_smuggler001: appearance 173, head 53, in g_a_clothes06 (body variation 2 = the row's N_CommM, texture 06). pmbam is the
+// same row's bare body: he stood in his underwear (user: "no clothes")
+const RATRIN = (pos, face) => person('ratrin', 'n_commm', pos, face, { tex: 'k2/n_commm06', head: 'k2/pmhc03' });
 const TWIN = (n, pos, face) => person('twinsun' + n, 'n_twiassasin', pos, face, { head: 'k2/n_twiassh0' + n, female: true });
 const K2J = { ...K2, outfit: ROBE };
 // from here on she has the lightsaber Bao-Dur helped her build (user: after the first look at Nar Shaddaa)
@@ -399,7 +401,9 @@ export const K2B_CAMPAIGNS = {
         ],
       },
       {
-        // the pit: Visquis has Mira armed and shut in with Hanharr
+        // the pit: Visquis has Mira armed and shut in with Hanharr. (user) The Exile is about to come down into the pit
+        // when it switches to her: she beats Hanharr, Visquis sets the kath hounds meant as Hanharr's pay on her
+        // (305end.dlg, Mira's branch), and she breaks out through the Jekk'Jekk Tarr's tunnels herself
         map: 'k2/305nar', title: 'Nar Shaddaa: Mira and Hanharr', at: [-39.8, 2], face: [0, -1], allies: [], play: PLAY_MIRA, music: 'k2/mus_bat_300.mp3',
         doors: { ring: [-39.8, -18.9, 0], pit: [-39.8, 12.1, 0] }, locked: ['ring', 'pit'],
         cast: [person('hanharr', 'p_hanharr', [-39.8, -7.3], [0, 1]), person('visquis', 'n_quarren', [-42.6, -10.5], [0.3, 1])],
@@ -408,45 +412,46 @@ export const K2B_CAMPAIGNS = {
             actions: [['spawn', 'hanharr'], ['spawn', 'visquis'], ['face', 'visquis', 'player'], ['face', 'hanharr', 'player'],
               ['say', [{ d: 'k2/305han2', e: [13, 14, 16, 17, 18, 20, 21, 22, 23, 24] }]], ['remove', 'visquis']] },
           { type: 'boss', obj: 'Beat Hanharr', boss: 'hanharr', fromNpc: 'hanharr', at: [-39.8, -7.3] },
-          { type: 'scene', obj: 'Get out while you can', exit: true, actions: [['wait', 1.6]] },
+          { type: 'scene', obj: 'Visquis has other entertainments',
+            actions: [['spawn', 'visquis'], ['face', 'visquis', 'player'],
+              ['say', [{ d: 'k2/305nar.305end', own: VI, e: [11, 12, 13, 15] }]], ['remove', 'visquis'], ['door', 'pit', 'open']] },
+          { type: 'clear', obj: 'Survive the kath hounds', spawn: [['kathHound', -38.3, 8], ['kathHound', -41.1, 8], ['kathHoundB', -39.8, 10]] },
+          { type: 'clear', obj: 'Finish the pack', spawn: [['kathHoundB', -41.3, 9], ['kathHoundB', -38.3, 9], ['kathHound', -39.9, 7]] },
+          { type: 'scene', obj: 'Get out of the pit',
+            actions: [['say', [{ d: 'k2/305nar.305mira', who: MI, tag: 'mira', e: [2] }]], ['door', 'ring', 'open']] },
+          // out the way the Exile came in, against it: the arena gate, the hunters' quarters, the vents, the tunnel up
+          { type: 'clear', obj: 'Break out of the arena', trigger: [-39.8, -24, 4],
+            spawn: [['ubese', -37.6, -31.8], ['ubeseBlade', -42.2, -32], ['ubese', -47.4, -19.3], ['ubeseBlade', -31.8, -19.7]] },
+          { type: 'clear', obj: 'Fight through the hunters’ quarters', trigger: [-39.8, -38, 4],
+            spawn: [['ubeseBlade', -43.6, -47.1], ['ubese', -35.7, -47], ['trandoshan', -39.7, -48.7]] },
+          { type: 'clear', obj: 'Make for the vents', trigger: [-39.8, -59, 4],
+            spawn: [['ubese', -42.3, -64.7], ['ubeseBlade', -42.4, -80.3], ['ubese', -37.6, -77.3]] },
+          { type: 'exit', obj: 'Out through the tunnel to the Jekk’Jekk Tarr', at: [-100.5, -13.1], r: 2.5 },
         ],
       },
       {
-        // (user) Mira does not wait in the pit for the Exile: she breaks out herself, through the docks, back to Atton
-        // at the Ebon Hawk; the Exile goes on into the pit alone
-        map: 'k2/303nar', title: 'Nar Shaddaa: Mira Breaks Out', at: [-57.6, -20.3], face: [-1, 0], allies: [], play: PLAY_MIRA, people: true, skip: ['killer_droid'],
-        steps: [
-          { type: 'scene', obj: 'Out of the Jekk’Jekk Tarr', actions: [['say', [{ d: 'k2/305nar.305mira', who: MI, e: [7] }]]] },
-          { type: 'clear', obj: 'Lose Visquis’s hunters', trigger: [-66, -19.5, 5],
-            spawn: [['ubese', -74, -17.5], ['ubeseBlade', -75, -21], ['aqualish', -78, -19]] },
-          { type: 'exit', obj: 'Get back to the landing pad', at: [-84, -18.6], r: 3 },
-        ],
-      },
-      {
-        map: 'k2/301nar', title: 'Nar Shaddaa: Back to the Ship', at: [-75, 26.4], face: [-1, 0], allies: [], play: PLAY_MIRA, people: true,
+        // (user) straight from her way out to Atton at the Ebon Hawk: a scene, no fight
+        map: 'k2/301nar', title: 'Nar Shaddaa: Back to the Ship', at: [-95, 26.4], face: [-1, 0], allies: [], play: PLAY_MIRA, people: true,
         skip: ['granthug', 'thugboss', 'tranthug', 'squik', 'exchangethug3', 'exchangethug4'],
         cast: [ATTON([-100, 26.4], [1, 0])],
         steps: [
-          { type: 'clear', obj: 'Get past the hunters watching the ship', trigger: [-82, 26.4, 6],
-            spawn: [['trandoshan', -90, 24], ['weequay', -91, 29], ['ubese', -94, 26.5]] },
-          { type: 'scene', obj: 'Find Atton', trigger: [-97, 26.4, 3.5], exit: true, actions: [['face', 'atton', 'player'], ['wait', 1.8]] },
+          { type: 'scene', obj: 'Find Atton', exit: true,
+            actions: [['face', 'atton', 'player'], ['say', [{ d: 'k2/305nar.305mira', who: MI, tag: 'mira', e: [7, 5] }]], ['wait', 1]] },
         ],
       },
       {
-        // (user) the Exile alone: Mira got out by herself. At the end Visquis's guards turn out to be Sith, who cut
-        // him down for Goto, and the Exile is taken
-        map: 'k2/305nar', title: 'Nar Shaddaa: The Pit', at: [-39.8, -24], face: [0, 1], allies: [],
+        // (user) the Exile in the pit: a scene, then Goto. Mira got out by herself and fought the hounds; Visquis's
+        // guards turn out to be Sith, who cut him down for Goto, and the Exile is taken
+        map: 'k2/305nar', title: 'Nar Shaddaa: The Pit', at: [-39.8, -3.5], face: [0, 1], allies: [],
+        doors: { ring: [-39.8, -18.9, 0], pit: [-39.8, 12.1, 0] }, locked: ['ring', 'pit'],
         cast: [person('visquis_c', 'n_quarren', [-39.9, 5.8], [0, -1]),
           ...[[-42.8, 6], [-36.6, 6], [-42.8, -0.5], [-36.6, -0.5]].map((p, i) => person('vsith' + i, 'n_darkjlowm', p, [0, -1], { head: 'k2/n_darkjh01' }))],
         steps: [
-          { type: 'clear', obj: 'Survive the pit', trigger: [-39.8, -10, 4.5],
-            spawn: [['kathHound', -38.3, 8], ['kathHound', -41.1, 8], ['kathHoundB', -39.8, 10]] },
-          { type: 'clear', obj: 'Finish the pack',
-            spawn: [['kathHoundB', -41.3, 9], ['kathHoundB', -38.3, 9], ['kathHound', -39.9, 7], ['ubese', -42.8, 6.1], ['ubese', -35.6, 6]] },
           // Goto, who has been listening, takes the bounty himself: the Sith in Visquis's pay close round him and cut him
           // down, then turn to the Exile
           { type: 'scene', obj: 'Face Visquis', exit: true,
             actions: [['spawn', 'visquis_c'], ['walk', 'visquis_c', -39.8, 1.6, 1.8], ['face', 'visquis_c', 'player'],
+              ['say', [{ d: 'k2/305nar.305vis', own: VI, e: [0, 1] }]],
               ['spawn', 'vsith0'], ['spawn', 'vsith1'], ['spawn', 'vsith2'], ['spawn', 'vsith3'],
               ...[0, 1, 2, 3].map((i) => ['arm', 'vsith' + i, 'w_qtrstaff_001']),
               ['walk', 'vsith0', -41.6, 3.2, 2.4, false], ['walk', 'vsith1', -38, 3.2, 2.4, false], ['walk', 'vsith2', -41.8, 0.2, 2.4, false], ['walk', 'vsith3', -37.8, 0.2, 2.4],
